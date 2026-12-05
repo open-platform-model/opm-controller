@@ -40,6 +40,6 @@ metadata:
 spec:
   module:
     path: testing.opmodel.dev/modules/controller/backup_provider@v0
-    version: v0.1.2
+    version: v0.1.3
   serviceAccountName: backup-provider-applier
   prune: true
