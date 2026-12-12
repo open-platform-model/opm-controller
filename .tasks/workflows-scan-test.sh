@@ -273,6 +273,47 @@ bot_job_push_target() {
 bot_job_push_target module-image.yml
 bot_job_push_target module-deps.yml
 
+# app_token_steps EXPR: for each step under .github/workflows/ that uses
+# actions/create-github-app-token, one line "<file> <job>:" followed by the
+# text of the yq expression EXPR on that step. The job name is copied into
+# the step as .job: a yq variable alone ignores an empty input, so the text
+# must start from the step. Lines are sorted.
+app_token_steps() {
+  local f
+  for f in "${workflow_files[@]}"; do
+    FILE=${f#.github/workflows/} yq '.jobs | to_entries | .[] | .key as $job | (.value.steps // []) | .[]
+      | select((.uses // "") | test("^actions/create-github-app-token(@|$)")) | .job = $job
+      | strenv(FILE) + " " + .job + ":" + ('"$1"')' "$f"
+  done | LC_ALL=C sort
+}
+
+# Each App token names the permissions of its job and no other: contents and
+# pull requests for release-please and the two bot jobs, contents alone for
+# the job that advances the module identity. There are four such steps.
+count=$((count + 1))
+want='module-deps.yml publish: permission-contents=write permission-pull-requests=write
+module-image.yml publish: permission-contents=write permission-pull-requests=write
+release.yml module-identity-advance: permission-contents=write
+release.yml release-please: permission-contents=write permission-pull-requests=write'
+got=$(app_token_steps '[(.with // {}) | to_entries | .[] | select(.key | test("^permission-")) | " " + .key + "=" + (.value | tostring)] | sort | join("")')
+if [ "$got" != "$want" ]; then
+  fail app-token-permissions "the App token steps and their permission- inputs differ" "$(printf 'got:\n%s\nwant:\n%s' "$got" "$want")"
+else
+  ok app-token-permissions
+fi
+
+# No App token step names an owner or repositories input, so each token is
+# for this repository only.
+count=$((count + 1))
+got=$(app_token_steps '[(.with // {}) | to_entries | .[] | select(.key == "owner" or .key == "repositories") | " " + .key + "=" + (.value | tostring)] | join("")')
+if [ -z "$got" ]; then
+  fail app-token-this-repository "no step under .github/workflows/ uses actions/create-github-app-token"
+elif hits=$(grep -E ':.+' <<<"$got"); then
+  fail app-token-this-repository "$(wc -l <<<"$hits") App token steps name an owner or repositories input" "$hits"
+else
+  ok app-token-this-repository
+fi
+
 # A scan of the repository reports no artipacked finding. Other audits may
 # still report here; this case looks for the stored credential only. The
 # summary line of the scanner shows that the scan ran.
@@ -286,6 +327,20 @@ elif hits=$(grep -F '[artipacked]' <<<"$out"); then
   fail repository-no-artipacked "the scan of the repository reports $(wc -l <<<"$hits") artipacked findings" "$(grep -F -A3 '[artipacked]' <<<"$out")"
 else
   ok repository-no-artipacked
+fi
+
+# A scan of the repository reports no github-app finding. As above, other
+# audits may still report here; this case looks for the App token audit only.
+count=$((count + 1))
+rc=0
+out=$(task workflows:scan 2>&1) || rc=$?
+out=$(printf '%s\n' "$out" | plain)
+if ! grep -Eq '[0-9]+ findings|No findings to report' <<<"$out"; then
+  fail repository-no-github-app "exit $rc, and the output holds no summary line of the scanner" "$out"
+elif hits=$(grep -F '[github-app]' <<<"$out"); then
+  fail repository-no-github-app "the scan of the repository reports $(wc -l <<<"$hits") github-app findings" "$(grep -F -A3 '[github-app]' <<<"$out")"
+else
+  ok repository-no-github-app
 fi
 
 if [ "$failed" -gt 0 ]; then
