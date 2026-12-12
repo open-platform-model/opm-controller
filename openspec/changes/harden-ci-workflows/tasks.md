@@ -34,14 +34,14 @@
 
 ## 5. The fixes that the scan does not see
 
-- [ ] 5.1 Extend the tests. `.tasks/workflows-scan-test.sh` covers the scenarios "A workflow service image holds a digest", "A Dockerfile image holds a digest", "The docker entry keeps the Dockerfile images up to date" and "The devcontainer follows go.mod". `.github/scripts/lint-config-check-test.sh` covers "A plugin at latest", "A plugin with no version" and "The plugin of the tree is exact". Verify: each script runs each new case and prints one line for it.
-- [ ] 5.2 `.github/scripts/lint-config-check.sh`: refuse a plugin of `.custom-gcl.yml` whose version is not of the form `vX.Y.Z`, with one line that names its module, and bring the header comment in line. Verify: the two refusal cases pass.
-- [ ] 5.3 `.custom-gcl.yml`: name `v0.11.0` for the plugin `sigs.k8s.io/logtools`. Verify: `task dev:lint:config` and `task dev:lint` pass.
-- [ ] 5.4 `Dockerfile`, `.github/workflows/test.yml` and `.github/workflows/release.yml`: read the index digest of each of the three tags from its registry, and write each image as tag and digest. Verify: the two image cases pass, and `task docker:build` builds the image.
-- [ ] 5.5 `.github/dependabot.yml`: add the `docker` entry, as the design gives it. Verify: the case of the docker entry passes.
-- [ ] 5.6 `.devcontainer/devcontainer.json`: name the Go version of `go.mod` in the image. Verify: the case of the devcontainer passes.
-- [ ] 5.7 Docs: `references/testing-and-lint.md` says how the plugin version and the digest of an image move.
-- [ ] 5.8 Gates: `task workflows:scan:test`, `task dev:lint:config:test`, `task cascade:wiring:check` and `task dev:fmt dev:vet dev:lint dev:test` pass.
+- [x] 5.1 Extend the tests. `.tasks/workflows-scan-test.sh` covers the scenarios "A workflow service image holds a digest", "A Dockerfile image holds a digest", "The docker entry keeps the Dockerfile images up to date" and "The devcontainer follows go.mod". `.github/scripts/lint-config-check-test.sh` covers "A plugin at latest", "A plugin with no version" and "The plugin of the tree is exact". Verify: each script runs each new case and prints one line for it.
+- [x] 5.2 `.github/scripts/lint-config-check.sh`: refuse a plugin of `.custom-gcl.yml` whose version is not of the form `vX.Y.Z`, with one line that names its module, and bring the header comment in line. Verify: the two refusal cases pass.
+- [x] 5.3 `.custom-gcl.yml`: name `v0.11.0` for the plugin `sigs.k8s.io/logtools`. Verify: `task dev:lint:config` and `task dev:lint` pass.
+- [x] 5.4 `Dockerfile`, `.github/workflows/test.yml` and `.github/workflows/release.yml`: read the index digest of each of the three tags from its registry, and write each image as tag and digest. Verify: the two image cases pass, and `task docker:build` builds the image.
+- [x] 5.5 `.github/dependabot.yml`: add the `docker` entry, as the design gives it. Verify: the case of the docker entry passes.
+- [x] 5.6 `.devcontainer/devcontainer.json`: name the Go version of `go.mod` in the image. Verify: the case of the devcontainer passes.
+- [x] 5.7 Docs: `references/testing-and-lint.md` says how the plugin version and the digest of an image move.
+- [x] 5.8 Gates: `task workflows:scan:test`, `task dev:lint:config:test`, `task cascade:wiring:check` and `task dev:fmt dev:vet dev:lint dev:test` pass.
 
 ## 6. The repository passes the scan, and CI holds it there
 
