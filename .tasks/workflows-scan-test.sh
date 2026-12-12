@@ -314,6 +314,218 @@ else
   ok app-token-this-repository
 fi
 
+# The release run starts the module image workflow by dispatch: the cases
+# below read release.yml, module-image.yml and every workflow that names the
+# release App key. GitHub gives a called job no Environment secret that its
+# caller does not pass, so no job that reads the key may be reached through
+# a reusable call.
+release=.github/workflows/release.yml
+image=.github/workflows/module-image.yml
+
+# triggers FILE: the trigger names of the workflow FILE as a JSON list, for
+# each form of on: (a map, a list or one name).
+triggers() {
+  yq -o=json -I=0 '[.on | ((select(tag == "!!map") | keys | .[]), (select(tag == "!!seq") | .[]), select(tag == "!!str"))]' "$1"
+}
+
+# trim: the text without the white space at its start and at its end.
+trim() { sed -e '1s/^[[:space:]]*//' -e '$s/[[:space:]]*$//'; }
+
+# The job module-image-pr of release.yml calls no workflow and passes no
+# secrets.
+count=$((count + 1))
+if [ "$(yq '.jobs | has("module-image-pr")' "$release")" != true ]; then
+  fail module-image-pr-no-call "$release has no job module-image-pr"
+elif keys=$(yq -o=json -I=0 '[.jobs["module-image-pr"] | keys | .[] | select(. == "uses" or . == "secrets")]' "$release") && [ "$keys" != '[]' ]; then
+  fail module-image-pr-no-call "the job module-image-pr of $release holds the keys $keys, want neither uses nor secrets"
+else
+  ok module-image-pr-no-call
+fi
+
+# No job of any workflow names module-image.yml in a uses: no workflow calls
+# it.
+count=$((count + 1))
+calls=''
+for f in "${workflow_files[@]}"; do
+  c=$(yq '.jobs // {} | .. | select(tag == "!!str") | select((path | .[-1] | tostring) == "uses")
+    | select(test("(^|/)module-image\\.yml(@|$)")) | "job " + (path | .[1] | tostring) + ": uses: " + .' "$f")
+  if [ -n "$c" ]; then calls+="$f: ${c//$'\n'/$'\n'$f: }"$'\n'; fi
+done
+calls=${calls%$'\n'}
+if [ "${#workflow_files[@]}" -eq 0 ]; then
+  fail module-image-not-called "no workflow under .github/workflows/"
+elif [ -n "$calls" ]; then
+  fail module-image-not-called "$(wc -l <<<"$calls") uses name module-image.yml" "$calls"
+else
+  ok module-image-not-called
+fi
+
+# module-image.yml runs only on workflow_dispatch, whose input tag is
+# required: it cannot be called as a reusable workflow.
+count=$((count + 1))
+got=$(triggers "$image" 2>&1)
+required=$(yq -o=json -I=0 '.on.workflow_dispatch.inputs.tag.required' "$image" 2>&1)
+if [ ! -f "$image" ]; then
+  fail module-image-dispatch-only "$image is missing"
+elif [ "$got" != '["workflow_dispatch"]' ]; then
+  fail module-image-dispatch-only "the triggers of $image are $got, want [\"workflow_dispatch\"]"
+elif [ "$required" != true ]; then
+  fail module-image-dispatch-only "on.workflow_dispatch.inputs.tag.required of $image is $required, want true"
+else
+  ok module-image-dispatch-only
+fi
+
+# The jobs that read the release App key read it themselves, and none waits
+# for a key that a caller must pass: they are the four jobs that the
+# requirement names, and no workflow that names the key declares a
+# workflow_call trigger. GitHub matches secret names in any case.
+count=$((count + 1))
+want='module-deps.yml publish
+module-image.yml publish
+release.yml module-identity-advance
+release.yml release-please'
+readers=$(for f in "${workflow_files[@]}"; do
+  yq '.jobs // {} | .. | select(tag == "!!str") | select(test("(?i)secrets\\s*\\.\\s*release_app_private_key")) | path | .[1] | tostring' "$f" \
+    | sed "s|^|${f#.github/workflows/} |"
+done | LC_ALL=C sort -u)
+callable=''
+for f in "${workflow_files[@]}"; do
+  if grep -qi 'RELEASE_APP_PRIVATE_KEY' "$f" && grep -Fq '"workflow_call"' <<<"$(triggers "$f")"; then
+    callable+="$f "
+  fi
+done
+problems=''
+if [ "$readers" != "$want" ]; then
+  problems+=$(printf 'the jobs that read the key are:\n%s\nwant:\n%s' "$readers" "$want")$'\n'
+fi
+if [ -n "$callable" ]; then
+  problems+="workflows that name the key and declare workflow_call: ${callable% }"$'\n'
+fi
+problems=${problems%$'\n'}
+if [ -n "$problems" ]; then
+  fail key-readers-not-callable "a job that reads the key can wait for a key that its caller must pass" "$problems"
+else
+  ok key-readers-not-callable
+fi
+
+# The release run reaches the module image pull request: one step of
+# release.yml starts module-image.yml on main with the field tag, the
+# publish job of module-image.yml runs on that ref, mints the release App
+# token, and runs bot-pr.sh on module/controller-image with that token.
+count=$((count + 1))
+problems=''
+starts=$(yq '.jobs // {} | to_entries | .[] | .key as $job | (.value.steps // []) | .[]
+  | select((.run // "") | test("(^|\\s)gh\\s+workflow\\s+run\\s+module-image\\.yml(\\s|$)")) | .job = $job | .job' "$release")
+if [ "$starts" != module-image-pr ]; then
+  problems+="the jobs of steps in $release that run 'gh workflow run module-image.yml' are '${starts//$'\n'/ }', want one step, in module-image-pr"$'\n'
+else
+  cmd=$(yq '[.jobs["module-image-pr"].steps[] | select((.run // "") | test("gh\\s+workflow\\s+run\\s+module-image\\.yml"))][0].run' "$release")
+  if ! grep -Eq -- '(^|[[:space:]])--ref[[:space:]]+main([[:space:]]|$)' <<<"$cmd"; then
+    problems+="the dispatch '$cmd' does not name --ref main"$'\n'
+  fi
+  if ! grep -Eq -- '(^|[[:space:]])-f[[:space:]]+"?tag=' <<<"$cmd"; then
+    problems+="the dispatch '$cmd' does not pass the field tag"$'\n'
+  fi
+  repo=$(yq '[.jobs["module-image-pr"].steps[] | select((.run // "") | test("gh\\s+workflow\\s+run\\s+module-image\\.yml"))][0].env.GH_REPO // ""' "$release")
+  if ! grep -Eq '^\$\{\{ *github\.repository *\}\}$' <<<"$repo"; then
+    problems+="GH_REPO of the dispatch step is '$repo', want \${{ github.repository }}: a job with no checkout names its repository there"$'\n'
+  fi
+fi
+cond=$(yq '.jobs.publish.if // ""' "$image")
+if ! grep -Eq "github\\.ref *== *'refs/heads/main'" <<<"$cond"; then
+  problems+="the if of the publish job of $image is '$cond', want a condition on github.ref == 'refs/heads/main'"$'\n'
+fi
+id=$(yq '[.jobs.publish.steps[] | select((.uses // "") | test("^actions/create-github-app-token@"))][0].id // ""' "$image")
+cid=$(yq '[.jobs.publish.steps[] | select((.uses // "") | test("^actions/create-github-app-token@"))][0].with.client-id // ""' "$image")
+key=$(yq '[.jobs.publish.steps[] | select((.uses // "") | test("^actions/create-github-app-token@"))][0].with.private-key // ""' "$image")
+if [ -z "$id" ]; then
+  problems+="the publish job of $image has no App token step with an id"$'\n'
+else
+  if ! grep -Eq '^\$\{\{ *vars\.RELEASE_APP_CLIENT_ID *\}\}$' <<<"$cid"; then
+    problems+="client-id of the App token step is '$cid', want \${{ vars.RELEASE_APP_CLIENT_ID }}"$'\n'
+  fi
+  if ! grep -Eq '^\$\{\{ *secrets\.RELEASE_APP_PRIVATE_KEY *\}\}$' <<<"$key"; then
+    problems+="private-key of the App token step is '$key', want \${{ secrets.RELEASE_APP_PRIVATE_KEY }}"$'\n'
+  fi
+  bot=$(yq '[.jobs.publish.steps[] | select((.run // "") | test("hack/controller-module/bot-pr\\.sh\\s+module/controller-image(\\s|$)"))] | length' "$image")
+  gh=$(yq '[.jobs.publish.steps[] | select((.run // "") | test("hack/controller-module/bot-pr\\.sh\\s+module/controller-image(\\s|$)"))][0].env.GH_TOKEN // ""' "$image")
+  if [ "$bot" != 1 ]; then
+    problems+="$bot steps of the publish job run bot-pr.sh on module/controller-image, want 1"$'\n'
+  elif ! grep -Eq "^\\\$\\{\\{ *steps\\.$id\\.outputs\\.token *\\}\\}\$" <<<"$gh"; then
+    problems+="GH_TOKEN of the bot-pr.sh step is '$gh', want the output token of step $id"$'\n'
+  fi
+fi
+problems=${problems%$'\n'}
+if [ -n "$problems" ]; then
+  fail release-dispatch-opens-image-pr "the release run does not reach the module image pull request" "$problems"
+else
+  ok release-dispatch-opens-image-pr
+fi
+
+# The job module-image-pr of release.yml: it needs release-please and
+# publish-release, runs only when a release was created, holds the grant
+# actions: write and nothing else, no workflow call, no secret but the
+# workflow token, no Environment, and one step with no uses that runs the
+# dispatch with TAG from the tag of the release and GH_TOKEN from the
+# workflow token. Every problem is listed.
+count=$((count + 1))
+problems=''
+j='.jobs["module-image-pr"]'
+if [ "$(yq '.jobs | has("module-image-pr")' "$release")" != true ]; then
+  problems+="$release has no job module-image-pr"$'\n'
+else
+  got=$(yq -o=json -I=0 "[$j.needs | ((select(tag == \"!!seq\") | .[]), select(tag == \"!!str\"))] | sort" "$release")
+  if [ "$got" != '["publish-release","release-please"]' ]; then
+    problems+="needs is $got, want [\"publish-release\",\"release-please\"]"$'\n'
+  fi
+  got=$(yq "$j.if // \"\" | tostring" "$release" | sed -E -e 's/^[[:space:]]*\$\{\{//' -e 's/\}\}[[:space:]]*$//' | trim)
+  if [ "$got" != "needs.release-please.outputs.release_created == 'true'" ]; then
+    problems+="if is '$got', want needs.release-please.outputs.release_created == 'true'"$'\n'
+  fi
+  got=$(yq -o=json -I=0 "$j.permissions" "$release")
+  if [ "$got" != '{"actions":"write"}' ]; then
+    problems+="permissions are $got, want {\"actions\":\"write\"}"$'\n'
+  fi
+  got=$(yq -o=json -I=0 "[$j | keys | .[] | select(. == \"uses\" or . == \"secrets\" or . == \"environment\")]" "$release")
+  if [ "$got" != '[]' ]; then
+    problems+="the job holds the keys $got, want none of uses, secrets and environment"$'\n'
+  fi
+  # Every expression of the job, the if included: none names the secrets
+  # context but for the workflow token.
+  got=$(yq "$j | ([.. | select(tag == \"!!str\") | match(\"(?s)\\\\\$\\\\{\\\\{.*?\\\\}\\\\}\"; \"g\") | .string] + [.if // \"\" | tostring]) | .[]" "$release" \
+    | sed -E 's/secrets[[:space:]]*\.[[:space:]]*GITHUB_TOKEN//Ig' | grep -Ei '(^|[^[:alnum:]_.])secrets([^[:alnum:]_]|$)')
+  if [ -n "$got" ]; then
+    problems+="an expression of the job names a secret other than the workflow token: ${got//$'\n'/ }"$'\n'
+  fi
+  n=$(yq "$j.steps | length" "$release")
+  if [ "$n" != 1 ]; then
+    problems+="the job has $n steps, want 1"$'\n'
+  else
+    if [ "$(yq "$j.steps[0] | has(\"uses\")" "$release")" != false ]; then
+      problems+="the step holds uses: $(yq "$j.steps[0].uses" "$release"), want no uses"$'\n'
+    fi
+    got=$(yq "$j.steps[0].run // \"\"" "$release" | trim)
+    # shellcheck disable=SC2016 # ${TAG} is text of the step, expanded by its shell
+    if [ "$got" != 'gh workflow run module-image.yml --ref main -f "tag=${TAG}"' ]; then
+      problems+="the step runs '$got', want 'gh workflow run module-image.yml --ref main -f \"tag=\${TAG}\"'"$'\n'
+    fi
+    got=$(yq "$j.steps[0].env.TAG // \"\"" "$release")
+    if ! grep -Eq '^\$\{\{ *needs\.release-please\.outputs\.tag_name *\}\}$' <<<"$got"; then
+      problems+="TAG of the step is '$got', want \${{ needs.release-please.outputs.tag_name }}"$'\n'
+    fi
+    got=$(yq "$j.steps[0].env.GH_TOKEN // \"\"" "$release")
+    if ! grep -Eq '^\$\{\{ *(github\.token|secrets\.GITHUB_TOKEN) *\}\}$' <<<"$got"; then
+      problems+="GH_TOKEN of the step is '$got', want \${{ github.token }} or \${{ secrets.GITHUB_TOKEN }}"$'\n'
+    fi
+  fi
+fi
+problems=${problems%$'\n'}
+if [ -n "$problems" ]; then
+  fail module-image-pr-starts-run "the job module-image-pr of $release differs from the job that starts the module image run" "$problems"
+else
+  ok module-image-pr-starts-run
+fi
+
 # A scan of the repository reports no artipacked finding. Other audits may
 # still report here; this case looks for the stored credential only. The
 # summary line of the scanner shows that the scan ran.
@@ -341,6 +553,21 @@ elif hits=$(grep -F '[github-app]' <<<"$out"); then
   fail repository-no-github-app "the scan of the repository reports $(wc -l <<<"$hits") github-app findings" "$(grep -F -A3 '[github-app]' <<<"$out")"
 else
   ok repository-no-github-app
+fi
+
+# A scan of the repository reports no self-repository finding: no workflow
+# calls a workflow of this repository by a local path. As above, other
+# audits may still report here; this case looks for that audit only.
+count=$((count + 1))
+rc=0
+out=$(task workflows:scan 2>&1) || rc=$?
+out=$(printf '%s\n' "$out" | plain)
+if ! grep -Eq '[0-9]+ findings|No findings to report' <<<"$out"; then
+  fail repository-no-self-repository "exit $rc, and the output holds no summary line of the scanner" "$out"
+elif hits=$(grep -F '[self-repository]' <<<"$out"); then
+  fail repository-no-self-repository "the scan of the repository reports $(wc -l <<<"$hits") self-repository findings" "$(grep -F -A3 '[self-repository]' <<<"$out")"
+else
+  ok repository-no-self-repository
 fi
 
 if [ "$failed" -gt 0 ]; then
