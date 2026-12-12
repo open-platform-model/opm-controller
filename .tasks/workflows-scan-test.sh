@@ -203,6 +203,91 @@ else
   ok lint-job-scanner-steps
 fi
 
+# Every step of a workflow that uses actions/checkout sets
+# persist-credentials: false, so no later step finds a token in .git/config.
+count=$((count + 1))
+shopt -s nullglob
+workflow_files=(.github/workflows/*.yml .github/workflows/*.yaml)
+shopt -u nullglob
+checkouts=0 stored=''
+for f in "${workflow_files[@]}"; do
+  n=$(yq '[.jobs[] | (.steps // [])[] | select((.uses // "") | test("^actions/checkout(@|$)"))] | length' "$f")
+  checkouts=$((checkouts + n))
+  # The value is compared as text: a YAML false and the string "false" both
+  # reach the action as the input "false".
+  s=$(FILE=$f yq '.jobs | to_entries | .[] | .key as $job | (.value.steps // []) | to_entries | .[]
+    | select((.value.uses // "") | test("^actions/checkout(@|$)"))
+    | select((.value.with."persist-credentials" | tostring) != "false")
+    | strenv(FILE) + ": job " + $job + ", step " + (.key | tostring) + " (" + (.value.name // "no name") + ")"' "$f")
+  if [ -n "$s" ]; then stored+=$s$'\n'; fi
+done
+stored=${stored%$'\n'}
+if [ "$checkouts" -eq 0 ]; then
+  fail no-stored-credential "no step under .github/workflows/ uses actions/checkout"
+elif [ -n "$stored" ]; then
+  fail no-stored-credential "$(wc -l <<<"$stored") of $checkouts checkout steps lack persist-credentials: false" "$stored"
+else
+  ok no-stored-credential
+fi
+
+# bot_job_push_target FILE: in the publish job of FILE, no checkout step holds
+# a token input, the release App token reaches only the step that runs
+# bot-pr.sh, and that step sets GH_TOKEN to the token and PUSH_REMOTE to
+# https://x-access-token:<the App token>@github.com/<the repository>.git.
+bot_job_push_target() {
+  local file=.github/workflows/$1 name="bot-job-push-target:$1" id n i bot=-1 step push gh with_token=''
+  count=$((count + 1))
+  if [ ! -f "$file" ]; then fail "$name" "$file is missing"; return; fi
+  id=$(yq '[.jobs.publish.steps[] | select((.uses // "") | test("^actions/create-github-app-token@"))][0].id // ""' "$file")
+  if [ -z "$id" ]; then fail "$name" "the publish job has no App token step with an id"; return; fi
+  with_token=$(yq '.jobs.publish.steps | to_entries | .[]
+    | select((.value.uses // "") | test("^actions/checkout(@|$)"))
+    | select((.value.with // {}) | has("token"))
+    | "step " + (.key | tostring) + " (" + (.value.name // "no name") + "): token: " + (.value.with.token | tostring)' "$file")
+  if [ -n "$with_token" ]; then fail "$name" "a checkout step of the publish job holds a token input" "$with_token"; return; fi
+  n=$(yq '.jobs.publish.steps | length' "$file")
+  local token_re="\\\$\\{\\{ *steps\\.$id\\.outputs\\.token *\\}\\}" others=''
+  for ((i = 0; i < n; i++)); do
+    step=$(yq -o=json ".jobs.publish.steps[$i]" "$file")
+    if grep -Fq 'hack/controller-module/bot-pr.sh' <<<"$(yq ".jobs.publish.steps[$i].run // \"\"" "$file")"; then
+      if [ "$bot" -ge 0 ]; then fail "$name" "steps $bot and $i both run bot-pr.sh"; return; fi
+      bot=$i
+    elif grep -Eq "$token_re" <<<"$step"; then
+      others+="step $i ($(yq ".jobs.publish.steps[$i].name // \"no name\"" "$file")) "
+    fi
+  done
+  if [ "$bot" -lt 0 ]; then fail "$name" "no step of the publish job runs hack/controller-module/bot-pr.sh"; return; fi
+  if [ -n "$others" ]; then fail "$name" "the App token reaches a step that does not run bot-pr.sh: $others"; return; fi
+  gh=$(yq ".jobs.publish.steps[$bot].env.GH_TOKEN // \"\"" "$file")
+  if ! grep -Eq "^${token_re}\$" <<<"$gh"; then
+    fail "$name" "GH_TOKEN of the bot-pr.sh step is '$gh', want the output token of step $id"; return
+  fi
+  push=$(yq ".jobs.publish.steps[$bot].env.PUSH_REMOTE // \"\"" "$file")
+  if ! grep -Eq "^https://x-access-token:${token_re}@github\\.com/\\\$\\{\\{ *github\\.repository *\\}\\}\\.git\$" <<<"$push"; then
+    fail "$name" "PUSH_REMOTE of the bot-pr.sh step is '$push', want https://x-access-token:\${{ steps.$id.outputs.token }}@github.com/\${{ github.repository }}.git"
+    return
+  fi
+  ok "$name"
+}
+
+bot_job_push_target module-image.yml
+bot_job_push_target module-deps.yml
+
+# A scan of the repository reports no artipacked finding. Other audits may
+# still report here; this case looks for the stored credential only. The
+# summary line of the scanner shows that the scan ran.
+count=$((count + 1))
+rc=0
+out=$(task workflows:scan 2>&1) || rc=$?
+out=$(printf '%s\n' "$out" | plain)
+if ! grep -Eq '[0-9]+ findings|No findings to report' <<<"$out"; then
+  fail repository-no-artipacked "exit $rc, and the output holds no summary line of the scanner" "$out"
+elif hits=$(grep -F '[artipacked]' <<<"$out"); then
+  fail repository-no-artipacked "the scan of the repository reports $(wc -l <<<"$hits") artipacked findings" "$(grep -F -A3 '[artipacked]' <<<"$out")"
+else
+  ok repository-no-artipacked
+fi
+
 if [ "$failed" -gt 0 ]; then
   echo "workflows-scan test: $failed of $count failed"
   exit 1
