@@ -1,0 +1,11 @@
+{
+  "plan": {
+    "outcome": "reviewed",
+    "source": "autonomy",
+    "criteria": [],
+    "reason": "The run is at autonomy run, so the plan gate showed the plan and judged no criterion. The owner approved the plan in the Plannotator Inbox with approve and build, as the answer or as the default of the unanswered question, and gave no line comments.",
+    "result": "approve",
+    "comments": [],
+    "datetime": "2026-12-12T16:10:19Z"
+  }
+}
