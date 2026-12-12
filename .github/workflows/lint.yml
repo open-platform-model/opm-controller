@@ -26,6 +26,7 @@ jobs:
           # The controller module's release check reads the controller tags
           # (minimum controller version, config/ at the deployed tag).
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -136,8 +137,9 @@ jobs:
   # Every main spec and every change, in strict mode, with the CLI pinned in
   # Taskfile.yml (OPENSPEC_VERSION). The CLI is npm code that no lockfile pins:
   # it installs without scripts, the token only reads, and its checkout keeps no
-  # credentials. It is a job of its own so that the Lint job, which keeps its
-  # checkout credentials for the cascade and release gates, never runs it.
+  # credentials. It is a job of its own so that the Lint job, whose gates read
+  # the repository with the job token, never runs it. No checkout of the
+  # workflows stores a credential.
   openspec:
     name: OpenSpec
     runs-on: ubuntu-latest

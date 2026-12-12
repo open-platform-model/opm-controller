@@ -4,7 +4,8 @@
 #
 # Run in a checkout of main whose working tree holds the bot's change, by the
 # publish job of release.yml (module-image-pr-publish), module-image.yml and
-# module-deps.yml, with the release App's token. The change must lie under
+# module-deps.yml. The checkout stores no credential; the release App's token
+# reaches the script only in GH_TOKEN and inside PUSH_REMOTE. The change must lie under
 # modules/opm_controller/ only, or the squash commit would release the controller
 # too; anything else is refused before git is touched. Only plain files are
 # written: a symlink, a hard link or a mode change is refused.
@@ -19,7 +20,9 @@
 # on the branch pushes nothing. GH_REPO names the repository for every gh call.
 #
 # Environment: GH_REPO, BOT_NAME, BOT_EMAIL; BASE (default main); REMOTE
-# (default origin); GH (default gh), replaced by the offline test.
+# (default origin), where it fetches; PUSH_REMOTE (default REMOTE), where it
+# pushes: a remote name, a path or an address that may hold the push token, so
+# the script never prints it; GH (default gh), replaced by the offline test.
 set -euo pipefail
 
 [ $# -eq 3 ] || { echo "usage: $0 <branch> <title> <body-file>" >&2; exit 2; }
@@ -29,6 +32,7 @@ branch=$1 title=$2 body=$3
 : "${BOT_EMAIL:?BOT_EMAIL must be the commit email of the bot}"
 BASE=${BASE:-main}
 REMOTE=${REMOTE:-origin}
+PUSH_REMOTE=${PUSH_REMOTE:-$REMOTE}
 GH=${GH:-gh}
 M=modules/opm_controller
 
@@ -44,7 +48,7 @@ mapfile -t paths < <(git status --porcelain --untracked-files=all | cut -c4-)
 for p in "${paths[@]}"; do
   [[ $p == "$M/"* ]] || die "refusing a change outside $M/: $p"
   # A symlink or a hard link would carry another file's content (the
-  # checkout's .git/config holds the push token) into the commit.
+  # checkout's .git/config) into the commit.
   [ ! -L "$p" ] || die "refusing a symlink: $p"
   [ -f "$p" ] || die "refusing to delete $p; the bot only writes files"
   [ "$(stat -c %h -- "$p")" = 1 ] || die "refusing a hard link: $p"
@@ -107,9 +111,9 @@ if [ "$mode" != create ] && [ "$(git rev-parse "HEAD^{tree}")" = "$(git rev-pars
   echo "bot-pr: $branch already holds this tree; nothing pushed"
 else
   case $mode in
-  create) git push "$REMOTE" "HEAD:refs/heads/$branch" ;;
-  rebuild) git push --force-with-lease="refs/heads/$branch:$old" "$REMOTE" "HEAD:refs/heads/$branch" ;;
-  extend) git push "$REMOTE" "HEAD:refs/heads/$branch" ;;
+  create) git push "$PUSH_REMOTE" "HEAD:refs/heads/$branch" ;;
+  rebuild) git push --force-with-lease="refs/heads/$branch:$old" "$PUSH_REMOTE" "HEAD:refs/heads/$branch" ;;
+  extend) git push "$PUSH_REMOTE" "HEAD:refs/heads/$branch" ;;
   esac
   echo "bot-pr: pushed $branch ($mode)"
 fi

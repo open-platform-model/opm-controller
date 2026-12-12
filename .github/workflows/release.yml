@@ -199,6 +199,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
@@ -358,6 +359,7 @@ jobs:
           # Full history + tags so changed-module detection can diff the example
           # dirs against the previous release tag.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup CUE
         uses: cue-lang/setup-cue@b0e30e540a2dae47304ebf16586a5b2db023b61c # v2.0.0
@@ -464,6 +466,7 @@ jobs:
         with:
           ref: ${{ needs.release-please.outputs.tag_name }}
           sparse-checkout: .github/scripts
+          persist-credentials: false
 
       - name: Publish the draft release
         env:
@@ -621,6 +624,7 @@ jobs:
           # The release check needs the controller tags (minimum version, drift
           # against the deployed tag's config/).
           fetch-depth: 0
+          persist-credentials: false
 
       # TOOLS holds the release scripts: the checked-out tag itself on a push;
       # on the recovery dispatch, main's hack/controller-module and
@@ -706,6 +710,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.MODULE_TAG }}
+          persist-credentials: false
 
       # TOOLS holds the release scripts: the checked-out tag itself on a push;
       # on the recovery dispatch, main's hack/controller-module and
@@ -787,6 +792,7 @@ jobs:
         with:
           ref: ${{ needs.module-target.outputs.scripts_ref }}
           sparse-checkout: .github/scripts
+          persist-credentials: false
 
       - name: Publish the module's draft release
         env:

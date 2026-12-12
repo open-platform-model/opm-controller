@@ -11,11 +11,11 @@
 
 ## 2. No checkout stores a credential, and the bot jobs push through a push target
 
-- [ ] 2.1 Extend the tests. `hack/controller-module/test-bot-pr.sh` covers the scenarios "A new branch goes to the push target", "A bot-only branch is rebuilt through the push target", "No push target is set" and "The push target refuses the push". `.tasks/workflows-scan-test.sh` covers "No checkout stores its credential" and "A bot job checks out without the App token". Verify: each script runs each new case and prints one line for it.
-- [ ] 2.2 `hack/controller-module/bot-pr.sh`: read `PUSH_REMOTE`, with the fetch remote as its default, and push to it in the three push lines. Bring the header comment and the comment on the stored push token in line. Verify: the cases of the push target pass, and the eight cases of today pass unchanged.
-- [ ] 2.3 Every workflow: give each checkout step that lacks it the input `persist-credentials: false` (sixteen steps in ten files). Bring the comment of `lint.yml` on the checkout credentials of the `Lint` job in line. Verify: the case "No checkout stores its credential" passes.
-- [ ] 2.4 `module-image.yml` and `module-deps.yml`, job `publish`: remove the `token` input of the checkout, and give the step that runs `bot-pr.sh` the variable `PUSH_REMOTE`, as the design gives it. Verify: the case "A bot job checks out without the App token" passes, and `task cascade:wiring:check` passes.
-- [ ] 2.5 Gates: `task controller-module:bot-pr:test`, `task workflows:scan:test`, `task cascade:wiring:check` and `task dev:fmt dev:vet dev:lint dev:test` pass, and `task workflows:scan` reports no `artipacked` finding.
+- [x] 2.1 Extend the tests. `hack/controller-module/test-bot-pr.sh` covers the scenarios "A new branch goes to the push target", "A bot-only branch is rebuilt through the push target", "No push target is set" and "The push target refuses the push". `.tasks/workflows-scan-test.sh` covers "No checkout stores its credential" and "A bot job checks out without the App token". Verify: each script runs each new case and prints one line for it.
+- [x] 2.2 `hack/controller-module/bot-pr.sh`: read `PUSH_REMOTE`, with the fetch remote as its default, and push to it in the three push lines. Bring the header comment and the comment on the stored push token in line. Verify: the cases of the push target pass, and the eight cases of today pass unchanged.
+- [x] 2.3 Every workflow: give each checkout step that lacks it the input `persist-credentials: false` (sixteen steps in ten files). Bring the comment of `lint.yml` on the checkout credentials of the `Lint` job in line. Verify: the case "No checkout stores its credential" passes.
+- [x] 2.4 `module-image.yml` and `module-deps.yml`, job `publish`: remove the `token` input of the checkout, and give the step that runs `bot-pr.sh` the variable `PUSH_REMOTE`, as the design gives it. Verify: the case "A bot job checks out without the App token" passes, and `task cascade:wiring:check` passes.
+- [x] 2.5 Gates: `task controller-module:bot-pr:test`, `task workflows:scan:test`, `task cascade:wiring:check` and `task dev:fmt dev:vet dev:lint dev:test` pass, and `task workflows:scan` reports no `artipacked` finding.
 
 ## 3. Each release App token names its permissions
 
