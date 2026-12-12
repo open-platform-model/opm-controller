@@ -26,11 +26,11 @@
 
 ## 4. A controller release starts the module image run by dispatch
 
-- [ ] 4.1 Extend the tests in `.tasks/workflows-scan-test.sh`. They cover the scenarios "Module image PR call passes no key", "The module image workflow cannot be called", "Key not yet moved", "Image PR created with the release App's token" and "The release run starts the module image workflow". The scenario "Every key reader runs in the release Environment" stays covered by `task cascade:wiring:check`. Verify: the script runs each new case and prints one line for it.
-- [ ] 4.2 `.github/workflows/module-image.yml`: remove the `workflow_call` trigger, and bring the header comment in line. Verify: the case "The module image workflow cannot be called" passes.
-- [ ] 4.3 `.github/workflows/release.yml`: replace the call of the `module-image-pr` job with the one step that starts the run, as the design gives it, and bring the comment above the job in line. Verify: the cases of the job pass, and `task cascade:wiring:check` passes.
-- [ ] 4.4 Docs: `references/release-units.md` and `references/release-cascade.md` say that a release starts the module image run, that the release run does not wait for it, where a failed run shows, and that no called job reads the release App key.
-- [ ] 4.5 Gates: `task workflows:scan:test`, `task cascade:wiring:check` and `task dev:fmt dev:vet dev:lint dev:test` pass, and `task workflows:scan` reports no `self-repository` finding.
+- [x] 4.1 Extend the tests in `.tasks/workflows-scan-test.sh`. They cover the scenarios "Module image PR call passes no key", "The module image workflow cannot be called", "Key not yet moved", "Image PR created with the release App's token" and "The release run starts the module image workflow". The scenario "Every key reader runs in the release Environment" stays covered by `task cascade:wiring:check`. Verify: the script runs each new case and prints one line for it.
+- [x] 4.2 `.github/workflows/module-image.yml`: remove the `workflow_call` trigger, and bring the header comment in line. Verify: the case "The module image workflow cannot be called" passes.
+- [x] 4.3 `.github/workflows/release.yml`: replace the call of the `module-image-pr` job with the one step that starts the run, as the design gives it, and bring the comment above the job in line. Verify: the cases of the job pass, and `task cascade:wiring:check` passes.
+- [x] 4.4 Docs: `references/release-units.md` and `references/release-cascade.md` say that a release starts the module image run, that the release run does not wait for it, where a failed run shows, and that no called job reads the release App key.
+- [x] 4.5 Gates: `task workflows:scan:test`, `task cascade:wiring:check` and `task dev:fmt dev:vet dev:lint dev:test` pass, and `task workflows:scan` reports no `self-repository` finding.
 
 ## 5. The fixes that the scan does not see
 

@@ -3,8 +3,9 @@ name: Controller module image PR
 # Opens or updates the PR on module/controller-image that moves the controller
 # module to a published controller release (controller-module-release, "A
 # controller release opens one pull request on module/controller-image"). release.yml's
-# module-image-pr job calls it after every controller release; dispatch it by
-# hand with the release tag to recover a missed or failed run:
+# module-image-pr job starts it by dispatch after every controller release; it
+# does not call it. Dispatch it by hand with the release tag to recover a missed
+# or failed run:
 #
 #   gh workflow run module-image.yml --repo open-platform-model/opm-controller -f tag=v1.0.0-beta.7
 #
@@ -22,13 +23,6 @@ on:
         description: A published controller release tag, such as v1.0.0-beta.7
         required: true
         type: string
-  workflow_call:
-    inputs:
-      tag:
-        required: true
-        type: string
-    # No secrets: the publish job reads the release App key from the
-    # main-only Environment release, which a caller cannot pass.
 
 permissions: {}
 

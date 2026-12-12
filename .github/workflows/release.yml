@@ -805,18 +805,26 @@ jobs:
         run: |
           .github/scripts/release-guard.sh publish "${MODULE_TAG}"
 
-  # After every published controller release, the PR that moves the controller
-  # module to it (module-image.yml; controller-module-release, "A controller
-  # release opens one pull request on module/controller-image"). It produces no
-  # release artifact. Recover a failed run with module-image.yml's dispatch.
+  # After every published controller release, starts a run of module-image.yml,
+  # which opens the PR that moves the controller module to it
+  # (controller-module-release, "A controller release opens one pull request on
+  # module/controller-image"). This job only starts that run and does not wait
+  # for it; it produces no release artifact. A failed run shows under the
+  # workflow "Controller module image PR". Recover with a dispatch of
+  # module-image.yml by hand. The job reads no key: the run it starts reads the
+  # release App key in its own publish job.
   module-image-pr:
-    name: Open the controller module image PR
+    name: Start the controller module image PR run
     needs: [release-please, publish-release]
     if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: read
-    uses: ./.github/workflows/module-image.yml
-    with:
-      tag: ${{ needs.release-please.outputs.tag_name }}
-    # No secrets: module-image.yml's publish job declares environment:
-    # release and reads the release App key from that Environment itself.
+      actions: write # start module-image.yml
+    steps:
+      - name: Start the module image workflow for the release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: gh workflow run module-image.yml --ref main -f "tag=${TAG}"
