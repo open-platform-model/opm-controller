@@ -19,10 +19,10 @@
 
 ## 3. Each release App token names its permissions
 
-- [ ] 3.1 Extend the tests in `.tasks/workflows-scan-test.sh`. They cover the scenarios "Each App token names exactly its permissions" and "No App token reaches another repository". Verify: the script runs each new case and prints one line for it.
-- [ ] 3.2 `release.yml`, `module-image.yml` and `module-deps.yml`: give the four App token steps their `permission-` inputs, as the design gives them. Verify: the two cases pass, and `task cascade:wiring:check` passes.
-- [ ] 3.3 Docs: `references/release-cascade.md` says which permissions each release App token holds.
-- [ ] 3.4 Gates: `task workflows:scan:test`, `task cascade:wiring:check` and `task dev:fmt dev:vet dev:lint dev:test` pass, and `task workflows:scan` reports no `github-app` finding.
+- [x] 3.1 Extend the tests in `.tasks/workflows-scan-test.sh`. They cover the scenarios "Each App token names exactly its permissions" and "No App token reaches another repository". Verify: the script runs each new case and prints one line for it.
+- [x] 3.2 `release.yml`, `module-image.yml` and `module-deps.yml`: give the four App token steps their `permission-` inputs, as the design gives them. Verify: the two cases pass, and `task cascade:wiring:check` passes.
+- [x] 3.3 Docs: `references/release-cascade.md` says which permissions each release App token holds.
+- [x] 3.4 Gates: `task workflows:scan:test`, `task cascade:wiring:check` and `task dev:fmt dev:vet dev:lint dev:test` pass, and `task workflows:scan` reports no `github-app` finding.
 
 ## 4. A controller release starts the module image run by dispatch
 
