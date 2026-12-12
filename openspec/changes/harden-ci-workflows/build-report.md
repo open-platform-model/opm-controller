@@ -138,3 +138,25 @@ Docs commit: `707ce1ed` docs(workflows): correct which jobs run the controller m
 The docs writer read the docs that the slices wrote (`AGENTS.md`, `references/testing-and-lint.md`, `references/release-cascade.md`, `references/release-units.md`) and the comments of the changed workflows against the tree, and found them true. It corrected two header comments, comment lines only: `hack/controller-module/bot-pr.sh` named a job `module-image-pr-publish` that does not exist, and `hack/controller-module/image.sh` named `release.yml` as a runner of the script. After the docs commit, `task dev:test` and `task check:commit` passed.
 
 Open point of the docs pass: `references/release-cascade.md` holds the older parenthesis "(only deleting the org secret is pending)". The files of the repo do not show whether an organization secret of that name still exists. It needs a look at the secrets of the organization.
+
+## Fix round
+
+The verify pass of 2026-12-12 (a fresh sub-agent, on head `63ef3ae2`) made one finding and no other: 0 critical, 1 warning, 0 suggestions. The test command, the check command, the test lock, the docs check, the check for unasked work and the comparison with the specs gave no finding.
+
+- Finding (past commit): the docs commit `707ce1ed` "docs(workflows): correct which jobs run the controller module scripts" changes two files under `hack/controller-module/`, comment lines only. The repo guide says: "Tooling under `hack/controller-module/` is `ci` or `build`, never `fix` or `feat`". The commit has the type `docs`. The type releases nothing, and only the title of the pull request reaches `main`.
+- Route: past commit. No code can fix it, because the flow never amends a commit.
+- Question to the owner, asked by the coordinator session in the Plannotator Inbox on 2026-12-12: "Is the `docs` commit kept, and does the result come to you now?"
+- Answer of the owner: "Keep it, and send the result review now". The option said: the answer is recorded in the build report; no second verify pass; the review lists the finding.
+- Outcome: the commit stays, and the finding is closed by the record below.
+
+No second verify pass ran, by the owner's answer. No verify pass has read the commit that holds this section and its record. The round changed no code, no test and no doc; its only commit is the one that holds this section.
+
+Questions put to the owner in this round: the one above. Leads of the verify pass: the digest of `registry:2` stands in three files and no test compares the copies; the lint config check reads the plugin list with `awk` and its test with `yq`; `ZIZMOR_SHA256` takes a value from the environment; the test-file patterns of `i2c.yaml` do not cover the shell test scripts, so the test lock does not see an edit of them (no code commit of this branch touched one); the scope `workflows` also covers the `Dockerfile`, the plugin file and the devcontainer in `e328d13f`; `CONSTITUTION.md` lists fewer commit types than `AGENTS.md`.
+
+Project rules: i2c.yaml repo.rules.commit, i2c.yaml repo.rules.release, AGENTS.md ## Text rules
+
+Check command: `task check:commit`, run before the commit of this section
+
+### Answers
+
+- Answer: past | 707ce1edf3a12394a77b87295a59a921c41eba64 | keep | type docs for files under hack/controller-module | 2026-12-12T18:45Z
