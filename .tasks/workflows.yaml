@@ -1,0 +1,12 @@
+version: '3'
+
+# Stub: the tasks exist so that their tests reach them. Each one fails.
+
+tasks:
+  scan:install:
+    cmds:
+      - echo "not implemented" >&2; exit 1
+
+  scan:
+    cmds:
+      - echo "not implemented" >&2; exit 1
