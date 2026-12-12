@@ -45,9 +45,9 @@
 
 ## 6. The repository passes the scan, and CI holds it there
 
-- [ ] 6.1 Extend the tests in `.tasks/workflows-scan-test.sh`. They cover the scenarios "No login script holds an expression", "The Go module entry has a cooldown", "The repository has no finding" and "The required job scans the repository". Verify: the script runs each new case and prints one line for it.
-- [ ] 6.2 `release.yml` and `publish-fixtures.yml`: pass the token, the user and the registry of the two `docker login` steps through the environment, as the design gives it. Verify: the case of the login scripts passes, and `task cascade:wiring:check` passes.
-- [ ] 6.3 `.github/dependabot.yml`: give the `gomod` entry a cooldown of 7 days. Verify: the case of the Go module entry passes.
-- [ ] 6.4 `.github/workflows/lint.yml`: after the step that runs `task workflows:scan:test`, add the step that runs `task workflows:scan`. Verify: `task cascade:wiring:check` passes.
-- [ ] 6.5 Docs: `references/testing-and-lint.md` and `AGENTS.md` say that the `Lint` job scans the repository and what to run after an edit under `.github/`.
-- [ ] 6.6 Gates: `task workflows:scan`, `task workflows:scan:test`, `task cascade:wiring:check` and `task dev:fmt dev:vet dev:lint dev:test` pass.
+- [x] 6.1 Extend the tests in `.tasks/workflows-scan-test.sh`. They cover the scenarios "No login script holds an expression", "The Go module entry has a cooldown", "The repository has no finding" and "The required job scans the repository". Verify: the script runs each new case and prints one line for it.
+- [x] 6.2 `release.yml` and `publish-fixtures.yml`: pass the token, the user and the registry of the two `docker login` steps through the environment, as the design gives it. Verify: the case of the login scripts passes, and `task cascade:wiring:check` passes.
+- [x] 6.3 `.github/dependabot.yml`: give the `gomod` entry a cooldown of 7 days. Verify: the case of the Go module entry passes.
+- [x] 6.4 `.github/workflows/lint.yml`: after the step that runs `task workflows:scan:test`, add the step that runs `task workflows:scan`. Verify: `task cascade:wiring:check` passes.
+- [x] 6.5 Docs: `references/testing-and-lint.md` and `AGENTS.md` say that the `Lint` job scans the repository and what to run after an edit under `.github/`.
+- [x] 6.6 Gates: `task workflows:scan`, `task workflows:scan:test`, `task cascade:wiring:check` and `task dev:fmt dev:vet dev:lint dev:test` pass.

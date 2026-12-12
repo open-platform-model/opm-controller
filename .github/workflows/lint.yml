@@ -116,6 +116,11 @@ jobs:
       - name: Workflow scanner tests
         run: task workflows:scan:test
 
+      # A red step means a workflow or the Dependabot config has a finding
+      # that the scanner config does not except; fix the file, do not except it.
+      - name: Scan the workflows
+        run: task workflows:scan
+
       # golangci-lint config verify against the schema embedded in the
       # linter, with a closed proxy, and the agreement of
       # .golangci-lint-version, .custom-gcl.yml and this step

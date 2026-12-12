@@ -52,7 +52,7 @@ KIND_CLUSTER=opm-controller-test-e2e go test -tags=e2e ./test/e2e -run <suite-fu
 
 ## The workflow scan
 
-`task workflows:scan` runs zizmor over `.github/workflows/` and `.github/dependabot.yml` under `.github/zizmor.yml`, offline. The pin is `ZIZMOR_VERSION` and `ZIZMOR_SHA256` in `.tasks/workflows.yaml`. The task fails before it scans when the zizmor on `PATH` is another version.
+`task workflows:scan` runs zizmor over `.github/workflows/` and `.github/dependabot.yml` under `.github/zizmor.yml`, offline. The pin is `ZIZMOR_VERSION` and `ZIZMOR_SHA256` in `.tasks/workflows.yaml`. The task fails before it scans when the zizmor on `PATH` is another version. The required `Lint` job runs it on every pull request and every push to `main`, so a finding blocks the merge. After an edit under `.github/`, run `task workflows:scan`; after an edit of the scanner config or of the scan test, run `task workflows:scan:test` too.
 
 - `task workflows:scan:install DIR=<folder>` downloads the pinned linux amd64 release into `<folder>` and checks its sha256 before it extracts anything. Put `<folder>` on `PATH`. The Lint job does the same with `$RUNNER_TEMP/zizmor`.
 - `task workflows:scan:test` runs `.tasks/workflows-scan-test.sh`: one case for each rule, the two config exceptions, the install and the scanner steps of the Lint job. It needs the pinned zizmor on `PATH` and the `yq` of the runner. The cases scan the fixture trees under `.tasks/workflows-scan/testdata/`.
