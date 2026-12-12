@@ -203,6 +203,55 @@ else
   ok lint-job-scanner-steps
 fi
 
+# The lint job: after the step that runs the scanner tests, a step whose
+# script is task workflows:scan alone, so that the job scans the repository
+# and a finding fails it. A scan step that may be skipped (an if) or whose
+# failure does not fail the job (continue-on-error) does not count, nor does
+# one under an env DIR, which Task reads as the tree to scan. The job itself
+# holds no if and no continue-on-error for the same reason.
+count=$((count + 1))
+n=$(yq '.jobs.lint.steps | length' "$lint")
+tests=-1 scan=-1 weak='' problems=''
+for ((i = 0; i < n; i++)); do
+  script=$(yq ".jobs.lint.steps[$i].run // \"\"" "$lint")
+  if [ "$tests" -lt 0 ]; then
+    if runs "$script" "task workflows:scan:test"; then tests=$i; fi
+    continue
+  fi
+  # The script without blank lines and comment lines.
+  cmd=$(grep -Ev '^[[:space:]]*(#|$)' <<<"$script")
+  [[ $cmd =~ ^[[:space:]]*task[[:space:]]+workflows:scan[[:space:]]*$ ]] || continue
+  why=''
+  if [ "$(yq ".jobs.lint.steps[$i] | has(\"if\")" "$lint")" = true ]; then
+    why+="if: $(yq ".jobs.lint.steps[$i].if | tostring" "$lint"); "
+  fi
+  coe=$(yq ".jobs.lint.steps[$i].\"continue-on-error\" // false | tostring" "$lint")
+  [ "$coe" = false ] || why+="continue-on-error: $coe; "
+  if [ "$(yq ".jobs.lint.steps[$i].env // {} | has(\"DIR\")" "$lint")" = true ]; then why+="env DIR; "; fi
+  if [ -z "$why" ]; then scan=$i; break; fi
+  weak+="step $i (${why%; }) "
+done
+if [ "$(yq '.jobs.lint | has("if")' "$lint")" = true ]; then
+  problems+="the lint job holds if: $(yq '.jobs.lint.if | tostring' "$lint")"$'\n'
+fi
+coe=$(yq '.jobs.lint."continue-on-error" // false | tostring' "$lint")
+[ "$coe" = false ] || problems+="the lint job holds continue-on-error: $coe"$'\n'
+for e in '.env' '.jobs.lint.env'; do
+  if [ "$(yq "$e // {} | has(\"DIR\")" "$lint")" = true ]; then problems+="$e of $lint names DIR"$'\n'; fi
+done
+problems=${problems%$'\n'}
+if [ "$tests" -lt 0 ]; then
+  fail lint-job-scans-repository "the lint job has no step that runs 'task workflows:scan:test'"
+elif [ "$scan" -lt 0 ] && [ -n "$weak" ]; then
+  fail lint-job-scans-repository "the steps after the scanner tests that run 'task workflows:scan' cannot fail the job or scan another tree: ${weak% }"
+elif [ "$scan" -lt 0 ]; then
+  fail lint-job-scans-repository "no step after the scanner tests (step $tests) runs 'task workflows:scan' alone"
+elif [ -n "$problems" ]; then
+  fail lint-job-scans-repository "the scan step $scan cannot hold the repository" "$problems"
+else
+  ok lint-job-scans-repository
+fi
+
 # Every step of a workflow that uses actions/checkout sets
 # persist-credentials: false, so no later step finds a token in .git/config.
 count=$((count + 1))
@@ -649,6 +698,43 @@ else
   ok devcontainer-go-version
 fi
 
+# A registry login gets its token, its user and its registry from the
+# environment: no run: script under .github/workflows/ that calls docker
+# login holds an expression, which the runner would paste into the script as
+# text. A call counts anywhere in the script: after a pipe, on any line of a
+# script of several lines, and with global options of docker before login.
+# There is at least one such script.
+count=$((count + 1))
+logins=''
+for f in "${workflow_files[@]}"; do
+  l=$(FILE=$f yq '.jobs // {} | to_entries | .[] | .key as $job | (.value.steps // []) | to_entries | .[]
+    | select((.value.run // "") | test("(^|[^\\w-])docker(\\s+-\\S+(\\s+[^-\\s]\\S*)?)*\\s+login(\\s|$)"))
+    | strenv(FILE) + ": job " + $job + ", step " + (.key | tostring) + " (" + (.value.name // "no name") + ")\t" + (.value.run | contains("${{") | tostring)' "$f")
+  if [ -n "$l" ]; then logins+=$l$'\n'; fi
+done
+logins=${logins%$'\n'}
+with_expr=$(awk -F'\t' '$2 == "true" { print $1 }' <<<"$logins")
+if [ -z "$logins" ]; then
+  fail login-script-no-expression "no run: step under .github/workflows/ calls docker login"
+elif [ -n "$with_expr" ]; then
+  fail login-script-no-expression "$(wc -l <<<"$with_expr") of $(wc -l <<<"$logins") docker login scripts hold \${{" "$with_expr"
+else
+  ok login-script-no-expression
+fi
+
+# Dependabot waits seven days before it proposes a new Go module release:
+# there is a gomod entry, and each gomod entry holds cooldown.default-days as
+# the number 7.
+count=$((count + 1))
+got=$(yq -o=json -I=0 '[.updates[] | select(.["package-ecosystem"] == "gomod") | .cooldown."default-days"]' "$dependabot" 2>&1)
+if [ "$got" = '[]' ]; then
+  fail dependabot-gomod-cooldown "$dependabot holds no gomod entry"
+elif ! [[ $got =~ ^\[7(,7)*\]$ ]]; then
+  fail dependabot-gomod-cooldown "cooldown.default-days of the gomod entries of $dependabot is $got, want the number 7 in each"
+else
+  ok dependabot-gomod-cooldown
+fi
+
 # A scan of the repository reports no artipacked finding. Other audits may
 # still report here; this case looks for the stored credential only. The
 # summary line of the scanner shows that the scan ran.
@@ -691,6 +777,23 @@ elif hits=$(grep -F '[self-repository]' <<<"$out"); then
   fail repository-no-self-repository "the scan of the repository reports $(wc -l <<<"$hits") self-repository findings" "$(grep -F -A3 '[self-repository]' <<<"$out")"
 else
   ok repository-no-self-repository
+fi
+
+# A scan of the repository through the task passes: the scanner ran, at the
+# pinned version, and reported no finding of any audit. A missing scanner, a
+# scan that stops early or an empty output fails here: the task exits 0 and
+# the scanner's line for a clean scan is in the output.
+count=$((count + 1))
+rc=0
+out=$(task workflows:scan 2>&1) || rc=$?
+out=$(printf '%s\n' "$out" | plain)
+findings=$(grep -E '^[a-z]+\[[a-z0-9-]+\]:|^ *--> |[0-9]+ findings|^task: ' <<<"$out")
+if [ "$rc" -ne 0 ]; then
+  fail repository-no-finding "exit $rc, want 0" "${findings:-$out}"
+elif ! grep -Fq 'No findings to report' <<<"$out"; then
+  fail repository-no-finding "exit 0, but the output holds no line 'No findings to report' of the scanner" "$out"
+else
+  ok repository-no-finding
 fi
 
 if [ "$failed" -gt 0 ]; then
