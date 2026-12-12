@@ -105,6 +105,16 @@ jobs:
       - name: docs-kit pins agree
         run: task docs:pins:check
 
+      # The workflow scanner at the pin of .tasks/workflows.yaml, checked by
+      # sha256 before it runs, then the tests of the scan and of its config.
+      - name: Install the pinned workflow scanner
+        run: |
+          task workflows:scan:install DIR="$RUNNER_TEMP/zizmor"
+          echo "$RUNNER_TEMP/zizmor" >> "$GITHUB_PATH"
+
+      - name: Workflow scanner tests
+        run: task workflows:scan:test
+
       # golangci-lint config verify against the schema embedded in the
       # linter, with a closed proxy, and the agreement of
       # .golangci-lint-version, .custom-gcl.yml and this step

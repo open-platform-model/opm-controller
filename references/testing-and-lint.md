@@ -7,6 +7,7 @@ Covers the three test tiers, how to run one test, what the lint config enforces,
 - Test tiers
 - Run one test
 - Lint expectations
+- The workflow scan
 - Moving the golangci-lint version
 - Pitfalls
 - Check before you finish
@@ -47,6 +48,15 @@ KIND_CLUSTER=opm-controller-test-e2e go test -tags=e2e ./test/e2e -run <suite-fu
 - `lll` and `dupl` are relaxed in `api/*` and `internal/*`. Do not rely on the exclusions without need.
 - The `depguard` rule keeps the controller from copying the library's Kubernetes tier decisions (the comment in `.golangci.yml` says why).
 - `ginkgolinter` flags non-idiomatic Ginkgo.
+
+## The workflow scan
+
+`task workflows:scan` runs zizmor over `.github/workflows/` and `.github/dependabot.yml` under `.github/zizmor.yml`, offline. The pin is `ZIZMOR_VERSION` and `ZIZMOR_SHA256` in `.tasks/workflows.yaml`. The task fails before it scans when the zizmor on `PATH` is another version.
+
+- `task workflows:scan:install DIR=<folder>` downloads the pinned linux amd64 release into `<folder>` and checks its sha256 before it extracts anything. Put `<folder>` on `PATH`. The Lint job does the same with `$RUNNER_TEMP/zizmor`.
+- `task workflows:scan:test` runs `.tasks/workflows-scan-test.sh`: one case for each rule, the two config exceptions, the install and the scanner steps of the Lint job. It needs the pinned zizmor on `PATH` and the `yq` of the runner. The cases scan the fixture trees under `.tasks/workflows-scan/testdata/`.
+- `.github/zizmor.yml` holds the only two exceptions, each with its reason in a comment. A new exception needs a delta of the requirement on scanner exceptions. Never put an ignore comment in a workflow.
+- Moving the pin: change the version and the sha256 of the archive of that release together, then run `task workflows:scan:test`.
 
 ## Moving the golangci-lint version
 
