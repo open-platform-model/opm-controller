@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # image.sh set <controller-tag>: point the controller module at a published
-# controller release, for the module's image PR (release.yml module-image-pr,
-# module-image.yml).
+# controller release, for the module's image PR (the compute job of
+# module-image.yml, which release.yml's module-image-pr job starts by dispatch).
 #
 # It writes only Version and Image.digest in modules/opm_controller/controller/
 # controller.cue (the tag follows Version) and prints, in GITHUB_OUTPUT shape:

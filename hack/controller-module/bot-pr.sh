@@ -3,12 +3,12 @@
 # bot pull request (module/controller-image, module/deps) from the working tree.
 #
 # Run in a checkout of main whose working tree holds the bot's change, by the
-# publish job of release.yml (module-image-pr-publish), module-image.yml and
-# module-deps.yml. The checkout stores no credential; the release App's token
-# reaches the script only in GH_TOKEN and inside PUSH_REMOTE. The change must lie under
-# modules/opm_controller/ only, or the squash commit would release the controller
-# too; anything else is refused before git is touched. Only plain files are
-# written: a symlink, a hard link or a mode change is refused.
+# publish jobs of module-image.yml and module-deps.yml. The checkout stores no
+# credential; the release App's token reaches the script only in GH_TOKEN and
+# inside PUSH_REMOTE. The change must lie under modules/opm_controller/ only,
+# or the squash commit would release the controller too; anything else is
+# refused before git is touched. Only plain files are written: a symlink, a
+# hard link or a mode change is refused.
 #
 #   - no remote branch: create it from main with one commit;
 #   - the branch holds only commits by BOT_EMAIL: rebuild it from main with
