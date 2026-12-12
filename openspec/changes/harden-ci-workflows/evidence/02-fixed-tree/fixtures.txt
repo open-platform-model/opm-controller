@@ -1,0 +1,9 @@
+scan of the root with the fixtures in place: exit 0
+fixture stored-credential: exit 13 warning[artipacked] 
+fixture app-token: exit 14 error[github-app] 
+fixture script-text: exit 14 error[template-injection] 
+fixture workspace-path: exit 12 help[self-repository] 
+fixture self-path: exit 0 
+fixture docs-kit-tag: exit 0 
+fixture gates: exit 0 
+fixture other-target: exit 14 error[dangerous-triggers] 

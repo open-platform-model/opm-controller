@@ -1,0 +1,15 @@
+$ hack/controller-module/test-bot-pr.sh   (the script with PUSH_REMOTE, its test unchanged)
+PASS create
+PASS no-op
+PASS rebuild
+PASS extend
+PASS outside
+PASS symlink
+PASS hardlink
+PASS mode
+exit 0
+
+$ bash push-remote-check.sh <copy>
+origin cannot be pushed to, no PUSH_REMOTE: exit 128
+the same, with PUSH_REMOTE: exit 0; branch holds: Version: "2"
+rebuild of a bot-only branch through PUSH_REMOTE: exit 0; (rebuild); branch holds: Version: "3"; commits over main: 1
