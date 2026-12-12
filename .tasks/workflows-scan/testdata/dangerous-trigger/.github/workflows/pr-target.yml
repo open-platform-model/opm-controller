@@ -1,0 +1,9 @@
+name: pr-target
+on: pull_request_target
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo ok

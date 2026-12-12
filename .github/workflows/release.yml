@@ -75,6 +75,8 @@ jobs:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
 
       - name: Run release-please
         id: release
@@ -175,6 +177,7 @@ jobs:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
 
       - name: Push the identity commit to the release PR branch
         if: steps.advance.outputs.changed == 'true'
@@ -199,6 +202,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
@@ -358,6 +362,7 @@ jobs:
           # Full history + tags so changed-module detection can diff the example
           # dirs against the previous release tag.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup CUE
         uses: cue-lang/setup-cue@b0e30e540a2dae47304ebf16586a5b2db023b61c # v2.0.0
@@ -371,7 +376,9 @@ jobs:
 
       - name: Log in to GHCR
         # cue mod publish authenticates to ghcr via the docker config credentials.
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ${{ env.REGISTRY }} -u ${{ github.actor }} --password-stdin
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "${GHCR_TOKEN}" | docker login "${REGISTRY}" -u "${GITHUB_ACTOR}" --password-stdin
 
       - name: Setup Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -464,6 +471,7 @@ jobs:
         with:
           ref: ${{ needs.release-please.outputs.tag_name }}
           sparse-checkout: .github/scripts
+          persist-credentials: false
 
       - name: Publish the draft release
         env:
@@ -591,7 +599,7 @@ jobs:
       # Job-local registry: a re-run compares GHCR's held version with this
       # tag's tree published here (hack/controller-module/publish.sh).
       registry:
-        image: registry:2
+        image: registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
         ports:
           - 5000:5000
     env:
@@ -621,6 +629,7 @@ jobs:
           # The release check needs the controller tags (minimum version, drift
           # against the deployed tag's config/).
           fetch-depth: 0
+          persist-credentials: false
 
       # TOOLS holds the release scripts: the checked-out tag itself on a push;
       # on the recovery dispatch, main's hack/controller-module and
@@ -706,6 +715,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.MODULE_TAG }}
+          persist-credentials: false
 
       # TOOLS holds the release scripts: the checked-out tag itself on a push;
       # on the recovery dispatch, main's hack/controller-module and
@@ -787,6 +797,7 @@ jobs:
         with:
           ref: ${{ needs.module-target.outputs.scripts_ref }}
           sparse-checkout: .github/scripts
+          persist-credentials: false
 
       - name: Publish the module's draft release
         env:
@@ -796,18 +807,26 @@ jobs:
         run: |
           .github/scripts/release-guard.sh publish "${MODULE_TAG}"
 
-  # After every published controller release, the PR that moves the controller
-  # module to it (module-image.yml; controller-module-release, "A controller
-  # release opens one pull request on module/controller-image"). It produces no
-  # release artifact. Recover a failed run with module-image.yml's dispatch.
+  # After every published controller release, starts a run of module-image.yml,
+  # which opens the PR that moves the controller module to it
+  # (controller-module-release, "A controller release opens one pull request on
+  # module/controller-image"). This job only starts that run and does not wait
+  # for it; it produces no release artifact. A failed run shows under the
+  # workflow "Controller module image PR". Recover with a dispatch of
+  # module-image.yml by hand. The job reads no key: the run it starts reads the
+  # release App key in its own publish job.
   module-image-pr:
-    name: Open the controller module image PR
+    name: Start the controller module image PR run
     needs: [release-please, publish-release]
     if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: read
-    uses: ./.github/workflows/module-image.yml
-    with:
-      tag: ${{ needs.release-please.outputs.tag_name }}
-    # No secrets: module-image.yml's publish job declares environment:
-    # release and reads the release App key from that Environment itself.
+      actions: write # start module-image.yml
+    steps:
+      - name: Start the module image workflow for the release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: gh workflow run module-image.yml --ref main -f "tag=${TAG}"

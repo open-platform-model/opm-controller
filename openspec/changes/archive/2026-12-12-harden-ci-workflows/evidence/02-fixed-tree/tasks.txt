@@ -1,0 +1,13 @@
+3.52.0
+== the scan task with the pinned scanner on PATH
+scan of the copy: exit 0
+== the scan task with a scanner of another version on PATH
+task: zizmor is not 1.33.1 on PATH: run `task workflows:scan:install DIR=<a folder on PATH>` (linux amd64), or install that version
+task: Failed to run task "workflows:scan": task: precondition not met
+exit 201
+== the scan task on a fixture tree
+error[dangerous-triggers]
+exit 201
+== the install task with a stand-in for curl
+matching archive: exit 0; binary present: yes
+archive that differs from the pin: exit 201; binary present: no

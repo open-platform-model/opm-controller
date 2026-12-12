@@ -1,0 +1,376 @@
+ INFO zizmor: 🌈 zizmor v1.33.1
+ INFO audit: zizmor: 🌈 completed ./.github/dependabot.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/cascade-gates.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/cascade-task.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/cite-lint.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/controller-module.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/deps-cascade.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/docs.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/image-pr.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/lint.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/module-deps.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/module-image.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/publish-fixtures.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/release.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/test-e2e.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/test.yml
+warning[dependabot-cooldown]: insufficient cooldown in Dependabot updates
+  --> ./.github/dependabot.yml:20:5
+   |
+20 |   - package-ecosystem: "gomod"
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ insufficient implicit default-days (less than 7)
+   |
+   = note: audit confidence → High
+   = note: this finding has an auto-fix
+   = help: audit documentation → https://docs.zizmor.sh/audits/#dependabot-cooldown
+
+error[dangerous-triggers]: use of fundamentally insecure workflow trigger
+  --> ./.github/workflows/cascade-gates.yml:12:3
+   |
+12 |   pull_request_target:
+   |   ^^^^^^^^^^^^^^^^^^^ pull_request_target is almost always used insecurely
+   |
+   = note: audit confidence → Medium
+   = help: audit documentation → https://docs.zizmor.sh/audits/#dangerous-triggers
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+  --> ./.github/workflows/cascade-task.yml:37:9
+   |
+37 |         - name: Clone the code
+   |  _________^
+38 | |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+39 | |         with:
+40 | |           path: repo
+41 | |           fetch-depth: 0
+   | |________________________^ does not set persist-credentials: false
+   |
+   = note: audit confidence → Low
+   = note: this finding has an auto-fix
+   = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+  --> ./.github/workflows/controller-module.yml:37:9
+   |
+37 |         - name: Clone the code
+   |  _________^
+38 | |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+   | |________________________________________________________________________________^ does not set persist-credentials: false
+   |
+   = note: audit confidence → Low
+   = note: this finding has an auto-fix
+   = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+error[unpinned-uses]: unpinned action reference
+  --> ./.github/workflows/docs.yml:66:11
+   |
+66 |     uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.7.1
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#unpinned-uses
+
+error[unpinned-uses]: unpinned action reference
+  --> ./.github/workflows/docs.yml:77:11
+   |
+77 |     uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.7.1
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#unpinned-uses
+
+error[unpinned-uses]: unpinned action reference
+  --> ./.github/workflows/docs.yml:88:11
+   |
+88 |     uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.7.1
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#unpinned-uses
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+  --> ./.github/workflows/image-pr.yml:32:9
+   |
+32 |         - name: Checkout
+   |  _________^
+33 | |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+   | |________________________________________________________________________________^ does not set persist-credentials: false
+   |
+   = note: audit confidence → Low
+   = note: this finding has an auto-fix
+   = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+  --> ./.github/workflows/lint.yml:23:9
+   |
+23 |         - name: Clone the code
+   |  _________^
+24 | |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+25 | |         with:
+26 | |           # The controller module's release check reads the controller tags
+27 | |           # (minimum controller version, config/ at the deployed tag).
+28 | |           fetch-depth: 0
+   | |________________________^ does not set persist-credentials: false
+   |
+   = note: audit confidence → Low
+   = note: this finding has an auto-fix
+   = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+   --> ./.github/workflows/module-deps.yml:178:9
+    |
+178 |         - name: Clone main
+    |  _________^
+179 | |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+180 | |         with:
+181 | |           ref: main
+182 | |           fetch-depth: 0
+183 | |           token: ${{ steps.app-token.outputs.token }}
+    | |_____________________________________________________^ does not set persist-credentials: false
+    |
+    = note: audit confidence → Low
+    = note: this finding has an auto-fix
+    = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+error[github-app]: dangerous use of GitHub App tokens
+   --> ./.github/workflows/module-deps.yml:173:15
+    |
+173 |         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ app token inherits blanket installation permissions
+    |
+    = note: audit confidence → High
+    = tip: specify at least one `permission-<name>` input to limit the token's permissions
+    = help: audit documentation → https://docs.zizmor.sh/audits/#github-app
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+   --> ./.github/workflows/module-image.yml:131:9
+    |
+131 |         - name: Clone main
+    |  _________^
+132 | |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+133 | |         with:
+134 | |           ref: main
+135 | |           fetch-depth: 0
+136 | |           token: ${{ steps.app-token.outputs.token }}
+    | |_____________________________________________________^ does not set persist-credentials: false
+    |
+    = note: audit confidence → Low
+    = note: this finding has an auto-fix
+    = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+error[github-app]: dangerous use of GitHub App tokens
+   --> ./.github/workflows/module-image.yml:126:15
+    |
+126 |         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ app token inherits blanket installation permissions
+    |
+    = note: audit confidence → High
+    = tip: specify at least one `permission-<name>` input to limit the token's permissions
+    = help: audit documentation → https://docs.zizmor.sh/audits/#github-app
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+  --> ./.github/workflows/publish-fixtures.yml:50:9
+   |
+50 |       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ does not set persist-credentials: false
+   |
+   = note: audit confidence → Low
+   = note: this finding has an auto-fix
+   = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+error[template-injection]: code injection via template expansion
+  --> ./.github/workflows/publish-fixtures.yml:76:80
+   |
+76 |         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+   |         --- this run block                                                     ^^^^^^^^^^^^ may expand into attacker-controllable code
+   |
+   = note: audit confidence → High
+   = note: this finding has an auto-fix
+   = help: audit documentation → https://docs.zizmor.sh/audits/#template-injection
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+   --> ./.github/workflows/release.yml:198:9
+    |
+198 |         - name: Checkout release tag
+    |  _________^
+199 | |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+200 | |         with:
+201 | |           ref: ${{ needs.release-please.outputs.tag_name }}
+    | |___________________________________________________________^ does not set persist-credentials: false
+    |
+    = note: audit confidence → Low
+    = note: this finding has an auto-fix
+    = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+   --> ./.github/workflows/release.yml:354:9
+    |
+354 |         - name: Checkout release tag
+    |  _________^
+355 | |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+356 | |         with:
+357 | |           ref: ${{ needs.release-please.outputs.tag_name }}
+358 | |           # Full history + tags so changed-module detection can diff the example
+359 | |           # dirs against the previous release tag.
+360 | |           fetch-depth: 0
+    | |________________________^ does not set persist-credentials: false
+    |
+    = note: audit confidence → Low
+    = note: this finding has an auto-fix
+    = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+   --> ./.github/workflows/release.yml:462:9
+    |
+462 |         - name: Checkout the release guard at the release tag
+    |  _________^
+463 | |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+464 | |         with:
+465 | |           ref: ${{ needs.release-please.outputs.tag_name }}
+466 | |           sparse-checkout: .github/scripts
+    | |__________________________________________^ does not set persist-credentials: false
+    |
+    = note: audit confidence → Low
+    = note: this finding has an auto-fix
+    = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+   --> ./.github/workflows/release.yml:617:9
+    |
+617 |         - name: Checkout the module release tag
+    |  _________^
+618 | |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+619 | |         with:
+620 | |           ref: ${{ env.MODULE_TAG }}
+...   |
+626 | |       # on the recovery dispatch, main's hack/controller-module and
+627 | |       # .github/scripts, unpacked outside the tag's tree so it stays clean.
+    | |___________________________________________________________________________^ does not set persist-credentials: false
+    |
+    = note: audit confidence → Low
+    = note: this finding has an auto-fix
+    = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+   --> ./.github/workflows/release.yml:705:9
+    |
+705 |         - name: Checkout the module release tag
+    |  _________^
+706 | |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+707 | |         with:
+708 | |           ref: ${{ env.MODULE_TAG }}
+...   |
+711 | |       # on the recovery dispatch, main's hack/controller-module and
+712 | |       # .github/scripts, unpacked outside the tag's tree so it stays clean.
+    | |___________________________________________________________________________^ does not set persist-credentials: false
+    |
+    = note: audit confidence → Low
+    = note: this finding has an auto-fix
+    = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+   --> ./.github/workflows/release.yml:785:9
+    |
+785 |         - name: Checkout the release guard at the module release tag (main's on recovery)
+    |  _________^
+786 | |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+787 | |         with:
+788 | |           ref: ${{ needs.module-target.outputs.scripts_ref }}
+789 | |           sparse-checkout: .github/scripts
+    | |__________________________________________^ does not set persist-credentials: false
+    |
+    = note: audit confidence → Low
+    = note: this finding has an auto-fix
+    = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+error[template-injection]: code injection via template expansion
+   --> ./.github/workflows/release.yml:374:91
+    |
+374 |         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ${{ env.REGISTRY }} -u ${{ github.actor }} --password-stdin
+    |         --- this run block                                                                ^^^^^^^^^^^^ may expand into attacker-controllable code
+    |
+    = note: audit confidence → High
+    = note: this finding has an auto-fix
+    = help: audit documentation → https://docs.zizmor.sh/audits/#template-injection
+
+error[unpinned-uses]: unpinned action reference
+   --> ./.github/workflows/release.yml:445:11
+    |
+445 |     uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.7.1
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+    |
+    = note: audit confidence → High
+    = help: audit documentation → https://docs.zizmor.sh/audits/#unpinned-uses
+
+error[github-app]: dangerous use of GitHub App tokens
+  --> ./.github/workflows/release.yml:74:15
+   |
+74 |         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ app token inherits blanket installation permissions
+   |
+   = note: audit confidence → High
+   = tip: specify at least one `permission-<name>` input to limit the token's permissions
+   = help: audit documentation → https://docs.zizmor.sh/audits/#github-app
+
+error[github-app]: dangerous use of GitHub App tokens
+   --> ./.github/workflows/release.yml:174:15
+    |
+174 |         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ app token inherits blanket installation permissions
+    |
+    = note: audit confidence → High
+    = tip: specify at least one `permission-<name>` input to limit the token's permissions
+    = help: audit documentation → https://docs.zizmor.sh/audits/#github-app
+
+help[self-repository]: use GitHub's dedicated self-repository syntax
+   --> ./.github/workflows/release.yml:809:11
+    |
+804 |     name: Open the controller module image PR
+    |     ----------------------------------------- this job
+...
+809 |     uses: ./.github/workflows/module-image.yml
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
+    |
+    = note: audit confidence → High
+    = note: this finding has an auto-fix
+    = help: audit documentation → https://docs.zizmor.sh/audits/#self-repository
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+  --> ./.github/workflows/test-e2e.yml:56:9
+   |
+56 |         - name: Clone the code
+   |  _________^
+57 | |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+   | |________________________________________________________________________________^ does not set persist-credentials: false
+   |
+   = note: audit confidence → Low
+   = note: this finding has an auto-fix
+   = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+   --> ./.github/workflows/test-e2e.yml:118:9
+    |
+118 |         - name: Clone the code
+    |  _________^
+119 | |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    | |________________________________________________________________________________^ does not set persist-credentials: false
+    |
+    = note: audit confidence → Low
+    = note: this finding has an auto-fix
+    = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+warning[artipacked]: credential persistence through GitHub Actions artifacts
+  --> ./.github/workflows/test.yml:41:9
+   |
+41 |         - name: Clone the code
+   |  _________^
+42 | |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+43 | |         with:
+44 | |           # `hack/fixtures.sh check` diffs each fixture against the base branch.
+45 | |           fetch-depth: 0
+   | |________________________^ does not set persist-credentials: false
+   |
+   = note: audit confidence → Low
+   = note: this finding has an auto-fix
+   = help: audit documentation → https://docs.zizmor.sh/audits/#artipacked
+
+52 findings (23 suppressed, 1 safe fixes, 19 unsafe fixes): 0 informational, 1 low, 17 medium, 11 high

@@ -7,7 +7,9 @@ Covers the three test tiers, how to run one test, what the lint config enforces,
 - Test tiers
 - Run one test
 - Lint expectations
+- The workflow scan
 - Moving the golangci-lint version
+- Moving the digest of an image
 - Pitfalls
 - Check before you finish
 
@@ -48,6 +50,15 @@ KIND_CLUSTER=opm-controller-test-e2e go test -tags=e2e ./test/e2e -run <suite-fu
 - The `depguard` rule keeps the controller from copying the library's Kubernetes tier decisions (the comment in `.golangci.yml` says why).
 - `ginkgolinter` flags non-idiomatic Ginkgo.
 
+## The workflow scan
+
+`task workflows:scan` runs zizmor over `.github/workflows/` and `.github/dependabot.yml` under `.github/zizmor.yml`, offline. The pin is `ZIZMOR_VERSION` and `ZIZMOR_SHA256` in `.tasks/workflows.yaml`. The task fails before it scans when the zizmor on `PATH` is another version. The required `Lint` job runs it on every pull request and every push to `main`, so a finding blocks the merge. After an edit under `.github/`, run `task workflows:scan`; after an edit of the scanner config or of the scan test, run `task workflows:scan:test` too.
+
+- `task workflows:scan:install DIR=<folder>` downloads the pinned linux amd64 release into `<folder>` and checks its sha256 before it extracts anything. Put `<folder>` on `PATH`. The Lint job does the same with `$RUNNER_TEMP/zizmor`.
+- `task workflows:scan:test` runs `.tasks/workflows-scan-test.sh`: one case for each rule, the two config exceptions, the install and the scanner steps of the Lint job. It needs the pinned zizmor on `PATH` and the `yq` of the runner. The cases scan the fixture trees under `.tasks/workflows-scan/testdata/`.
+- `.github/zizmor.yml` holds the only two exceptions, each with its reason in a comment. A new exception needs a delta of the requirement on scanner exceptions. Never put an ignore comment in a workflow.
+- Moving the pin: change the version and the sha256 of the archive of that release together, then run `task workflows:scan:test`.
+
 ## Moving the golangci-lint version
 
 `.golangci-lint-version` is the only place that names the linter version. `Taskfile.yml` and `Makefile` read it. The custom-gcl config at the repo root repeats it because `golangci-lint custom` reads only that file; `task dev:lint:config` refuses a tree where the two differ.
@@ -59,7 +70,16 @@ The linter embeds the JSON schema of its own version, so `golangci-lint config v
 - A new linter version can report on code the old one passed. Turn off the new check by name in `.golangci.yml` with a comment, or fix the code; do not leave a red `task dev:lint`.
 - The scenario `value-of-this-line` in the lint-config test in `.github/scripts/` proves the embedded schema is the one of the pinned line. On a minor move, change it to a value the new line added.
 - If a release changes `config verify` so that it needs the network or drops its offline check, the check fails on the bump PR and needs a new design, never a dropped check.
+- **The plugin version:** each plugin of the custom-gcl config names a version `vX.Y.Z`; `latest`, a branch name or a missing version fails `task dev:lint:config`. To move a plugin, read its newest version (`go list -m -versions <module>`), put it in the `version:` line of that plugin, then run `task dev:lint:config dev:lint`. A move is then a commit that a reviewer sees.
 - Installing the linter needs the network (the Go module proxy and the plugin build), and `task dev:lint*` reinstalls it on every run. Only the configuration check is offline: with the linter in `bin/`, `GOLANGCI_LINT=bin/golangci-lint bash .github/scripts/lint-config-check.sh` runs without a network.
+
+## Moving the digest of an image
+
+Each image of a `Dockerfile` `FROM` line and of a workflow `services` or `container` entry is written as `<name>:<tag>@sha256:<digest>`, where the digest is that of the image index (the multi-platform list), never of one platform's manifest. `task workflows:scan:test` holds the form.
+
+- The two base images of the `Dockerfile`: the `docker` entry of `.github/dependabot.yml` moves the digest, weekly, with a cooldown of seven days.
+- The registry image of the workflow services in `.github/workflows/test.yml` and `release.yml`: Dependabot's `docker` ecosystem reads Dockerfiles and Kubernetes manifests, not workflow files, so this digest moves by hand, in both files at once. Read the new digest with `skopeo inspect --raw docker://docker.io/library/registry:2 | sha256sum`, and check that the raw document is an index (`mediaType` of an index, a `manifests` list with `linux/amd64` and `linux/arm64`).
+- The devcontainer image is `golang:` followed by the version of the `go` line of `go.mod`. A Go bump in `go.mod` moves it by hand, and `task workflows:scan:test` fails when the two differ.
 
 ## Pitfalls
 

@@ -1,0 +1,9 @@
+name: gates
+on: pull_request_target
+permissions: {}
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo ok

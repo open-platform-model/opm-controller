@@ -63,6 +63,9 @@ test/           e2e (build tag e2e), integration, fixtures, rbac, collector, uti
 | `task docs:bundle:check` | Pins check, then build and lint the docs bundle | After `docs/site/`, `api/v1alpha1`, `config/samples`, `docs-kit.cue` or a docs-kit pin |
 | `task docs:bundle` | Build the bundle into `out/opm-controller/` | Preview |
 | `task cascade:wiring:check` | Offline check of the cascade workflows | After any edit under `.github/workflows/` |
+| `task workflows:scan` | Scan `.github/workflows/` and `.github/dependabot.yml` with the pinned zizmor, offline; `DIR=<tree>` scans another tree. The required `Lint` job runs it on every pull request and push to `main` | After any edit under `.github/` |
+| `task workflows:scan:install DIR=<folder>` | Download zizmor at the pin into `<folder>` (linux amd64, needs the network, sha256 checked) | When `workflows:scan` says the scanner is not the pinned version |
+| `task workflows:scan:test` | Scenario test of the scan, the install and `.github/zizmor.yml` (offline, needs the pinned zizmor on `PATH`). The required `Lint` job runs it too | After a change to the scan, its config or a workflow rule |
 | `task cite-lint` | Comment rule on Go and CUE files | Before a PR that adds comments |
 | `task controller:binary` / `controller:run` | Build `bin/manager` / run against the current kubeconfig | Local run |
 | `task controller:installer` | Render the install manifest into `dist/` from `config/default` | After manifest or RBAC changes |

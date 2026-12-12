@@ -127,6 +127,9 @@ includes:
   controller-module:
     taskfile: ./.tasks/controller-module.yaml
 
+  workflows:
+    taskfile: ./.tasks/workflows.yaml
+
   examples:
     taskfile: ./.tasks/examples.yaml
     vars:

@@ -21,6 +21,10 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # Wait a week before proposing a new Go module release, so a compromised
+    # upstream release is usually caught and pulled before it reaches a PR.
+    cooldown:
+      default-days: 7
     commit-message:
       # build is a hidden type here, so a Dependabot Go bump releases nothing as
       # titled. Retitle it fix(deps) only for a security fix the image must ship
@@ -52,3 +56,13 @@ updates:
       # library releases.
       - dependency-name: "cuelang.org/go"
       - dependency-name: "cuelabs.dev/go/oci/ociregistry"
+  # Moves the digests of the two base images of the Dockerfile. It does not read
+  # workflow files, so the registry image of the workflow services moves by hand.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "build"

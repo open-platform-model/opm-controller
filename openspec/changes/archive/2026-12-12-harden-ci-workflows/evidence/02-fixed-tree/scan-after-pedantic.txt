@@ -1,0 +1,278 @@
+ INFO zizmor: 🌈 zizmor v1.33.1
+ INFO audit: zizmor: 🌈 completed ./.github/dependabot.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/cascade-gates.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/cascade-task.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/cite-lint.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/controller-module.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/deps-cascade.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/docs.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/image-pr.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/lint.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/module-deps.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/module-image.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/publish-fixtures.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/release.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/test-e2e.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/test.yml
+help[undocumented-permissions]: permissions without explanatory comments
+  --> ./.github/workflows/cascade-gates.yml:22:7
+   |
+22 |       statuses: write
+   |       ^^^^^^^^^^^^^^^ needs an explanatory comment
+23 |       actions: write
+   |       ^^^^^^^^^^^^^^ needs an explanatory comment
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#undocumented-permissions
+
+help[concurrency-limits]: insufficient job-level concurrency limits
+  --> ./.github/workflows/cascade-task.yml:12:1
+   |
+12 | / on:
+13 | |   pull_request:
+14 | |     paths:
+15 | |       - '.tasks/cascade/**'
+...  |
+20 | |   schedule:
+21 | |     - cron: '23 5 * * 1'
+   | |________________________^ workflow is missing concurrency setting
+...
+31 |       name: Cascade task (network)
+   |       ---------------------------- job affected by missing workflow concurrency
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#concurrency-limits
+
+help[concurrency-limits]: insufficient job-level concurrency limits
+  --> ./.github/workflows/controller-module.yml:13:1
+   |
+13 | / on:
+14 | |   pull_request:
+15 | |     paths:
+16 | |       - 'modules/opm_controller/**'
+...  |
+20 | |       - '.github/workflows/controller-module.yml'
+21 | |   workflow_dispatch:
+   | |____________________^ workflow is missing concurrency setting
+...
+33 |       name: Install manifest on a fresh cluster
+   |       ----------------------------------------- job affected by missing workflow concurrency
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#concurrency-limits
+
+help[undocumented-permissions]: permissions without explanatory comments
+  --> ./.github/workflows/deps-cascade.yml:46:7
+   |
+46 |       pull-requests: read
+   |       ^^^^^^^^^^^^^^^^^^^ needs an explanatory comment
+47 |       statuses: write
+   |       ^^^^^^^^^^^^^^^ needs an explanatory comment
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#undocumented-permissions
+
+help[undocumented-permissions]: permissions without explanatory comments
+  --> ./.github/workflows/deps-cascade.yml:73:7
+   |
+73 |       pull-requests: read
+   |       ^^^^^^^^^^^^^^^^^^^ needs an explanatory comment
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#undocumented-permissions
+
+help[undocumented-permissions]: permissions without explanatory comments
+  --> ./.github/workflows/docs.yml:65:7
+   |
+65 |       packages: read
+   |       ^^^^^^^^^^^^^^ needs an explanatory comment
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#undocumented-permissions
+
+help[undocumented-permissions]: permissions without explanatory comments
+  --> ./.github/workflows/docs.yml:75:7
+   |
+75 |       packages: write
+   |       ^^^^^^^^^^^^^^^ needs an explanatory comment
+76 |       id-token: write
+   |       ^^^^^^^^^^^^^^^ needs an explanatory comment
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#undocumented-permissions
+
+help[undocumented-permissions]: permissions without explanatory comments
+  --> ./.github/workflows/docs.yml:86:7
+   |
+86 |       packages: write
+   |       ^^^^^^^^^^^^^^^ needs an explanatory comment
+87 |       id-token: write
+   |       ^^^^^^^^^^^^^^^ needs an explanatory comment
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#undocumented-permissions
+
+help[undocumented-permissions]: permissions without explanatory comments
+  --> ./.github/workflows/image-pr.yml:29:7
+   |
+29 |       packages: write
+   |       ^^^^^^^^^^^^^^^ needs an explanatory comment
+30 |       id-token: write
+   |       ^^^^^^^^^^^^^^^ needs an explanatory comment
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#undocumented-permissions
+
+help[concurrency-limits]: insufficient job-level concurrency limits
+  --> ./.github/workflows/image-pr.yml:3:1
+   |
+ 3 | / on:
+ 4 | |   pull_request:
+ 5 | |     types: [opened, synchronize, reopened]
+   | |__________________________________________^ workflow is missing concurrency setting
+...
+16 |       name: Build and push PR image
+   |       ----------------------------- job affected by missing workflow concurrency
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#concurrency-limits
+
+help[concurrency-limits]: insufficient job-level concurrency limits
+   --> ./.github/workflows/lint.yml:3:1
+    |
+  3 | / on:
+  4 | |   push:
+  5 | |     branches: [main]
+  6 | |   pull_request:
+    | |_______________^ workflow is missing concurrency setting
+...
+ 20 |       name: Lint
+    |       ---------- job affected by missing workflow concurrency
+...
+133 |       name: OpenSpec
+    |       -------------- job affected by missing workflow concurrency
+    |
+    = note: audit confidence → High
+    = help: audit documentation → https://docs.zizmor.sh/audits/#concurrency-limits
+
+help[concurrency-limits]: insufficient job-level concurrency limits
+  --> ./.github/workflows/module-image.yml:18:1
+   |
+18 | / on:
+19 | |   workflow_dispatch:
+20 | |     inputs:
+21 | |       tag:
+22 | |         description: A published controller release tag, such as v1.0.0-beta.7
+23 | |         required: true
+24 | |         type: string
+   | |____________________^ workflow is missing concurrency setting
+...
+35 |       name: Point the module at the controller release
+   |       ------------------------------------------------ job affected by missing workflow concurrency
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#concurrency-limits
+
+help[undocumented-permissions]: permissions without explanatory comments
+  --> ./.github/workflows/publish-fixtures.yml:48:7
+   |
+48 |       packages: write
+   |       ^^^^^^^^^^^^^^^ needs an explanatory comment
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#undocumented-permissions
+
+help[concurrency-limits]: insufficient job-level concurrency limits
+  --> ./.github/workflows/publish-fixtures.yml:19:1
+   |
+19 | / on:
+20 | |   workflow_dispatch:
+21 | |   push:
+22 | |     branches:
+...  |
+28 | |       - '.tasks/examples.yaml'
+29 | |       - '.github/workflows/publish-fixtures.yml'
+   | |________________________________________________^ workflow is missing concurrency setting
+...
+42 |       name: Publish fixture modules
+   |       ----------------------------- job affected by missing workflow concurrency
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#concurrency-limits
+
+help[undocumented-permissions]: permissions without explanatory comments
+   --> ./.github/workflows/release.yml:197:7
+    |
+197 |       packages: write
+    |       ^^^^^^^^^^^^^^^ needs an explanatory comment
+198 |       id-token: write
+    |       ^^^^^^^^^^^^^^^ needs an explanatory comment
+199 |       attestations: write
+    |       ^^^^^^^^^^^^^^^^^^^ needs an explanatory comment
+    |
+    = note: audit confidence → High
+    = help: audit documentation → https://docs.zizmor.sh/audits/#undocumented-permissions
+
+help[undocumented-permissions]: permissions without explanatory comments
+   --> ./.github/workflows/release.yml:450:7
+    |
+450 |       packages: write
+    |       ^^^^^^^^^^^^^^^ needs an explanatory comment
+451 |       id-token: write
+    |       ^^^^^^^^^^^^^^^ needs an explanatory comment
+    |
+    = note: audit confidence → High
+    = help: audit documentation → https://docs.zizmor.sh/audits/#undocumented-permissions
+
+error[unpinned-images]: unpinned image references
+   --> ./.github/workflows/release.yml:602:9
+    |
+602 |         image: registry:2
+    |         ^^^^^^^^^^^^^^^^^ container image is not pinned to a SHA256 hash
+    |
+    = note: audit confidence → High
+    = help: audit documentation → https://docs.zizmor.sh/audits/#unpinned-images
+
+help[concurrency-limits]: insufficient job-level concurrency limits
+   --> ./.github/workflows/test-e2e.yml:3:1
+    |
+  3 | / on:
+  4 | |   push:
+  5 | |     branches: [main]
+  6 | |   pull_request:
+    | |_______________^ workflow is missing concurrency setting
+...
+ 41 |       name: Publish e2e fixtures
+    |       -------------------------- job affected by missing workflow concurrency
+...
+110 |       name: Run on Ubuntu
+    |       ------------------- job affected by missing workflow concurrency
+    |
+    = note: audit confidence → High
+    = help: audit documentation → https://docs.zizmor.sh/audits/#concurrency-limits
+
+error[unpinned-images]: unpinned image references
+  --> ./.github/workflows/test.yml:37:9
+   |
+37 |         image: registry:2
+   |         ^^^^^^^^^^^^^^^^^ container image is not pinned to a SHA256 hash
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#unpinned-images
+
+help[concurrency-limits]: insufficient job-level concurrency limits
+  --> ./.github/workflows/test.yml:13:1
+   |
+13 | / on:
+14 | |   push:
+15 | |     branches: [main]
+16 | |   pull_request:
+   | |_______________^ workflow is missing concurrency setting
+...
+33 |       name: Run on Ubuntu
+   |       ------------------- job affected by missing workflow concurrency
+   |
+   = note: audit confidence → High
+   = help: audit documentation → https://docs.zizmor.sh/audits/#concurrency-limits
+
+21 findings (1 ignored): 0 informational, 18 low, 0 medium, 2 high

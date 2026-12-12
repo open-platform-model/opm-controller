@@ -1,0 +1,13 @@
+$ bash .tasks/cascade/wiring-check.sh   (the call passes the key by name)
+cascade wiring: release key readers without environment: release: expected [], got [release.yml:module-image-pr]
+exit 1
+
+$ bash .tasks/cascade/wiring-check.sh   (the release run starts the workflow by dispatch)
+cascade wiring: ok, .github 3dcc82b2f30328cc01bbc478f825842de3fd207f (.github main)
+cascade wiring: the copy was not compared with .github 3dcc82b2f30328cc01bbc478f825842de3fd207f (offline; --pin-on-main compares it)
+exit 0
+
+$ bash .tasks/cascade/wiring-check.sh   (with the three scanner steps in the Lint job, after "docs-kit pins agree")
+cascade wiring: ok, .github 3dcc82b2f30328cc01bbc478f825842de3fd207f (.github main)
+cascade wiring: the copy was not compared with .github 3dcc82b2f30328cc01bbc478f825842de3fd207f (offline; --pin-on-main compares it)
+exit 0

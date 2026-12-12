@@ -13,7 +13,8 @@
 #   - .github/golangci-lint/ holds no schema and no checksum file (the
 #     linter embeds the schema of its own version);
 #   - .custom-gcl.yml (read by golangci-lint custom, which cannot read
-#     another file) names the same vX.Y.Z;
+#     another file) names the same vX.Y.Z, and every plugin in it names a
+#     version of the form vX.Y.Z (not latest, not a branch, not missing);
 #   - Taskfile.yml and Makefile read the version file, and no workflow, task
 #     file or Makefile line carries a linter version of its own or uses
 #     golangci/golangci-lint-action (its own configuration check downloads
@@ -109,6 +110,33 @@ if [ -f "$custom_file" ] && [ -n "$minor" ]; then
   custom=$(awk '/^version:/ {v = $2; gsub(/["\047]/, "", v); print v; exit}' "$custom_file")
   [ "$custom" = "$version" ] ||
     fail "$custom_file names version '$custom' but $version_file names $version; they must be equal"
+fi
+
+# Every plugin of the build file names an exact version, vX.Y.Z. latest, a
+# branch name or no version at all moves the linter build without a commit.
+# The awk reads one plugin at a time: a plugin starts at a '- ' line under
+# 'plugins:', and its own version line is the only one it takes.
+if [ -f "$custom_file" ]; then
+  while IFS=$'\t' read -r module plugin_version; do
+    [[ "$plugin_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+      fail "$custom_file: plugin '$module' names version '${plugin_version:-(none)}'; want vX.Y.Z"
+  done < <(awk '
+    function value(s) {
+      sub(/^[^:]*:[[:space:]]*/, "", s)
+      sub(/[[:space:]]+#.*$/, "", s)
+      gsub(/[[:space:]]+$/, "", s)
+      gsub(/["\047]/, "", s)
+      return s
+    }
+    function flush() { if (inplugin) printf "%s\t%s\n", module, ver }
+    /^[[:space:]]*#/ { next }
+    /^[^[:space:]]/ { flush(); inplugin = 0; inlist = ($0 ~ /^plugins:/); next }
+    !inlist { next }
+    /^[[:space:]]*-[[:space:]]/ { flush(); inplugin = 1; module = "(no module)"; ver = ""; sub(/^[[:space:]]*-[[:space:]]+/, "") }
+    /^[[:space:]]*module:/ { module = value($0) }
+    /^[[:space:]]*version:/ { ver = value($0) }
+    END { flush() }
+  ' "$custom_file")
 fi
 
 # Every place that could name a second version or bring the download back.

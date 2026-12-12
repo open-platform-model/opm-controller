@@ -1,0 +1,17 @@
+ INFO zizmor: 🌈 zizmor v1.33.1
+ INFO audit: zizmor: 🌈 completed ./.github/dependabot.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/cascade-gates.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/cascade-task.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/cite-lint.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/controller-module.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/deps-cascade.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/docs.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/image-pr.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/lint.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/module-deps.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/module-image.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/publish-fixtures.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/release.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/test-e2e.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/test.yml
+No findings to report. Good job! (1 ignored, 20 suppressed)
