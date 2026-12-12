@@ -7,5 +7,18 @@
     "result": "approve",
     "comments": [],
     "datetime": "2026-12-12T16:10:19Z"
+  },
+  "result": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": [
+      "fix-round",
+      "report",
+      "open-finding"
+    ],
+    "reason": "Verify ran one pass and held one finding, the type of one branch commit, which the owner answered with keep; the build report holds that record in a fix round section, and no second verify pass ran, as the owner chose. The build report names a stop (the build resumed after its first session ended) and a failed check on a flaky spec from before the change. Leads are still open, the first of them that only this repo's own test guards the job that starts the module image run. The owner reviewed the diff of the working branch in the Plannotator Inbox, with the repair named first, and approved it.",
+    "result": "approve",
+    "comments": [],
+    "datetime": "2026-12-12T18:47:22Z"
   }
 }
