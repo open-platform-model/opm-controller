@@ -526,6 +526,129 @@ else
   ok module-image-pr-starts-run
 fi
 
+# image_form IMAGE: IMAGE has the form <name>:<tag>@sha256:<64 hex digits>.
+# The tag is the part after the last colon before the @ and holds no slash,
+# so the port of a registry host (localhost:5000/name) is not a tag. A
+# digest is lower case, as the OCI image spec writes it.
+image_form() {
+  local re='^[A-Za-z0-9][^@[:space:]]*:[A-Za-z0-9_][A-Za-z0-9_.-]*@sha256:[0-9a-f]{64}$'
+  [[ $1 =~ $re ]]
+}
+
+# Each image of a services or container entry of a job holds a tag and a
+# digest, and there is at least one such image. A service or a container is
+# a map with an image key or the image name alone.
+count=$((count + 1))
+images=''
+for f in "${workflow_files[@]}"; do
+  i=$(FILE=$f yq '.jobs // {} | to_entries | .[] | .key as $job | .value
+    | ((.services // {} | to_entries | .[] | strenv(FILE) + ": job " + $job + ", services." + .key + "\t" + ((.value.image // .value) | tostring)),
+       (select(has("container")) | strenv(FILE) + ": job " + $job + ", container" + "\t" + ((.container.image // .container) | tostring)))' "$f")
+  if [ -n "$i" ]; then images+=$i$'\n'; fi
+done
+images=${images%$'\n'}
+bad=''
+if [ -n "$images" ]; then
+  while IFS=$'\t' read -r where image; do
+    image_form "$image" || bad+="$where: $image"$'\n'
+  done <<<"$images"
+fi
+bad=${bad%$'\n'}
+if [ -z "$images" ]; then
+  fail workflow-image-digest "no services or container entry under .github/workflows/ names an image"
+elif [ -n "$bad" ]; then
+  fail workflow-image-digest "$(wc -l <<<"$bad") of $(wc -l <<<"$images") workflow images lack the form <name>:<tag>@sha256:<64 hex digits>" "$bad"
+else
+  ok workflow-image-digest
+fi
+
+# Each FROM line of the Dockerfile names its image with a tag and a digest,
+# and there is at least one. The line is read as docker reads it: flags such
+# as --platform=$BUILDPLATFORM stand before the image, and AS <stage> may
+# follow it. A FROM that names an earlier stage of the same file names no
+# image of a registry: docker builds it from that stage, whose own FROM line
+# is checked, so it is not counted and not held to a digest.
+count=$((count + 1))
+dockerfile=Dockerfile
+problems='' from_images=0 stages=' '
+if [ ! -f "$dockerfile" ]; then
+  problems="$dockerfile is missing"
+else
+  while IFS= read -r line; do
+    read -r -a words <<<"$line"
+    i=1
+    while [ "$i" -lt "${#words[@]}" ] && [[ ${words[i]} == --* ]]; do i=$((i + 1)); done
+    image=${words[i]:-}
+    if [ -n "$image" ] && [[ $stages == *" ${image,,} "* ]]; then
+      :
+    else
+      from_images=$((from_images + 1))
+      image_form "$image" || problems+="$line"$'\n'
+    fi
+    if [ "${words[i + 1]:-}" != "" ] && [ "${words[i + 1],,}" = as ] && [ -n "${words[i + 2]:-}" ]; then
+      stages+="${words[i + 2],,} "
+    fi
+  done < <(grep -Ei '^[[:space:]]*FROM[[:space:]]' "$dockerfile")
+  problems=${problems%$'\n'}
+  if [ "$from_images" -eq 0 ] && [ -z "$problems" ]; then problems="$dockerfile has no FROM line that names an image"; fi
+fi
+if [ -n "$problems" ]; then
+  fail dockerfile-image-digest "the images of the FROM lines of $dockerfile lack the form <name>:<tag>@sha256:<64 hex digits>" "$problems"
+else
+  ok dockerfile-image-digest
+fi
+
+# Dependabot keeps the Dockerfile images up to date: one docker entry, for
+# the root folder, weekly, with a cooldown of seven days and the commit
+# prefix build, so that a move of a base image releases nothing by itself.
+# Every problem is listed.
+count=$((count + 1))
+dependabot=.github/dependabot.yml
+problems=''
+if [ ! -f "$dependabot" ]; then
+  problems="$dependabot is missing"
+else
+  n=$(yq '[.updates[] | select(.["package-ecosystem"] == "docker")] | length' "$dependabot")
+  if [ "$n" != 1 ]; then
+    problems="$dependabot holds $n docker entries, want 1"
+  else
+    e='[.updates[] | select(.["package-ecosystem"] == "docker")][0]'
+    got=$(yq -o=json -I=0 "$e.directory" "$dependabot")
+    [ "$got" = '"/"' ] || problems+="directory is $got, want \"/\""$'\n'
+    got=$(yq -o=json -I=0 "$e.schedule.interval" "$dependabot")
+    [ "$got" = '"weekly"' ] || problems+="schedule.interval is $got, want \"weekly\""$'\n'
+    got=$(yq -o=json -I=0 "$e.cooldown.\"default-days\"" "$dependabot")
+    [ "$got" = 7 ] || problems+="cooldown.default-days is $got, want the number 7"$'\n'
+    got=$(yq -o=json -I=0 "$e.\"commit-message\".prefix" "$dependabot")
+    [ "$got" = '"build"' ] || problems+="commit-message.prefix is $got, want \"build\""$'\n'
+    problems=${problems%$'\n'}
+  fi
+fi
+if [ -n "$problems" ]; then
+  fail dependabot-docker-entry "the docker entry of $dependabot differs from the one that keeps the Dockerfile images up to date" "$problems"
+else
+  ok dependabot-docker-entry
+fi
+
+# The image of the devcontainer is golang: followed by the version of the go
+# line of go.mod. The devcontainer file may hold comments: whole comment
+# lines and one-line block comments are dropped, and the rest is read as
+# YAML, which also takes a trailing comma.
+count=$((count + 1))
+devcontainer=.devcontainer/devcontainer.json
+go_version=$(awk '$1 == "go" && NF == 2 { print $2; exit }' go.mod)
+if [ ! -f "$devcontainer" ]; then
+  fail devcontainer-go-version "$devcontainer is missing"
+elif [ -z "$go_version" ]; then
+  fail devcontainer-go-version "go.mod has no go line"
+elif ! got=$(sed -e 's|/\*.*\*/||g' -e '/^[[:space:]]*\/\//d' "$devcontainer" | yq -p=yaml -o=json -I=0 '.image' 2>&1); then
+  fail devcontainer-go-version "$devcontainer does not parse" "$got"
+elif [ "$got" != "\"golang:$go_version\"" ]; then
+  fail devcontainer-go-version "the image of $devcontainer is $got, want \"golang:$go_version\" from the go line of go.mod"
+else
+  ok devcontainer-go-version
+fi
+
 # A scan of the repository reports no artipacked finding. Other audits may
 # still report here; this case looks for the stored credential only. The
 # summary line of the scanner shows that the scan ran.

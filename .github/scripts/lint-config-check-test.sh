@@ -128,6 +128,70 @@ d=$(fresh custom-file-other-version)
 sed -i 's|^version: .*$|version: v2.7.2|' "$d/.custom-gcl.yml"
 expect custom-file-other-version 1 ".custom-gcl.yml names version 'v2.7.2' but .golangci-lint-version names $version"
 
+# Every plugin of the linter build names an exact version. Each refusal case
+# writes the plugin build file of its copy itself, at the linter version of
+# the tree, with one plugin at an exact version beside the wrong one, so it
+# does not hang on what the tree names. The plugin with no version stands
+# first, so that a reader that takes the next version line of the file for
+# it would see the version of the other plugin.
+#
+# expect_plugin_refused NAME MODULE: the check on $work/NAME exits 1, one
+# line of the check names MODULE, no line names the exact plugin, and the
+# check counts one problem: the refusal is the plugin rule's own, and not one
+# of another rule that the copy broke.
+exact_plugin=example.com/exact-plugin
+expect_plugin_refused() {
+  local name=$1 module=$2 out rc=0
+  count=$((count + 1))
+  out=$(GOLANGCI_LINT="$real" bash "$check" --root "$work/$name" 2>&1) || rc=$?
+  if [ "$rc" -ne 1 ]; then
+    echo "FAIL $name: exit $rc, want 1"; echo "$out"; failed=$((failed + 1)); return
+  fi
+  if ! grep -Eq "^lint-config: .*${module//./\\.}([^[:alnum:]/._-]|$)" <<<"$out"; then
+    echo "FAIL $name: no line of the check names the module $module"; echo "$out"; failed=$((failed + 1)); return
+  fi
+  if grep -Fq -- "$exact_plugin" <<<"$out"; then
+    echo "FAIL $name: the check names $exact_plugin, whose version is exact"; echo "$out"; failed=$((failed + 1)); return
+  fi
+  if ! grep -Fxq -- "lint-config: 1 problem(s)" <<<"$out"; then
+    echo "FAIL $name: the check does not count one problem"; echo "$out"; failed=$((failed + 1)); return
+  fi
+  echo "ok   $name"
+}
+
+d=$(fresh plugin-at-latest)
+printf '%s\n' "version: $version" "plugins:" \
+  "  - module: \"$exact_plugin\"" "    import: \"$exact_plugin/gclplugin\"" "    version: v1.2.3" \
+  "  - module: \"example.com/latest-plugin\"" "    import: \"example.com/latest-plugin/gclplugin\"" "    version: latest" \
+  >"$d/.custom-gcl.yml"
+expect_plugin_refused plugin-at-latest example.com/latest-plugin
+
+d=$(fresh plugin-without-version)
+printf '%s\n' "version: $version" "plugins:" \
+  "  - module: \"example.com/unversioned-plugin\"" "    import: \"example.com/unversioned-plugin/gclplugin\"" \
+  "  - module: \"$exact_plugin\"" "    import: \"$exact_plugin/gclplugin\"" "    version: v1.2.3" \
+  >"$d/.custom-gcl.yml"
+expect_plugin_refused plugin-without-version example.com/unversioned-plugin
+
+# The check passes on the tree itself, and every plugin of its plugin build
+# file names a version of the form vX.Y.Z. The file holds at least one.
+count=$((count + 1))
+rc=0
+out=$(GOLANGCI_LINT="$real" bash "$check" --root "$repo" 2>&1) || rc=$?
+if ! command -v yq >/dev/null 2>&1; then
+  echo "FAIL tree-plugins-exact: no yq on PATH to read $repo/.custom-gcl.yml"; failed=$((failed + 1))
+elif ! plugins=$(yq '.plugins // [] | .[] | (.module // "" | tostring) + " " + (.version // "" | tostring)' "$repo/.custom-gcl.yml" 2>&1); then
+  echo "FAIL tree-plugins-exact: .custom-gcl.yml does not parse"; echo "$plugins"; failed=$((failed + 1))
+elif [ -z "$plugins" ]; then
+  echo "FAIL tree-plugins-exact: .custom-gcl.yml names no plugin"; failed=$((failed + 1))
+elif inexact=$(grep -Ev ' v[0-9]+\.[0-9]+\.[0-9]+$' <<<"$plugins"); then
+  echo "FAIL tree-plugins-exact: a plugin of .custom-gcl.yml names no version vX.Y.Z (module and version):"; echo "$inexact"; failed=$((failed + 1))
+elif [ "$rc" -ne 0 ]; then
+  echo "FAIL tree-plugins-exact: the check on the tree exits $rc, want 0"; echo "$out"; failed=$((failed + 1))
+else
+  echo "ok   tree-plugins-exact"
+fi
+
 d=$(fresh other-minor)
 echo v2.99.0 >"$d/.golangci-lint-version"
 expect other-minor 1 ".custom-gcl.yml names version '$version' but .golangci-lint-version names v2.99.0"
