@@ -1,0 +1,48 @@
+/*
+Copyright 2026.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+// Package manifest renders the controller module's install manifest with the
+// kernel that the tree's Go module files pin, and writes it.
+package manifest
+
+import (
+	"context"
+	"io"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+)
+
+// Source names what to render.
+type Source struct {
+	// Dir is a module directory, rendered when Version is empty.
+	Dir string
+	// Version is a published version of the controller module, from the
+	// registry.
+	Version string
+	// Values is the path of the values file.
+	Values string
+}
+
+// Render renders the controller module that src names as the instance
+// opm-controller in opm-system.
+func Render(ctx context.Context, src Source) ([]*unstructured.Unstructured, error) {
+	panic("not implemented")
+}
+
+// Write writes objs to w as the install manifest.
+func Write(w io.Writer, objs []*unstructured.Unstructured) error {
+	panic("not implemented")
+}
