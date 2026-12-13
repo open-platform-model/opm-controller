@@ -1,0 +1,148 @@
+# Build report: manifest-by-own-kernel
+
+Base: main
+
+Working branch: `manifest-by-own-kernel`. Every range of this build was read against `origin/main` (`f7d32cef`), because the local `main` of the clone is seven commits behind it. Nothing of the build is pushed: the remote branch holds only the two plan commits (`934db516`, `e026782a`), and the push check allows no other commit before the result gate has its outcome. The draft pull request is open-platform-model/opm-controller#359.
+
+The build started at the first slice, with the plan gate already recorded. It is no resume, and it had no stop.
+
+## Slices and commits
+
+- S1: The renderer
+  - `3698b5b8` test(controller-module): cover the install manifest renderer (tests commit, `Tests-For: S1`)
+  - `e3b37e39` ci(controller-module): add the install manifest renderer
+- S2: The workflows call the renderer
+  - `75e1c36b` test(controller-module): cover the render steps of the workflows (tests commit, `Tests-For: S2`)
+  - `8f50a745` ci(controller-module): call the manifest renderer from the workflows
+
+No commit carries a type that releases in this repo. The scope `controller-module` is the one of the pull request title.
+
+## The byte compare with the pinned cli
+
+The bar of the change is that the manifest keeps its bytes. The build session ran the compare once itself, after the code writer of S2 had run it, with an unchanged copy of `evidence/01-kernel-render-compare/compare.sh.txt`, the renderer of the branch and the released cli `v1.0.0-beta.14`, the tag that `.opm-cli-version` names (`opm version 1.0.0-beta.14 (d48ebc63)`). The cli ran with a fresh home folder, without `OPM_CONFIG` and with `KUBECONFIG=/nonexistent`.
+
+```text
+RENDER_DIR='go run ./hack/controller-module/manifest/cmd' \
+RENDER_REG='go run ./hack/controller-module/manifest/cmd --version 0.1.2' \
+compare.sh <worktree> <opm binary> <out folder>
+```
+
+The script exited 0 and its last line was `equal bytes`. Each pair was also compared by hand with `cmp`.
+
+| Compare | sha256 of both files | Size |
+| --- | --- | --- |
+| The module directory: cli against the renderer | `7bc95d6d4657d5beb2957c8f45d5e1636b1c4cce606b88be2514c46c8363a12d` | 116154 bytes, 2127 lines, 22 objects |
+| The published module 0.1.2 from the registry: cli against the renderer | `fe111d899272d899b7f265b0a3f4df53a3230bfa8ab812f10968aebaf9aa798a` | 115786 bytes, 2124 lines, 22 objects |
+| The asset `install.yaml` of the release `opm_controller-v0.1.2` against the renderer's render of 0.1.2 | `fe111d899272d899b7f265b0a3f4df53a3230bfa8ab812f10968aebaf9aa798a` | 115786 bytes |
+
+Both hashes are the two that `evidence/01-kernel-render-compare/sha256.txt` holds from the run on `main`. All 22 objects of the renderer's manifest carry `app.kubernetes.io/managed-by: opm-cli`.
+
+## The gates that the tasks name
+
+Each ran alone, and each line below is the output of the build session's own run on the tree of the last code commit.
+
+- `go test ./hack/controller-module/...` (uncached): `ok` for the package `manifest` and for the package `manifest/cmd`.
+- The suite `test/integration/controllermodule` with the registry and `OPM_TEST_REGISTRY_FORCE=1`, inside `task dev:test`: `ok github.com/open-platform-model/opm-controller/test/integration/controllermodule`. The whole `task dev:test` exited 0, with 20 packages `ok` and none failed.
+- `task check:commit`: `0 issues.` and `Totals: 62 passed, 0 failed (62 items)`.
+- `task controller-module:manifest` into a file, then the two scripts (the code writer of S1 ran them; the file has the sha256 `7bc95d6d...a12d` of the table above, which the build session read itself):
+  - `manifest-order.sh`: `the Namespace and 4 CRDs come before every namespaced object (22 objects)`
+  - `manifest-image.sh`: `the controller runs ghcr.io/open-platform-model/opm-controller:v1.0.0-beta.10` at the digest `sha256:fb00c6414044055ed1ba09d41967c8366a950fbea3684d82b83258c1dc87adaa`
+- `task workflows:scan`: `No findings to report. Good job! (1 ignored, 18 suppressed)`. The same line as on the commit before S2.
+- `task cascade:wiring:check`, which the repo guide asks for after a workflow edit: `cascade wiring: ok`. The run was offline, so the copy was not compared with the org repo.
+- `go mod tidy -diff` prints nothing. `go.mod` moved one line: `go.yaml.in/yaml/v3 v3.0.5` from the indirect block to the direct block. `go.sum` did not change.
+
+## What no test and no local run shows
+
+- The job "Install manifest on a fresh cluster" has not run on the built code. It needs GitHub Actions and a kind cluster, and the build commits are not pushed. It runs for the first time when the branch is pushed after the result gate. The change touches `hack/controller-module/` and the workflow file, so the job starts on that push.
+- The render step of the `module-manifest` job of `release.yml` runs for the first time at the next release of the controller module. The plan records that as not proven by a test.
+- Four points of the two workflows have no test. The build session read the diff for each one, and each one is in place: `CUE_REGISTRY` takes the place of `OPM_REGISTRY` in `controller-module.yml` and in the `module-manifest` job; neither of the two jobs installs the opm cli; `KUBECONFIG: /nonexistent` is gone from both render steps; the `module-manifest` job keeps its Go setup with no Actions cache and its GHCR login. The diff of `release.yml` has hunks only in the `module-manifest` job and in the comment directly above it.
+
+## Assumptions of the writers
+
+Each line gives the question and the choice.
+
+Test writer of S1:
+
+- What is the entry function of the command? `run(ctx, args, stdout, stderr) int` in the package `main`, with `args` without the program name. The interface sheet names none.
+- Where does a cluster-scoped object stand among objects of one weight? First: its namespace is empty, and the order is by namespace.
+- How is the golden file made? By hand from the spec, in the form of the published `install.yaml`. Its form was checked once with a scratch program on the YAML library, outside the repo. It holds 13 objects, so that each sort key decides at least once.
+- How is "Module debug values are not used" proven? A scratch copy of the module declares `debugValues: replicas: 3`. The spec checks that each Deployment has one replica, and that the objects equal the suite's render of the unchanged module.
+- How does "apart from the value of the managed-by label" work? The value is replaced on both sides only where the label exists, so a missing label still shows.
+- Which tool does the spec on the order check and the image check need? `yq`, which the two scripts need already. Without it the spec skips, and it fails where the registry is forced.
+
+Code writer of S1:
+
+- How long do the files of the generated platform live? Until the render ends. `Render` removes the folder after it.
+- How does the kernel get the registry? `Render` passes the value of `CUE_REGISTRY` to the kernel and to the platform generator.
+- What does `--version` with a leading `v` do? The `v` is cut off. The major of the module path is the first part of the version.
+- What does the command do with a flag error or a stray argument? Exit code 1 and one message on standard error.
+- Does `Write` keep the order of two objects with equal keys? Yes, the sort is stable.
+
+Test writer of S2:
+
+- How does the test find a job and a step? By the display name of the job and the name of the step, as the interface sheet gives them. A rename fails the test.
+- What counts as a call of the renderer? One command line, with joined continuation lines, that runs `go run ./hack/controller-module/manifest/cmd`, with no `TOOLS` in the line or in the working directory of the step. A render step holds no line that calls `opm`.
+- Which forms of `--version` pass? The option followed by the shell variable `MODULE_VERSION`, quoted or not. A workflow template expression fails.
+- How does the test decide whether a path starts the job? It reads the trigger paths as GitHub does, so any correct form of the patterns passes and a catch-all fails. It also checks that the job has no condition.
+- Does the search for `opm module build` skip comments? No. So the comment on `packages: read` in the `module-manifest` job was reworded too.
+
+Code writer of S2:
+
+- How does the release render step find the values file? By the default of the command, from the root of the checked-out tag. The step passes `--version` only.
+- What is the install step of the pull request job called now? "Install kind".
+
+Docs writer:
+
+- Does `references/release-cascade.md` need a note that one workflow no longer installs the cli? No. It says "every workflow that installs the opm CLI", which holds for any set.
+- Do the `OPM_REGISTRY` lines that stay in the docs change? No. Each one is about the cli's own steps, the controller binary or the fixtures.
+
+## Guard tests
+
+Three tests of S2 pass before the code by design. Each guards a part of the scenario "Fixed script runs against the tag" that held before the change and must stay. The test writer broke the covered workflow line for one run of each, and each test failed on its own assertion.
+
+- `TestReleaseWorkflow_ManifestJobChecksOutTheTag`: the `module-manifest` job checks out the module release tag.
+- `TestReleaseWorkflow_ChecksOfTheManifestAreMainsScripts`: the order check and the image check keep the `${TOOLS}` prefix, so a recovery run uses the scripts of `main`.
+- `TestReleaseWorkflow_ReleaseGateAndCLIAreTheTags`: the release gate and the opm cli of the publish job are the tag's.
+
+## Bugs, disputed tests, failed checks and stops
+
+- Disputed tests: none.
+- Bugs fixed: one, in code that was not yet committed. The first form of `Render` removed the folder of the generated platform before the render read it, and `task controller-module:manifest` failed on a missing `cue.mod/module.cue`. The code writer of S1 moved the removal after the render.
+- Bugs left: none reported.
+- Fix slices: none.
+- Leads: none from the build.
+- Base failures and checkout failures: none. Before the first slice `task dev:test` and `task check:commit` both passed on the plan commit.
+- Failed checks: none in the build session. Inside the code writer of S1, the first run of `task check:commit` reported one line over the length limit, which the writer wrapped before its report.
+- The red check held in both slices at the first test writer: six tests of S1 red on the stub's "not implemented", four tests of S2 red on an assertion, three guards.
+- The test lock held in both slices.
+- Stops: none.
+
+## How the commands ran
+
+`task dev:test` and `task check:commit` ran as `i2c.yaml` gives them. The shell of the runs held three things, none of which leaves a part out or changes a result:
+
+- `OPM_TEST_REGISTRY_FORCE=1` at the two code commits, so that a skipped registry spec fails, as the Done when line of S1 asks. The run before the first slice was without it.
+- zizmor 1.33.1, installed by `task workflows:scan:install` into a scratch folder, on `PATH` for `task workflows:scan`.
+- A golangci-lint 2.11.4 stood first on `PATH`, as the brief of the build asked. It took no part in the check: `task dev:lint` installs the version that `.golangci-lint-version` names into `bin/`, builds the plugin binary from it and runs that one.
+
+The linter that ran at both code commits was `v2.14.0-custom-gcl`, built with go1.27.5 by the task itself: the version that `.golangci-lint-version` and the custom-gcl config name, with the logcheck plugin. The Go of the machine ran (1.27.5), and `GOTOOLCHAIN` was not set.
+
+## Choices of the build session
+
+- Task 2.7 says "Name the result in the pull request body". The session added one paragraph with the result of the compare to the body of the draft, and one sentence that says that the build commits follow after the result review. The draft stays a draft on the plan commit. The body is written again at Ship for the built diff.
+- The constitution names one commit per section as the default. The build made a tests commit and a code commit per slice, as the apply guidance of `openspec/config.yaml` says for a build by slices. The pull request is squashed, so one commit reaches `main`.
+- The docs writer changed nothing. The session checked that with a search of its own over the tracked docs outside `openspec/` for `opm module build`, `.opm-cli-version`, the cluster job, the manifest job and who renders `install.yaml`. It found no sentence that the change made false. `modules/opm_controller/README.md` keeps its `opm module build` line by the design.
+
+## The owner's standing answers
+
+The owner's four answers of 2026-12-12 for the builds of this road hold here, by the owner's word of 2026-12-13 that they hold for every remaining change: a branch commit whose scope the repo guide does not list is kept; a branch commit with no scope is kept; one more fix round runs without a question when verify holds only text findings; text findings that are left after it are fixed in one commit and go to the result review. The build needed none of them. Verify applies them where a finding fits.
+
+The owner allowed `go.yaml.in/yaml/v3` as a direct dependency on 2026-12-13, at the version the repo had.
+
+## Docs
+
+No doc changed in the docs pass, so the build has no docs commit. The two docs that the plan names were written in the slices: the row of `task controller-module:manifest` in `AGENTS.md` (S1) and the bullet on the install manifest in `references/release-units.md` (S2).
+
+Project rules: i2c.yaml repo.rules.commit, repo.rules.release, AGENTS.md ## Text rules
+
+Check command: task check:commit, passed at both code commits (`0 issues.`, `Totals: 62 passed, 0 failed (62 items)`); not run at the two tests commits
