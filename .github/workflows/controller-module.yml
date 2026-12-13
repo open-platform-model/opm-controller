@@ -3,9 +3,11 @@ name: Controller module
 # The controller module's install manifest on a fresh cluster
 # (controller-module-release, "The install manifest yields a running
 # controller", scenario "Fresh cluster"). It renders the PR's
-# module directory exactly as module-publish renders a published version: as
+# module directory with the renderer under hack/controller-module/manifest,
+# which uses the kernel that go.mod pins (no opm CLI renders): as
 # opm-controller in opm-system, at hack/controller-module/defaults.cue
-# (the #config defaults, never debugValues), with no cluster. Then it checks
+# (the #config defaults, never debugValues), with no cluster. The release
+# renders a published version with the same command. Then it checks
 # the order and the controller image (the tag and digest the module names),
 # applies the manifest server-side to an empty kind cluster and waits for the
 # controller's rollout. Nothing is published.
@@ -15,8 +17,9 @@ on:
     paths:
       - 'modules/opm_controller/**'
       - 'hack/controller-module/**'
-      # The cli pin decides the render.
-      - '.opm-cli-version'
+      # The kernel pin in go.mod decides the render.
+      - 'go.mod'
+      - 'go.sum'
       - '.github/workflows/controller-module.yml'
   workflow_dispatch:
 
@@ -24,9 +27,9 @@ permissions:
   contents: read
 
 env:
-  # opmodel.dev (core and the catalogs) resolves to GHCR; opm reads only
-  # OPM_REGISTRY.
-  OPM_REGISTRY: 'opmodel.dev=ghcr.io/open-platform-model,registry.cue.works'
+  # opmodel.dev (core and the catalogs) resolves to GHCR; the renderer's kernel
+  # reads CUE_REGISTRY.
+  CUE_REGISTRY: 'opmodel.dev=ghcr.io/open-platform-model,registry.cue.works'
 
 jobs:
   install-manifest:
@@ -44,21 +47,13 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Install opm and kind
-        run: |
-          v=$(tr -d '[:space:]' < .opm-cli-version)
-          [[ $v =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
-            || { echo "::error file=.opm-cli-version::not a cli tag: '$v'"; exit 1; }
-          go install "github.com/open-platform-model/cli/cmd/opm@${v}"
-          go install sigs.k8s.io/kind@v0.33.0
+      - name: Install kind
+        run: go install sigs.k8s.io/kind@v0.33.0
 
       - name: Render the module at its defaults
-        env:
-          KUBECONFIG: /nonexistent
         run: |
           mkdir -p "${RUNNER_TEMP}/module"
-          (cd modules/opm_controller && opm module build . --name opm-controller -n opm-system \
-            -f ../../hack/controller-module/defaults.cue) > "${RUNNER_TEMP}/module/install.yaml"
+          go run ./hack/controller-module/manifest/cmd > "${RUNNER_TEMP}/module/install.yaml"
           hack/controller-module/manifest-order.sh "${RUNNER_TEMP}/module/install.yaml"
           hack/controller-module/manifest-image.sh "${RUNNER_TEMP}/module/install.yaml"
 
