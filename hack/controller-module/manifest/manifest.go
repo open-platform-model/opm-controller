@@ -146,23 +146,46 @@ func acquire(ctx context.Context, k *kernel.Kernel, src Source) (*module.Module,
 }
 
 // platformFromPins generates a platform with one enabled entry for each
-// catalog the module's own cue.mod/module.cue pins, and acquires it.
+// catalog the module's own cue.mod/module.cue pins, and acquires it. The
+// returned function removes the files the platform reads, and the caller
+// calls it when it is done with the platform.
 func platformFromPins(
 	ctx context.Context, k *kernel.Kernel, mod *module.Module, registry string,
 ) (*platform.Platform, func(), error) {
+	mf, err := readModFile(mod)
+	if err != nil {
+		return nil, nil, err
+	}
+	entries := catalogEntries(mf)
+	roots := closureRoots(mf, entries)
+	files, err := platformFiles(ctx, registry, entries, roots)
+	if err != nil {
+		return nil, nil, err
+	}
+	return acquirePlatform(ctx, k, files)
+}
+
+// readModFile reads and parses the module file of mod, from the overlay when
+// the module has one there, else from the disk.
+func readModFile(mod *module.Module) (*modfile.File, error) {
 	file := filepath.Join(mod.Source.Root, "cue.mod", "module.cue")
 	data, ok := mod.Source.Overlay[file]
 	if !ok {
 		var err error
 		if data, err = os.ReadFile(file); err != nil {
-			return nil, nil, err
+			return nil, fmt.Errorf("reading the module file: %w", err)
 		}
 	}
 	mf, err := modfile.Parse(data, file)
 	if err != nil {
-		return nil, nil, fmt.Errorf("parsing %s: %w", file, err)
+		return nil, fmt.Errorf("parsing %s: %w", file, err)
 	}
+	return mf, nil
+}
 
+// catalogEntries returns one enabled entry for each catalog that mf pins,
+// sorted by path so that the platform does not depend on map order.
+func catalogEntries(mf *modfile.File) []platformmodule.Entry {
 	entries := []platformmodule.Entry{}
 	for path, dep := range mf.Deps {
 		if !strings.HasPrefix(path, catalogPrefix) || dep == nil {
@@ -173,40 +196,63 @@ func platformFromPins(
 		})
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Path < entries[j].Path })
+	return entries
+}
 
+// closureRoots returns the roots of the dependency closure: the entries, and
+// the core pin of mf when it has one with a version.
+func closureRoots(mf *modfile.File, entries []platformmodule.Entry) []platformmodule.Dep {
 	roots := platformmodule.Roots(entries)
 	if core, ok := mf.Deps[platformmodule.CorePath]; ok && core != nil && core.Version != "" {
 		roots = append(roots, platformmodule.Dep{Path: platformmodule.CorePath, Version: core.Version})
 	}
+	return roots
+}
+
+// platformFiles resolves the dependency closure of roots in the registry and
+// generates the files of the platform.
+func platformFiles(
+	ctx context.Context, registry string, entries []platformmodule.Entry, roots []platformmodule.Dep,
+) (platformmodule.Files, error) {
 	reg, err := platformmodule.NewRegistry(platformmodule.RegistryConfig{Registry: registry, Env: os.Environ()})
 	if err != nil {
-		return nil, nil, err
+		return nil, fmt.Errorf("opening the registry: %w", err)
 	}
 	deps, err := platformmodule.Closure(ctx, reg, roots)
 	if err != nil {
-		return nil, nil, err
+		return nil, fmt.Errorf("resolving the dependency closure: %w", err)
 	}
 	files, err := platformmodule.Generate(platformmodule.Input{
 		Name: platformName, Type: "kubernetes", ModulePath: platformPath, Entries: entries, Deps: deps,
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, fmt.Errorf("building the platform files: %w", err)
 	}
+	return files, nil
+}
+
+// acquirePlatform writes files to a scratch folder and acquires the platform
+// from it. On success it returns the function that removes the folder, and on
+// failure it has removed the folder already.
+func acquirePlatform(
+	ctx context.Context, k *kernel.Kernel, files platformmodule.Files,
+) (plat *platform.Platform, cleanup func(), err error) {
 	dir, err := os.MkdirTemp("", "manifest-platform-")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("creating the scratch folder: %w", err)
 	}
-	cleanup := func() { _ = os.RemoveAll(dir) }
-	if err := files.WriteTo(dir); err != nil {
-		cleanup()
-		return nil, nil, err
+	defer func() {
+		if err != nil {
+			_ = os.RemoveAll(dir)
+		}
+	}()
+	if err = files.WriteTo(dir); err != nil {
+		return nil, nil, fmt.Errorf("writing the platform files: %w", err)
 	}
-	plat, err := k.AcquirePlatformFromDir(ctx, dir)
-	if err != nil {
-		cleanup()
-		return nil, nil, err
+	if plat, err = k.AcquirePlatformFromDir(ctx, dir); err != nil {
+		return nil, nil, fmt.Errorf("acquiring the platform: %w", err)
 	}
-	return plat, cleanup, nil
+	return plat, func() { _ = os.RemoveAll(dir) }, nil
 }
 
 // Write writes objs to w as the install manifest: the objects by the apply
