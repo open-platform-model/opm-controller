@@ -10,6 +10,7 @@
 - [x] 1.6 `go mod tidy`: `go.yaml.in/yaml/v3 v3.0.5` moves to the direct block of `go.mod`. No version changes; stop and report when another line moves.
 - [x] 1.7 The task `controller-module:manifest` in `.tasks/controller-module.yaml`, and its row in the task table of `AGENTS.md`.
 - [x] 1.8 Run `task controller-module:manifest` into a file and run `hack/controller-module/manifest-order.sh` and `hack/controller-module/manifest-image.sh` on it. Both pass.
+- [x] 1.9 Gates: `task dev:fmt dev:vet dev:lint dev:test` pass.
 
 ## 2. The workflows call the renderer
 
@@ -20,3 +21,4 @@
 - [x] 2.5 `references/release-units.md`, in the part on the module's release: the renderer under `hack/controller-module/manifest` renders the install manifest with the kernel that `go.mod` pins, no opm CLI does, a bump of library can change the manifest, and a recovery run uses the tag's renderer.
 - [x] 2.6 Run `task workflows:scan`. It passes.
 - [x] 2.7 Repeat the compare of `evidence/01-kernel-render-compare/compare.sh.txt` once on the branch, with the opm CLI that `.opm-cli-version` names and the renderer of the branch: equal bytes for the module directory and for the published version 0.1.2. When the bytes differ, stop and report: the manifest must not change in this change.
+- [x] 2.8 Gates: `task dev:fmt dev:vet dev:lint dev:test` pass.

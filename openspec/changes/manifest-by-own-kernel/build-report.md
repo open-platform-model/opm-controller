@@ -233,6 +233,13 @@ A change to code at the result gate is a finding, so it went through one fix rou
 - `task check:commit`: `0 issues.` and `Totals: 62 passed, 0 failed (62 items)`.
 - `go mod tidy -diff` prints nothing.
 
+### The verify pass after the round
+
+One pass on `62d757b0`. It held one finding, on text only, and nothing on the code of the round.
+
+- The task list had no gates task. The repo's rule for a task list asks for the validation gates (`task dev:fmt dev:vet dev:lint dev:test`) in every section. Neither section of `tasks.md` had such a task. The gap came in with the plan, and the three earlier passes did not name it. Route: the session fixes text itself, by the owner's standing answer for text-only findings. Outcome: each section ends with a ticked gates task (1.9 and 2.8). The session ran the four gates on `62d757b0` before it ticked them: exit 0, 20 packages `ok`, none failed, `0 issues.`. No further verify pass ran after this text fix.
+- Two suggestions stand: no test renders a published version (the plan accepts it, and the compare was done by hand), and the delta spec says "module publish job" where the render runs in the `module-manifest` job.
+
 ### How the round ran
 
 The code writer left one shell command hanging in the worktree: an early try to rewrite the file from a script, which waited for input that never came. Its script had not run. When the wait ended, it would have written `manifest.go` again at an unknown later time. The session stopped that shell before its checks, the shell first and then its waiting child, and checked that the file had the same sha256 before and after. The writer had made its edit another way, and the committed file is the one that every check of this round read.
