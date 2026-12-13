@@ -74,7 +74,7 @@ Code writer of S1:
 
 - How long do the files of the generated platform live? Until the render ends. `Render` removes the folder after it.
 - How does the kernel get the registry? `Render` passes the value of `CUE_REGISTRY` to the kernel and to the platform generator.
-- What does `--version` with a leading `v` do? The `v` is cut off. The major of the module path is the first part of the version.
+- What does `--version` with a leading `v` do? At the build the `v` was cut off. The fix round below removed that: the version is taken as given. The major of the module path is the first part of the version.
 - What does the command do with a flag error or a stray argument? Exit code 1 and one message on standard error.
 - Does `Write` keep the order of two objects with equal keys? Yes, the sort is stable.
 
@@ -129,7 +129,7 @@ The linter that ran at both code commits was `v2.14.0-custom-gcl`, built with go
 
 ## Choices of the build session
 
-- Task 2.7 says "Name the result in the pull request body". The session added one paragraph with the result of the compare to the body of the draft, and one sentence that says that the build commits follow after the result review. The draft stays a draft on the plan commit. The body is written again at Ship for the built diff.
+- Task 2.7 said "Name the result in the pull request body" at the time of the build. The session added one paragraph with the result of the compare to the body of the draft, and one sentence that says that the build commits follow after the result review. The draft stays a draft on the plan commit. The body is written again at Ship for the built diff. The fix round below removed that sentence from the task, because the verify rules of the repo allow no task for a pull request. The paragraph in the body is true and stays.
 - The constitution names one commit per section as the default. The build made a tests commit and a code commit per slice, as the apply guidance of `openspec/config.yaml` says for a build by slices. The pull request is squashed, so one commit reaches `main`.
 - The docs writer changed nothing. The session checked that with a search of its own over the tracked docs outside `openspec/` for `opm module build`, `.opm-cli-version`, the cluster job, the manifest job and who renders `install.yaml`. It found no sentence that the change made false. `modules/opm_controller/README.md` keeps its `opm module build` line by the design.
 
@@ -146,3 +146,43 @@ No doc changed in the docs pass, so the build has no docs commit. The two docs t
 Project rules: i2c.yaml repo.rules.commit, repo.rules.release, AGENTS.md ## Text rules
 
 Check command: task check:commit, passed at both code commits (`0 issues.`, `Totals: 62 passed, 0 failed (62 items)`); not run at the two tests commits
+
+## Fix round
+
+The first verify pass ran on `c13dfee4`, with `Base: main` read as `origin/main` (`f7d32cef`). Its checks passed: `task dev:test` (exit 0, 20 packages, none failed), `task check:commit` (`0 issues.`, `Totals: 62 passed, 0 failed (62 items)`), the test lock (the block printed no line), the code review (no breach of a written standard, no commit message that breaks a commit rule) and the cleanliness check (no dead code detected). It held three findings. The session checked each one against the files before it sorted it. None needed a test first, none needed the owner, and none is about a past commit, so the round put no question to the owner and has no record line.
+
+### Findings
+
+- Unasked behaviour, from the check for unasked work of `openspec/verify.md`. The option `--version` took a version with a leading `v`: the function `acquire` in `hack/controller-module/manifest/manifest.go` cut it off. No requirement, scenario or task asks for that, and the release passes a bare `X.Y.Z`. Route: fix. Outcome: `acquire` takes the version as it is given. The comment of `Source.Version` and the help text of the option say `X.Y.Z`. A version with a leading `v` now ends with exit code 1, one message on standard error and nothing on standard output. The cut of the `v` from the catalog pins in the platform generator is another thing and stays: the module file writes those versions with a `v`.
+- A task for a pull request, from the task hygiene rule of `openspec/verify.md` and the tasks rules of `openspec/config.yaml`. Task 2.7 held the sentence "Name the result in the pull request body." Route: fix. Outcome: that one sentence is removed from `tasks.md`. The rest of the task, its number and its ticked box stay. This edits one line of the plan that the owner approved, by the written rule of the repo, and it changes nothing that was built. No other task or Done when line of the change folder is a delivery step.
+- A doc that the change made incomplete, from the docs check. `references/testing-and-lint.md` lists what the suite `test/integration/controllermodule` needs, and left out `yq`, which the new spec on the order check and the image check needs. Route: fix. Outcome: the list names mikefarah `yq` v4. No other doc holds that list.
+
+### Commits of the round
+
+- `60bca96f` ci(controller-module): apply the verify findings on the renderer
+
+### Checks of the round
+
+- The test files equal the commit that the code writer started from (`c13dfee4`): the check printed no line.
+- `task dev:test` with `OPM_TEST_REGISTRY_FORCE=1`: exit 0, 20 packages `ok`, none failed.
+- `task check:commit`: `0 issues.` and `Totals: 62 passed, 0 failed (62 items)`. Inside the code writer, the first run reported one line over the length limit in the help text, which the writer shortened before its report.
+- `openspec validate manifest-by-own-kernel --strict`: the change is valid.
+- The manifest keeps its bytes after the fix. The session rendered both sources again and compared each with the file that the cli wrote in the compare of the build: the module directory (`7bc95d6d4657d5beb2957c8f45d5e1636b1c4cce606b88be2514c46c8363a12d`), the published version 0.1.2 (`fe111d899272d899b7f265b0a3f4df53a3230bfa8ab812f10968aebaf9aa798a`) and the release asset of 0.1.2. Each compare gave equal bytes.
+
+### Leads of the first pass
+
+These cite no written rule. They are for the owner, and the round changed none of them.
+
+- The command with `-h` or `--help` prints `manifest: flag: help requested`, with no usage text, and exits with code 1.
+- The renderer and the helper of the integration suite both generate a platform from the pins of the module. The design accepts it, and a spec compares their objects.
+- The `main` package stands in a folder named `cmd`, so a plain `go build` names the binary `cmd`. The design chose the path.
+- A `--version` value that is no version gives the registry's own error, which names a module path that the user did not write.
+- In the added requirement of the delta spec, the first scenario heading follows the body with no empty line. The validation passes.
+- Some helpers of the renderer return an error without their own context. `Render` adds the context one level up. The removal of the scratch folder of the platform drops its error.
+- The verify pass named one gap as a suggestion: the render of a published version has no test. The plan records that gap, and the compare of the build and of this round covers the call by hand.
+
+Not verified by the first pass or by this round: the job "Install manifest on a fresh cluster" on the built code, and the first real run of the `module-manifest` job. Both need GitHub Actions, and the build commits are not pushed.
+
+Project rules: i2c.yaml repo.rules.commit, repo.rules.release, AGENTS.md ## Text rules
+
+Check command: task check:commit, passed at the fix commit (`0 issues.`, `Totals: 62 passed, 0 failed (62 items)`)
