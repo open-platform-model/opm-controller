@@ -62,7 +62,7 @@ type Source struct {
 	// Dir is a module directory, rendered when Version is empty.
 	Dir string
 	// Version is a published version of the controller module, from the
-	// registry.
+	// registry, written as X.Y.Z with no leading v.
 	Version string
 	// Values is the path of the values file.
 	Values string
@@ -138,12 +138,11 @@ func acquire(ctx context.Context, k *kernel.Kernel, src Source) (*module.Module,
 		}
 		return k.AcquireModuleFromDir(ctx, abs)
 	}
-	version := strings.TrimPrefix(src.Version, "v")
-	major, _, _ := strings.Cut(version, ".")
+	major, _, _ := strings.Cut(src.Version, ".")
 	if major == "" {
 		return nil, fmt.Errorf("version %q has no major", src.Version)
 	}
-	return k.AcquireModuleFromRegistry(ctx, modulePath+"@v"+major, version)
+	return k.AcquireModuleFromRegistry(ctx, modulePath+"@v"+major, src.Version)
 }
 
 // platformFromPins generates a platform with one enabled entry for each

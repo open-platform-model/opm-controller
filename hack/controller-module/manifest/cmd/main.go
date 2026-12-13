@@ -47,7 +47,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("manifest", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	dir := fs.String("dir", defaultDir, "module directory to render")
-	version := fs.String("version", "", "published version of the controller module to render in place of the directory")
+	version := fs.String("version", "", "published version X.Y.Z to render in place of the directory")
 	values := fs.String("values", defaultValues, "values file")
 	if err := fs.Parse(args); err != nil {
 		return fail(stderr, err)
