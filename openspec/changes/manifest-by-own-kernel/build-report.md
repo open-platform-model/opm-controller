@@ -186,3 +186,15 @@ Not verified by the first pass or by this round: the job "Install manifest on a 
 Project rules: i2c.yaml repo.rules.commit, repo.rules.release, AGENTS.md ## Text rules
 
 Check command: task check:commit, passed at the fix commit (`0 issues.`, `Totals: 62 passed, 0 failed (62 items)`)
+
+## Fix round
+
+The second verify pass ran on `948ef665`, with `Base: main` read as `origin/main` (`f7d32cef`). It found nothing in this change. Its one run of `task dev:test` failed in the reconcile suite, in a spec that the change does not touch: "PersistentVolumeClaims of a ModuleInstance prunes a stale claim when spec.dataPolicy is Delete", in its cleanup at `test/integration/reconcile/claims_test.go:408`, with a 409 Conflict on the update of the claim `cpd-data`.
+
+The default branch has the same failure. On a detached worktree of `origin/main` (`f7d32cef`), the claims specs alone failed once in 14 runs, with the same spec and the same error line. On the built code, `task dev:test` failed once in nine full runs. The cleanup helper `removeClaims` reads the claim and then updates it with no retry on a conflict.
+
+The owner answered on 2026-12-13: keep it out of this change, and report it as a bug. The bug is open-platform-model/opm-controller#360. The round changed no code and no test.
+
+### Answers
+
+- Answer: base | f7d32cefb4074c29dd502ae560dd080784ac44e7 | keep | test/integration/reconcile claims_test.go:408 prunes a stale claim, 409 Conflict on the cleanup update of cpd-data | 2026-12-13T19:30Z
