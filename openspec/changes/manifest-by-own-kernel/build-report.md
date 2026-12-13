@@ -198,3 +198,45 @@ The owner answered on 2026-12-13: keep it out of this change, and report it as a
 ### Answers
 
 - Answer: base | f7d32cefb4074c29dd502ae560dd080784ac44e7 | keep | test/integration/reconcile claims_test.go:408 prunes a stale claim, 409 Conflict on the cleanup update of cpd-data | 2026-12-13T19:30Z
+
+## Fix round
+
+This round is the owner's feedback at the result gate. The result review showed the owner the diff of the working branch at `05f8ab1e`. The session that applied the gate reports that the verify pass on that commit held no finding. The owner's verdict was to send feedback, with one comment, on `hack/controller-module/manifest/manifest.go`, lines 150 to 210, the function `platformFromPins`. The comment, word for word:
+
+> Why are the so many separate IF statements in this method?
+> Can you come up with a more easily readable layout?
+
+A change to code at the result gate is a finding, so it went through one fix round: one fresh code writer, no test first, no question to the owner.
+
+### Finding
+
+- The layout of `platformFromPins`. The function did eight things in a row, each with its own error check, and it called the removal of its scratch folder by hand before two of its returns. Route: fix. Outcome: the function is now a short list of five named steps, and each step is a small helper of the same file that holds its own error handling:
+  - `readModFile`: reads and parses the module file of the module, from the overlay or from the disk.
+  - `catalogEntries`: one enabled entry for each catalog that the module pins, sorted by path.
+  - `closureRoots`: the roots of the dependency closure, with the core pin where the module has one.
+  - `platformFiles`: resolves the closure in the registry and generates the files of the platform.
+  - `acquirePlatform`: writes the files to a scratch folder and acquires the platform from it.
+- No behaviour changed: the same entries, roots, registry settings, generator input, folder prefix and calls, in the same order. No exported name is new, no dependency changed, and no other function of the file changed.
+- What a caller can see: the text of an error. Each helper now gives its error its own context ("reading the module file", "opening the registry", "resolving the dependency closure", "building the platform files", "creating the scratch folder", "writing the platform files", "acquiring the platform"). `Render` still adds "generating the platform" around them. This closes the lead of the first verify pass on errors without context.
+- The scratch folder has one owner now. `acquirePlatform` removes the folder itself when a step fails after the folder exists, through one deferred guard, and it hands the removal to the caller only on success. The removal still drops its own error: it is a best-effort removal of a scratch folder.
+
+### Commits of the round
+
+- `248285e0` ci(controller-module): split the platform step of the renderer
+
+### Checks of the round
+
+- The test files equal the commit that the code writer started from (`05f8ab1e`): the check printed no line. The diff of the round holds one file, and every changed line lies in `platformFromPins` and its helpers.
+- The manifest keeps its bytes. The session rendered both sources again after the change: the module directory has the sha256 `7bc95d6d4657d5beb2957c8f45d5e1636b1c4cce606b88be2514c46c8363a12d` and the published version 0.1.2 has `fe111d899272d899b7f265b0a3f4df53a3230bfa8ab812f10968aebaf9aa798a`. Each file equals, byte for byte, the file that the cli `v1.0.0-beta.14` wrote in the compare of the build, and the second one equals the release asset of `opm_controller-v0.1.2`.
+- The removal of the scratch folder, by a run and not only by a read. The session ran the real `acquirePlatform` once with a throwaway probe, with files that make the write fail and with files that make the acquire fail. Each run returned the error of its step, and the private temp folder held no entry after it. The probe was deleted after the run and is in no commit. The two renders left no scratch folder either. A directory that holds no module still ends with exit code 1, one line on standard error and nothing on standard output.
+- `task dev:test` with `OPM_TEST_REGISTRY_FORCE=1`: exit 0, 20 packages `ok`, none failed. The reconcile failure that the record above answers did not show in this run.
+- `task check:commit`: `0 issues.` and `Totals: 62 passed, 0 failed (62 items)`.
+- `go mod tidy -diff` prints nothing.
+
+### How the round ran
+
+The code writer left one shell command hanging in the worktree: an early try to rewrite the file from a script, which waited for input that never came. Its script had not run. When the wait ended, it would have written `manifest.go` again at an unknown later time. The session stopped that shell before its checks, the shell first and then its waiting child, and checked that the file had the same sha256 before and after. The writer had made its edit another way, and the committed file is the one that every check of this round read.
+
+Project rules: i2c.yaml repo.rules.commit, repo.rules.release, AGENTS.md ## Text rules
+
+Check command: task check:commit, passed at the commit of the round (`0 issues.`, `Totals: 62 passed, 0 failed (62 items)`)
