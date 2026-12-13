@@ -15,13 +15,23 @@ limitations under the License.
 */
 
 // Command cmd renders the controller module's install manifest to standard
-// output.
+// output, with the kernel that the tree's Go module files pin.
 package main
 
 import (
+	"bytes"
 	"context"
+	"flag"
+	"fmt"
 	"io"
 	"os"
+
+	"github.com/open-platform-model/opm-controller/hack/controller-module/manifest"
+)
+
+const (
+	defaultDir    = "modules/opm_controller"
+	defaultValues = "hack/controller-module/defaults.cue"
 )
 
 func main() {
@@ -29,7 +39,39 @@ func main() {
 }
 
 // run is the command with its arguments (without the program name) and its
-// streams. It returns the exit code.
+// streams. It returns the exit code: 0 when the whole manifest is on stdout,
+// 1 when the call or the render failed, with one message on stderr and
+// nothing on stdout. The manifest is built in memory and copied to stdout
+// only when all of it is there.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	panic("not implemented")
+	fs := flag.NewFlagSet("manifest", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	dir := fs.String("dir", defaultDir, "module directory to render")
+	version := fs.String("version", "", "published version of the controller module to render in place of the directory")
+	values := fs.String("values", defaultValues, "values file")
+	if err := fs.Parse(args); err != nil {
+		return fail(stderr, err)
+	}
+	if fs.NArg() > 0 {
+		return fail(stderr, fmt.Errorf("unexpected argument %q", fs.Arg(0)))
+	}
+
+	objs, err := manifest.Render(ctx, manifest.Source{Dir: *dir, Version: *version, Values: *values})
+	if err != nil {
+		return fail(stderr, err)
+	}
+	var buf bytes.Buffer
+	if err := manifest.Write(&buf, objs); err != nil {
+		return fail(stderr, err)
+	}
+	if _, err := stdout.Write(buf.Bytes()); err != nil {
+		return fail(stderr, err)
+	}
+	return 0
+}
+
+// fail writes err as one message on stderr and returns the failure code.
+func fail(stderr io.Writer, err error) int {
+	_, _ = fmt.Fprintf(stderr, "manifest: %v\n", err)
+	return 1
 }

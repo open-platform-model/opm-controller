@@ -72,6 +72,7 @@ test/           e2e (build tag e2e), integration, fixtures, rbac, collector, uti
 | `task dev:e2e` | e2e on Kind, then cleanup | Needs Kind; say so when skipped |
 | `task controller-module:drift` | Fail on stale `config/` or module data; `REF=<tag>` checks the data against that tag's `config/` | After a CRD or RBAC change |
 | `task controller-module:generate` | Regenerate the module's CRD and RBAC data from `config/` (`dev:manifests` runs it) | After a CRD or RBAC change |
+| `task controller-module:manifest [-- --dir D --version X.Y.Z --values F]` | Render the controller module's install manifest to standard output with the kernel that `go.mod` pins, with no opm CLI. Needs `CUE_REGISTRY` to map `opmodel.dev` | To see or check the install manifest |
 | `task controller-module:release-check VERSION=<X.Y.Z>` | The module's release gate. Needs `GH_REPO`, `gh`, `docker buildx` and the controller tags | On the module's release PR |
 | `task controller-module:release-check:test` / `controller-module:publish:test` | Offline tests of the release gate / the module publish script | After editing those scripts |
 | `task kind:setup` | Create the Kind cluster if missing | Before e2e by hand |

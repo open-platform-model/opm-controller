@@ -40,6 +40,11 @@ tasks:
           exit 1
         fi
 
+  manifest:
+    desc: 'Render the controller module''s install manifest to standard output with the kernel that go.mod pins (no opm CLI). Options after --: --dir <module directory>, --version <X.Y.Z> (render that published version), --values <file>. Needs CUE_REGISTRY to map opmodel.dev.'
+    cmds:
+      - go run ./hack/controller-module/manifest/cmd {{.CLI_ARGS}}
+
   release-check:
     desc: 'The controller module''s release gate for VERSION=<X.Y.Z> (the module''s release PR and its publish job): no dev pin or local-module.cue, identity.Version = VERSION on the path''s major, a published controller image at the digest GHCR serves, at or above min-controller-version, CRDs and RBAC equal to config/ at that tag. Needs gh (GH_REPO), docker buildx and the controller tags.'
     requires:
