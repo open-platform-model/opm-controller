@@ -1,0 +1,11 @@
+{
+  "plan": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": ["assumption", "contract"],
+    "reason": "The change touches the reason of the Stalled condition and the render digest, which users and the cli read. The plan rested on five choices that no answer of the owner covered: what a user sees, the window of the render slot and the drop, the name of the result field, the reason of an export failure, and the type of the one code commit. The owner approved the plan, which keeps the drop; a question on the drop was still open at that time.",
+    "result": "approve",
+    "comments": [],
+    "datetime": "2026-12-14T19:11:30Z"
+  }
+}
