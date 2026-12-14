@@ -1,0 +1,10 @@
+---
+apiVersion: opmodel.dev/v1alpha1
+kind: Platform
+metadata:
+  name: sample
+spec:
+  registry:
+    # A subscription key carries the catalog's major (enhancement 0010).
+    opmodel.dev/catalogs/opm@v4:
+      version: 4.9.0

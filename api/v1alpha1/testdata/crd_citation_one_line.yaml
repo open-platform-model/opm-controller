@@ -1,0 +1,20 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: widgets.opmodel.dev
+spec:
+  group: opmodel.dev
+  names:
+    kind: Widget
+  versions:
+    - name: v1alpha1
+      schema:
+        openAPIV3Schema:
+          description: |-
+            Widget is a fixture of the citation test. A widget names exactly
+            one build of its catalog (enhancement 0015). Its status mirrors the
+            spec (Enhancement 0006), in another letter case.
+            An enhancement with no id is not a citation, and neither is
+            enhancement 00157, whose id has five digits.
+          type: object
