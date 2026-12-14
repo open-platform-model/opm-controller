@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-beta.12](https://github.com/open-platform-model/opm-controller/compare/v1.0.0-beta.11...v1.0.0-beta.12) (2026-12-14)
+
+
+### Bug Fixes
+
+* **controller:** remove enhancement citations from the CRD descriptions ([#366](https://github.com/open-platform-model/opm-controller/issues/366)) ([70c7073](https://github.com/open-platform-model/opm-controller/commit/70c7073750bf8aa026fb8fb25583688fadbcc418))
+* **deps:** build the controller on library v1.0.0-beta.12 ([#368](https://github.com/open-platform-model/opm-controller/issues/368)) ([1931830](https://github.com/open-platform-model/opm-controller/commit/1931830d9c7b6163c7dbd29dd24d4745ae6bd101))
+
 ## [1.0.0-beta.11](https://github.com/open-platform-model/opm-controller/compare/v1.0.0-beta.10...v1.0.0-beta.11) (2026-12-14)
 
 
