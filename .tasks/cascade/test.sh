@@ -6,8 +6,9 @@
 #
 # CASCADE_TEST_SET=offline runs the pre-checks and S1, S3, S3b, S6 to S9, S11 and S12, and the
 # controller module cases M1 to M4 (no GHCR or proxy access beyond a warm Go module cache).
-# CASCADE_TEST_SET=all (the default) adds S2, S4, S10 and M5, and S5 and M5's title check when
-# CASCADE_RESOLVER_REAL names the real resolver.
+# CASCADE_TEST_SET=all (the default) adds S2, S4, S10, M5 and R1 (the checksums that the org
+# workflow repo records for this repo at the pinned commit, fetched with gh), and S5 and M5's
+# title check when CASCADE_RESOLVER_REAL names the real resolver.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
@@ -473,6 +474,43 @@ else
     fi
   else
     pass "M5 module pins move, image and version stay"
+  fi
+fi
+
+# R1: the org workflow repo records this repo's cascade files at the pinned commit. Reads the one
+# pinned .github commit from the workflows, fetches wiring/lib.sh at that commit, takes the
+# opm-controller lines of mirror_sources, and compares each sha256 with the file in the tree.
+r1_pins=$(cd "$repo" && grep -rhoE '(open-platform-model/\.github/[^@ ]+@|ref: )[0-9a-f]{40}( # \.github)?' .github/workflows |
+  grep -oE '[0-9a-f]{40}' | LC_ALL=C sort -u)
+r1_sha=$r1_pins
+if [ -z "$r1_pins" ] || [ "$(printf '%s\n' "$r1_pins" | wc -l)" != 1 ]; then
+  fail "R1 the pinned commit records the tree's cascade files" "the workflows do not name exactly one .github commit: $(printf '%s' "$r1_pins" | tr '\n' ' ')"
+elif ! gh api -H 'Accept: application/vnd.github.raw' \
+    "repos/open-platform-model/.github/contents/.github/scripts/cascade/wiring/lib.sh?ref=$r1_sha" \
+    >"$TMP/r1.lib.sh" 2>"$TMP/r1.err"; then
+  fail "R1 the pinned commit records the tree's cascade files" "could not fetch wiring/lib.sh at $r1_sha" "$TMP/r1.err"
+else
+  # The lines '<path> <sha256>' of the opm-controller case of mirror_sources.
+  awk '/^mirror_sources\(\)/ { f = 1 } f && /^}/ { exit }
+    f && /^    opm-controller\)/ { c = 1 }
+    c { while (match($0, /\.tasks\/cascade\/[A-Za-z.]+ [0-9a-f]{64}/)) {
+          print substr($0, RSTART, RLENGTH); $0 = substr($0, RSTART + RLENGTH) } }
+    c && /;;/ { exit }' "$TMP/r1.lib.sh" >"$TMP/r1.recorded"
+  r1_bad=
+  if [ ! -s "$TMP/r1.recorded" ]; then
+    r1_bad="no checksum recorded for opm-controller at $r1_sha"
+  else
+    while read -r r1_path r1_want; do
+      r1_have=$(sha256sum "$repo/$r1_path" 2>/dev/null | awk '{print $1}')
+      if [ "$r1_have" != "$r1_want" ]; then
+        r1_bad="$r1_bad $r1_path (recorded ${r1_want:0:12}, tree ${r1_have:-missing}),"
+      fi
+    done <"$TMP/r1.recorded"
+  fi
+  if [ -n "$r1_bad" ]; then
+    fail "R1 the pinned commit records the tree's cascade files" "at ${r1_sha:0:8}:${r1_bad%,}"
+  else
+    pass "R1 the pinned commit records the tree's cascade files"
   fi
 fi
 
