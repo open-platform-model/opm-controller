@@ -189,7 +189,7 @@ func needyInstancePackage(t *testing.T, valuesCUE string) string {
 	pkg := `package instance
 
 import (
-	core "opmodel.dev/core@v2"
+	core "opmodel.dev/core@v1"
 	res "opmodel.dev/catalogs/opm/resources/v1beta1"
 )
 

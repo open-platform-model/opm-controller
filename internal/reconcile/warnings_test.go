@@ -70,7 +70,7 @@ func advisoryResult(platformVersion string, warnings ...string) *render.RenderRe
 			"web": {"opmodel.dev/catalogs/opm/traits/expose@v4"},
 		},
 		ResolvedVersions: []kernel.ResolvedVersion{
-			{Path: "opmodel.dev/core@v2", ModuleVersion: "v2.0.0", PlatformVersion: "v2.0.0"},
+			{Path: "opmodel.dev/core@v1", ModuleVersion: "v1.0.0", PlatformVersion: "v1.0.0"},
 			{Path: "opmodel.dev/catalogs/opm@v4", ModuleVersion: "v4.1.0", PlatformVersion: platformVersion, Newer: true},
 		},
 	}

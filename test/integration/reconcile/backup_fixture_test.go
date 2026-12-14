@@ -66,10 +66,10 @@ const backupTraitFQN = "opmodel.dev/catalogs/opm/traits/backup@v1alpha1"
 // while it is not. The literal claim in backup_provider is what the first spec
 // guards: a bump of the backup catalog that skips its re-pin fails here. That
 // literal deviates from enhancement 0015 (no field of a rendered registration is
-// authored) on purpose; the fixture README says why. The last two specs run
-// acceptance on that claim against the catalog as published (core older than
-// the library's ProvidesSince) and against a copy pinned to ProvidesSince, one
-// for each way the library derives a catalog's provider set.
+// authored) on purpose; the fixture README says why. The last spec runs
+// acceptance on that claim against a copy of the catalog pinned to the
+// library's ProvidesSince, the path where the library decodes the `provides`
+// field.
 var _ = Describe("Backup fixture set (registry-backed)", func() {
 	var (
 		k        *kernel.Kernel
@@ -182,39 +182,13 @@ var _ = Describe("Backup fixture set (registry-backed)", func() {
 		Expect(schedule).To(Equal("0 3 * * *"), "the module's default schedule reaches the rendered policy")
 	})
 
-	// The library derives a catalog's provider set in one of two ways. A
-	// catalog whose committed cue.mod pins a core at or after
+	// A catalog whose committed cue.mod pins a core at or after
 	// schema.ProvidesSince carries the `provides` field core computes, and the
-	// library decodes it. A catalog pinned to an older core carries no such
-	// field, and the library falls back to a deprecated fold over
-	// #transformers. The fold is removed before GA, after catalog_opm is
-	// republished against a newer core. Acceptance compares that set with the
-	// claim for exact equality (enhancement 0015), so each path must accept the same
-	// valid claim. Each spec asserts the facts that pick its path, so a
-	// fixture or library move that breaks a premise fails here naming it. On
-	// a catalog pinned at or after ProvidesSince the fold and the field give
-	// the same set, so these specs cannot tell which of the two ran there.
-
-	It("accepts a claim on a catalog built against a core older than the provides field (fold fallback)", func() {
-		store := generatedPlatformStore(k, registry)
-		claim := renderBackupClaim(k, store, registry, "backup-provider-fold")
-
-		// The catalog as acceptance acquires it: from the registry, at the
-		// claim's own coordinate.
-		cat, err := k.AcquireCatalogFromRegistry(ctx, backup.ModulePath, backup.Version)
-		Expect(err).NotTo(HaveOccurred())
-
-		pin := catalogCorePin(cat)
-		Expect(semver.Compare(pin, "v"+schema.ProvidesSince)).To(BeNumerically("<", 0),
-			"premise: the backup catalog fixture pins core %s, older than ProvidesSince %s; "+
-				"while the library keeps its fold this fixture must stay there (fixture README)",
-			pin, schema.ProvidesSince)
-		Expect(cat.Package.LookupPath(schema.CatalogProvides).Exists()).To(BeFalse(),
-			"premise: a catalog built against core %s carries no provides field", pin)
-
-		expectProvidesExactlyBackup(cat, claim)
-		expectAccepted(acceptBackupClaimWith(store, k, claim))
-	})
+	// library decodes it. Acceptance compares that set with the claim for exact
+	// equality (enhancement 0015). Core major 1 has no release before
+	// ProvidesSince that builds a catalog, so the backup fixture pins core at
+	// ProvidesSince and this spec asserts the facts that pick the decoded-field
+	// path: a fixture or library move that breaks a premise fails here naming it.
 
 	It("accepts a claim on a catalog built against a core with the provides field (decoded field)", func() {
 		store := generatedPlatformStore(k, registry)
@@ -395,7 +369,7 @@ func platformCorePin(store *platformstore.Store) string {
 }
 
 // coreModulePath is core's major-qualified module path.
-const coreModulePath = "opmodel.dev/core@v2"
+const coreModulePath = "opmodel.dev/core@v1"
 
 // backupCatalogPinnedTo copies the backup catalog fixture into a temporary
 // directory and moves its core requirement to version, editing the module

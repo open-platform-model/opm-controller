@@ -611,8 +611,13 @@ var _ = Describe("Platform Controller", func() {
 		It("surfaces a generation defect as Ready=False/BuildFailed naming the registry entry", func() {
 			k, reg := buildKernelOrSkip()
 			catalogPath := testCatalogPath()
-			const pinned = "4.0.0" // a published build older than the fixture's
-			if catalogPath != "opmodel.dev/catalogs/opm@v4" || fixtures.CatalogVersion() == pinned {
+			const pinned = "4.9.0" // the build this spec waits to see older than the fixture's
+			if fixtures.CatalogVersion() == pinned {
+				// Plain Skip, not registrySkip: a build that is not published yet
+				// is no missing prerequisite, so the force flag must not fail it.
+				Skip("no catalog build older than " + pinned + " exists to skew against")
+			}
+			if catalogPath != "opmodel.dev/catalogs/opm@v4" {
 				registrySkip("generation-defect spec needs opmodel.dev/catalogs/opm@v4 with a fixture build newer than " + pinned)
 			}
 

@@ -49,7 +49,7 @@ func skewedCatalogVersion() string {
 	if v := os.Getenv("OPM_TEST_SKEWED_CATALOG_VERSION"); v != "" {
 		return v
 	}
-	return "4.0.0"
+	return "4.9.0"
 }
 
 // Catalog version skew end to end (enhancement 0019): the fixture module pins a
@@ -67,7 +67,9 @@ var _ = Describe("Catalog version skew (registry-backed)", func() {
 	BeforeEach(func() {
 		skipIfNoTestRegistry()
 		if skewedCatalogVersion() == testCatalogVersion() {
-			registrySkip("no catalog build older than " + testCatalogVersion() + " to skew against")
+			// Plain Skip, not registrySkip: a build that is not published yet is
+			// no missing prerequisite, so the force flag must not fail it.
+			Skip("no catalog build older than " + testCatalogVersion() + " exists to skew against")
 		}
 		registry = os.Getenv("CUE_REGISTRY")
 		k = kernel.New(kernel.WithRegistry(registry))

@@ -191,7 +191,7 @@ func reconcilerOver(catalogs CatalogAcquirer, p *platform.Platform) *Transformer
 	store := platformstore.NewStore()
 	store.SetGenerated(platformstore.Generated{
 		Identity: platformIdentity(1),
-		Dir:      platformDirWith(map[string]string{"opmodel.dev/core@v2": "v2.0.0"}),
+		Dir:      platformDirWith(map[string]string{"opmodel.dev/core@v1": "v1.0.0"}),
 		Platform: p,
 	})
 	r.Store = store
@@ -314,7 +314,7 @@ var _ = Describe("TransformerRegistration acceptance: D2 — one provider per co
 			store := platformstore.NewStore()
 			store.SetGenerated(platformstore.Generated{
 				Identity: platformIdentity(1),
-				Dir:      platformDirWith(map[string]string{"opmodel.dev/core@v2": "v2.0.0"}),
+				Dir:      platformDirWith(map[string]string{"opmodel.dev/core@v1": "v1.0.0"}),
 			})
 			r.Store = store
 

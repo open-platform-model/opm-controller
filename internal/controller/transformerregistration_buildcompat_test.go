@@ -89,7 +89,7 @@ const judgeRepeats = 200
 // of one catalog, as an enabled v4 entry beside a disabled v5 entry yields.
 func twoMajorPlatform() map[string]string {
 	return map[string]string{
-		"opmodel.dev/core@v2":         "v2.0.0",
+		"opmodel.dev/core@v1":         "v1.0.0",
 		"opmodel.dev/catalogs/opm@v4": "v4.2.0",
 		"opmodel.dev/catalogs/opm@v5": "v5.0.0",
 	}
@@ -103,8 +103,8 @@ var _ = Describe("TransformerRegistration acceptance: D8 — build compatibility
 		ownProvidedInventory(ctx, ns, claim.Name)
 
 		r := buildCompatReconciler(
-			requiringCatalog(map[string]string{"opmodel.dev/core@v2": "v2.1.0"}, backupTrait),
-			map[string]string{"opmodel.dev/core@v2": "v2.0.0"},
+			requiringCatalog(map[string]string{"opmodel.dev/core@v1": "v1.1.0"}, backupTrait),
+			map[string]string{"opmodel.dev/core@v1": "v1.0.0"},
 		)
 		judged := judge(ctx, r, claim.Name)
 
@@ -119,37 +119,38 @@ var _ = Describe("TransformerRegistration acceptance: D8 — build compatibility
 		claim := createClaim(ctx, ns)
 		ownProvidedInventory(ctx, ns, claim.Name)
 
-		// The catalog's requirement is numerically LOWER than the platform's.
-		// Only the major mismatch can refuse it, so a version comparison
-		// reaching this case would accept.
+		// The catalog's requirement is numerically LOWER than the platform's
+		// (core major 0 against the platform's major 1). Only the major
+		// mismatch can refuse it, so a version comparison reaching this case
+		// would accept.
 		r := buildCompatReconciler(
-			requiringCatalog(map[string]string{"opmodel.dev/core@v1": "v1.0.0"}, backupTrait),
-			map[string]string{"opmodel.dev/core@v2": "v2.0.0"},
+			requiringCatalog(map[string]string{"opmodel.dev/core@v0": "v0.9.0"}, backupTrait),
+			map[string]string{"opmodel.dev/core@v1": "v1.0.0"},
 		)
 		judged := judge(ctx, r, claim.Name)
 
 		Expect(judged.Status.Accepted).To(BeFalse())
 		Expect(readyOf(judged).Reason).To(Equal(status.BuildIncompatibleReason))
-		Expect(readyOf(judged).Message).To(ContainSubstring(`resolved "opmodel.dev/core@v2 at v2.0.0"`),
+		Expect(readyOf(judged).Message).To(ContainSubstring(`resolved "opmodel.dev/core@v1 at v1.0.0"`),
 			"the mismatch names the platform's major with the version it resolved to")
 	})
 
 	It("does not refuse a provider requiring a build at or below the platform's", func() {
 		ctx := context.Background()
 
-		for _, catalogVersion := range []string{"v2.0.0", "v2.0.0-alpha.1"} {
+		for _, catalogVersion := range []string{"v1.0.0", "v1.0.0-alpha.1"} {
 			ns := nextClaimNamespace()
 			claim := createClaim(ctx, ns)
 			ownProvidedInventory(ctx, ns, claim.Name)
 
 			r := buildCompatReconciler(
-				requiringCatalog(map[string]string{"opmodel.dev/core@v2": catalogVersion}, backupTrait),
-				map[string]string{"opmodel.dev/core@v2": "v2.0.0"},
+				requiringCatalog(map[string]string{"opmodel.dev/core@v1": catalogVersion}, backupTrait),
+				map[string]string{"opmodel.dev/core@v1": "v1.0.0"},
 			)
 			judged := judge(ctx, r, claim.Name)
 
 			Expect(judged.Status.Accepted).To(BeTrue(),
-				"requirement %s is at or below the platform's v2.0.0", catalogVersion)
+				"requirement %s is at or below the platform's v1.0.0", catalogVersion)
 			Expect(readyOf(judged).Reason).To(Equal(status.AcceptedReason))
 		}
 	})
@@ -164,7 +165,7 @@ var _ = Describe("TransformerRegistration acceptance: D8 — build compatibility
 		// Unshared, so there is nothing to compare and nothing to refuse.
 		r := buildCompatReconciler(
 			requiringCatalog(map[string]string{"opmodel.dev/catalogs/unrelated@v1": "v1.9.0"}, backupTrait),
-			map[string]string{"opmodel.dev/core@v2": "v2.0.0"},
+			map[string]string{"opmodel.dev/core@v1": "v1.0.0"},
 		)
 		judged := judge(ctx, r, claim.Name)
 
@@ -182,7 +183,7 @@ var _ = Describe("TransformerRegistration acceptance: D8 — build compatibility
 		r := buildCompatReconciler(
 			requiringCatalog(map[string]string{"cue.dev/x/k8s.io@v0": "v0.12.0"}, backupTrait),
 			map[string]string{
-				"opmodel.dev/core@v2": "v2.0.0",
+				"opmodel.dev/core@v1": "v1.0.0",
 				"cue.dev/x/k8s.io@v0": "v0.11.0",
 			},
 		)
@@ -199,15 +200,15 @@ var _ = Describe("TransformerRegistration acceptance: D8 — build compatibility
 		ownProvidedInventory(ctx, ns, claim.Name)
 
 		r := buildCompatReconciler(
-			requiringCatalog(map[string]string{"opmodel.dev/core@v2": "v2.1.0"}, backupTrait),
-			map[string]string{"opmodel.dev/core@v2": "v2.0.0"},
+			requiringCatalog(map[string]string{"opmodel.dev/core@v1": "v1.1.0"}, backupTrait),
+			map[string]string{"opmodel.dev/core@v1": "v1.0.0"},
 		)
 		msg := readyOf(judge(ctx, r, claim.Name)).Message
 
 		// Enhancement 0015 requires the wording, not just the refusal.
 		Expect(msg).To(ContainSubstring("opmodel.dev/core"), "the path")
-		Expect(msg).To(ContainSubstring("v2.1.0"), "what the catalog requires")
-		Expect(msg).To(ContainSubstring("v2.0.0"), "what the platform resolved")
+		Expect(msg).To(ContainSubstring("v1.1.0"), "what the catalog requires")
+		Expect(msg).To(ContainSubstring("v1.0.0"), "what the platform resolved")
 		Expect(msg).To(ContainSubstring("conservative"), "the comparison is conservative")
 		Expect(msg).To(ContainSubstring("what the provider was tidied against, not what it uses"),
 			"why it is conservative")
@@ -275,7 +276,7 @@ var _ = Describe("TransformerRegistration acceptance: D8 — build compatibility
 		// A local replacement serves opm@v5 with no version beside a versioned
 		// opm@v4.
 		msg, err := buildIncompatibility(cat, map[string]string{
-			"opmodel.dev/core@v2":         "v2.0.0",
+			"opmodel.dev/core@v1":         "v1.0.0",
 			"opmodel.dev/catalogs/opm@v4": "v4.2.0",
 			"opmodel.dev/catalogs/opm@v5": "",
 		})

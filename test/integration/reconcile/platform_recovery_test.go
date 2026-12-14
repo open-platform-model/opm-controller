@@ -50,7 +50,7 @@ const recoveryPlatformName = "cluster"
 func liveBuildKernelOrSkip() (*kernel.Kernel, string, string) {
 	reg := os.Getenv("CUE_REGISTRY")
 	if reg == "" {
-		registrySkip("CUE_REGISTRY not set — platform recovery spec needs a reachable registry with opmodel.dev/core@v2")
+		registrySkip("CUE_REGISTRY not set — platform recovery spec needs a reachable registry with opmodel.dev/core@v1")
 	}
 	catalogPath := os.Getenv("OPM_TEST_CATALOG_PATH")
 	if catalogPath == "" {

@@ -15,7 +15,7 @@ import (
 func TestRenderWarnings_WordsSkewAndUnhandledTraits(t *testing.T) {
 	diag := kernel.RenderDiagnostics{
 		ResolvedVersions: []kernel.ResolvedVersion{
-			{Path: "opmodel.dev/core@v2", ModuleVersion: "v2.0.0", PlatformVersion: "v2.0.0"},
+			{Path: "opmodel.dev/core@v1", ModuleVersion: "v1.0.0", PlatformVersion: "v1.0.0"},
 			{Path: "opmodel.dev/catalogs/opm@v4", ModuleVersion: "v4.1.0", PlatformVersion: "v4.0.1", Newer: true},
 		},
 		UnhandledTraits: map[string][]string{
@@ -53,6 +53,6 @@ func TestRenderWarnings_ComponentsSorted(t *testing.T) {
 // A render with no advisory rows words nothing.
 func TestRenderWarnings_Empty(t *testing.T) {
 	assert.Empty(t, renderWarnings(kernel.RenderDiagnostics{
-		ResolvedVersions: []kernel.ResolvedVersion{{Path: "opmodel.dev/core@v2", ModuleVersion: "v2.0.0", PlatformVersion: "v2.0.0"}},
+		ResolvedVersions: []kernel.ResolvedVersion{{Path: "opmodel.dev/core@v1", ModuleVersion: "v1.0.0", PlatformVersion: "v1.0.0"}},
 	}))
 }

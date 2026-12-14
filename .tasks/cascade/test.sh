@@ -18,7 +18,7 @@ S1_CALLS="$here/testdata/s1-calls.txt"
 
 LIBKEY=github.com/open-platform-model/library
 CATKEY=opmodel.dev/catalogs/opm@v4
-COREKEY=opmodel.dev/core@v2
+COREKEY=opmodel.dev/core@v1
 CLIKEY=github.com/open-platform-model/cli
 SAMPLE_PLATFORM=config/samples/opmodel.dev_v1alpha1_platform.yaml
 CATALOG_GO=test/fixtures/catalog.go
