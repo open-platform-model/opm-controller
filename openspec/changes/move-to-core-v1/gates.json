@@ -1,0 +1,11 @@
+{
+  "plan": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": ["assumption", "contract"],
+    "reason": "The change is breaking, and the plan rested on three choices that no answer of the owner had settled: one pull request for the kernel and the install module, the skip of four tests that need an older catalog, and a local registry for the test fixtures. The owner approved the plan in the Plannotator Inbox on 2026-12-14 with approve and build, gave no line comment, and answered each of the three as the plan had chosen.",
+    "result": "approve",
+    "comments": [],
+    "datetime": "2026-12-14T07:31:34Z"
+  }
+}
