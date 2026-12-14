@@ -104,3 +104,11 @@ Check command: task check:commit, passed (62 passed, 0 failed)
 ## Docs
 
 - Docs commit: `c076b71f` docs(controller): name the citation test among the dev:test checks
+
+## After verify
+
+Verify found two points on the new test file and one suggestion. No fix round ran: no code and no test changed after verify.
+
+- The test fails when `api/v1alpha1` or `cmd` holds no Go file that is not a test file, and the plan asked for that only for the generated forms and the samples. The behaviour stays, for the same reason: a moved folder must not let the test pass with nothing read. The delta spec and the design now say it.
+- The design sketch of `stringHits` now shows the signature that the test has.
+- The test uses the standard library, as the plan says, and the testing guide of the repo names Ginkgo and Gomega as the style. This point goes to the owner at the result gate.

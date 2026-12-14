@@ -29,7 +29,7 @@ A test that `task dev:test` runs SHALL read the three generated forms of the CRD
 - **THEN** the test fails and names the path
 
 ### Requirement: The API package cites no enhancement in a comment
-The Go comments of the package `api/v1alpha1` SHALL hold no enhancement citation, because `controller-gen` copies them into the descriptions of the generated CRDs. A comment there SHALL give the reason in words. The same test SHALL read the Go files of the package that are not test files and fail, with the file and the line, on a citation.
+The Go comments of the package `api/v1alpha1` SHALL hold no enhancement citation, because `controller-gen` copies them into the descriptions of the generated CRDs. A comment there SHALL give the reason in words. The same test SHALL read the Go files of the package that are not test files and fail, with the file and the line, on a citation. It SHALL fail when the package holds no such file.
 
 #### Scenario: The comments of the API package hold no citation
 
@@ -50,7 +50,7 @@ The files under `config/samples` SHALL hold no enhancement citation, in a value 
 - **THEN** the test fails and names that file and the line of the citation
 
 ### Requirement: A string of the controller command holds no enhancement citation
-The strings of the Go files under `cmd` that are not test files SHALL hold no enhancement citation, because the binary prints them as help texts and messages. The same test SHALL read each string of those files, with the literals that a `+` joins taken as one string, and fail, with the file and the line, on a citation. A Go comment of those files MAY cite an enhancement.
+The strings of the Go files under `cmd` that are not test files SHALL hold no enhancement citation, because the binary prints them as help texts and messages. The same test SHALL read each string of those files, with the literals that a `+` joins taken as one string, and fail, with the file and the line, on a citation. It SHALL fail when `cmd` holds no such file. A Go comment of those files MAY cite an enhancement.
 
 #### Scenario: The strings of the command hold no citation
 

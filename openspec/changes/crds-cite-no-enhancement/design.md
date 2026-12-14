@@ -123,10 +123,11 @@ var citation = regexp.MustCompile(`(?i)\benhancement\s+[0-9]{4}\b`)
 // where the line is the one on which the citation starts.
 func hits(file string, data []byte) []string
 
-// stringHits parses one Go file and returns the same form for each string
-// that holds a citation. The literals of one + chain count as one string,
-// and the line is the one on which the string starts. Comments are not read.
-func stringHits(file string) ([]string, error)
+// stringHits parses the Go source src of file and returns the same form for
+// each string that holds a citation. The literals of one + chain count as one
+// string, and the line is the one on which the string starts. Comments are
+// not read.
+func stringHits(file string, src []byte) ([]string, error)
 ```
 
 The test reads, from the repo root:
@@ -138,7 +139,7 @@ The test reads, from the repo root:
 - every file under `config/samples`, as text,
 - every Go file under `cmd` that is not a test file, through `stringHits`.
 
-It MUST fail when a path of the generated forms does not exist, or when `config/crd/bases` or `config/samples` holds no file, so that a moved file cannot make the test pass with nothing read. Test data files prove the match itself: a citation on one line, a citation that is split over two lines, a sample comment with a citation, a Go file with a citation that is split over two joined literals, and a Go file with a citation in a comment only.
+It MUST fail when a path of the generated forms does not exist, or when `config/crd/bases` or `config/samples` holds no file, or when `api/v1alpha1` or `cmd` holds no Go file that is not a test file, so that a moved file cannot make the test pass with nothing read. Test data files prove the match itself: a citation on one line, a citation that is split over two lines, a sample comment with a citation, a Go file with a citation that is split over two joined literals, and a Go file with a citation in a comment only.
 
 ### The generated files
 
