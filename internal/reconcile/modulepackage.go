@@ -650,8 +650,8 @@ func renderModulePackage(
 	interval time.Duration,
 ) (*convertedRender, *phaseFail, error) {
 	// The render holds one slot of the process-wide pool until its result is
-	// exported for apply: the rendered CUE values pin the whole build until
-	// then, and the export is where the heap peaks.
+	// converted for apply: the render result holds the JSON the kernel made,
+	// and the conversion reads it and drops it from the result.
 	var (
 		kind      string
 		result    *render.RenderResult

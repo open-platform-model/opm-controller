@@ -15,7 +15,7 @@ import (
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
-// convertedRender is a render with its CUE values exported: the render
+// convertedRender is a render with its JSON objects read: the render
 // digest, the unstructured copies every later phase applies, the inventory
 // entries of the full rendered set, and the result with its Resources
 // dropped (the plain data on it stays readable).
@@ -29,7 +29,7 @@ type convertedRender struct {
 	entries []releasesv1alpha1.InventoryEntry
 }
 
-// conversionError is a failure to export a rendered set. reason is the
+// conversionError is a failure to convert a rendered set. reason is the
 // condition reason the caller marks the object Stalled with.
 type conversionError struct {
 	reason string
@@ -40,21 +40,19 @@ type conversionError struct {
 func (e *conversionError) Error() string { return e.step + ": " + e.err.Error() }
 func (e *conversionError) Unwrap() error { return e.err }
 
-// convertRender exports each rendered resource from CUE once through the
-// library's object.Export and drops result.Resources as soon as the export
-// returns (and on every failure exit). A rendered resource carries its CUE
-// value, which pins the whole build, so the caller runs this inside its
-// render slot: the slot is released only once the build can be collected.
-// The memprobe baseline puts the peak heap in this export, not in the render
-// itself. Everything else reads exported data only: the render digest hashes
-// the exported bytes, the unstructured copies for apply are the objects
-// decoded from them, and the inventory entries are built from those objects.
-// This is the only export of a rendered resource.
+// convertRender reads each rendered object once through the library's
+// object.Export and drops result.Resources as soon as the read returns (and
+// on every failure exit). The result holds the JSON the kernel made when it
+// rendered, and no CUE value, so this read only decodes. The caller runs it
+// inside its render slot, so the slot covers the conversion, and the JSON of
+// the render does not live through apply. Everything else reads that data
+// only: the render digest hashes the JSON bytes, the unstructured copies for
+// apply are the objects decoded from them, and the inventory entries are
+// built from those objects. This is the only read of a rendered object.
 //
-// A failure is reported by this conversion, which is the first place an
-// unexportable value surfaces: a value that will not export is a render
-// failure, exported JSON that will not decode to an object is an apply
-// failure.
+// A failure is reported by this conversion: JSON that will not decode to an
+// object is an apply failure. An output that CUE cannot export to JSON never
+// gets here: the kernel's render reports it.
 func convertRender(result *render.RenderResult) (*convertedRender, error) {
 	defer func() { result.Resources = nil }()
 	exported, err := object.Export(result.Resources)
@@ -86,7 +84,7 @@ func entryOf(obj *unstructured.Unstructured) releasesv1alpha1.InventoryEntry {
 }
 
 // renderDigestFailure maps a failure of the library's RenderDigest to its
-// conversion error: a render failure at the step an export failure uses. It
+// conversion error: a render failure at the step "computing render digest". It
 // cannot fire after a successful object.Export, which returns only objects
 // it decoded from that JSON, but it is handled rather than ignored.
 func renderDigestFailure(err error) *conversionError {
@@ -107,19 +105,15 @@ func inventoryDigestOf(entries []releasesv1alpha1.InventoryEntry) string {
 	return k8sinventory.Digest(inventory.ToEntries(entries))
 }
 
-// exportFailure maps an object.Export failure to its conversion error.
+// exportFailure maps an object.Export failure to its conversion error: every
+// *object.ExportError is an apply failure that names the component and the
+// transformer; any other error stays a render failure.
 func exportFailure(err error) *conversionError {
 	exportErr, ok := errors.AsType[*object.ExportError](err)
 	if !ok {
 		return &conversionError{reason: status.RenderFailedReason, step: "computing render digest", err: err}
 	}
-	if exportErr.Step == object.ExportDecode {
-		err = fmt.Errorf("converting %s to unstructured: %w", exportErr.Resource, exportErr.Err)
-		return &conversionError{reason: status.ApplyFailedReason, step: "converting resources", err: err}
-	}
-	return &conversionError{
-		reason: status.RenderFailedReason,
-		step:   "computing render digest",
-		err:    fmt.Errorf("render digest: %w", exportErr.Err),
-	}
+	err = fmt.Errorf("converting the object of component %q, transformer %q to unstructured: %w",
+		exportErr.Component, exportErr.Transformer, exportErr.Err)
+	return &conversionError{reason: status.ApplyFailedReason, step: "converting resources", err: err}
 }
