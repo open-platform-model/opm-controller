@@ -4,7 +4,7 @@
 
 This section starts only when the parent session has named the released library version whose kernel is on core 1. Without it, stop here: every test with a fixture on core 1 needs that kernel.
 
-Tasks 1.11 and 1.12 publish the fixtures of the tree into a registry on this machine, under `testing.opmodel.dev` only. Start that registry only when the parent session says that the owner allowed it. Without that word, stop before task 1.11.
+Tasks 1.11 and 1.12 publish the fixtures of the tree into a registry on this machine, under `testing.opmodel.dev` only. The owner allowed it for this build on 2026-12-14. Publish nothing under `opmodel.dev`.
 
 - [ ] 1.1 `internal/render`, `internal/reconcile` and `internal/controller` tests: the module text of `required_values_test.go` imports `opmodel.dev/core@v1`, and the made core literals of the two `warnings_test.go` files and of the three `transformerregistration_*_test.go` files name `opmodel.dev/core@v1` with made versions on major 1. They cover the scenarios "The default schema is on core major 1" and "Core pin follows the library", with the existing platform specs.
 - [ ] 1.2 `internal/controller/platform_controller_test.go` and `test/integration/reconcile/skew_test.go`: the older catalog build is `4.9.0`; while the fixtures' catalog equals it, the spec skips with the reason that no older build exists, also under `OPM_TEST_REGISTRY_FORCE=1`. They cover the scenario "A spec that waits for an older build skips under the force flag".
