@@ -30,6 +30,7 @@ Pick the lightest tier that proves the behaviour.
 - The skew specs and the generation-defect spec need a catalog build older than the fixtures' build, which is `4.9.0` (`references/fixtures.md`). While the fixtures' catalog is `4.9.0` they skip with the reason that no older build exists, also under `OPM_TEST_REGISTRY_FORCE=1`: a plain skip, not a failure.
 - `task -x deps:cascade:test` runs offline cases in the `Lint` job. Its full set (`CASCADE_TEST_SET=all`) adds the case that reads the pinned `.github` commit from the workflows and compares the checksums recorded there with this repo's cascade files. It needs `curl` and network access, and no GitHub token (`references/release-cascade.md`).
 - `test/integration/crdvalidation` proves that every sample in `config/samples` is admitted by the CRDs.
+- A test in `api/v1alpha1` runs in `task dev:test` and needs no cluster. It fails, with the file and the line, on an enhancement citation in the generated CRDs (`config/crd/bases`, the generated CUE data of `modules/opm_controller` and `dist/install.yaml`), in a Go comment of the API package, in any file of `config/samples` and in a string of the Go files under `cmd/`. After you change an API comment, generate the CRDs again so that the generated forms follow.
 
 ## Run one test
 
