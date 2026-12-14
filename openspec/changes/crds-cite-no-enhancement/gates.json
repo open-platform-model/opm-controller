@@ -1,0 +1,11 @@
+{
+  "plan": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": ["assumption", "contract"],
+    "reason": "The change edits the descriptions of the public CRDs. The plan rested on four choices that no answer of the owner covered: all sixteen comments of the API package, the unchanged requirement of the docs bundle, the generated dist/install.yaml with thirteen older lines, and the flag help text and the sample comment.",
+    "result": "approve",
+    "comments": [],
+    "datetime": "2026-12-14T18:13:52Z"
+  }
+}
