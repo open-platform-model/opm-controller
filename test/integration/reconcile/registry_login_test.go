@@ -21,6 +21,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -291,9 +292,16 @@ var _ = Describe("Registry logins from DOCKER_CONFIG", func() {
 	It("keeps the old login until a pull fails (rotation needs a restart)", func() {
 		const rotated = "second"
 		reg.allow(rotated, "s3cret-two")
-		publishFixture(reg, publisher, providerDir, provider.ModulePath, "v0.1.2")
-		publishFixture(reg, publisher, providerDir, provider.ModulePath, "v0.1.3")
-		publishFixture(reg, publisher, providerDir, provider.ModulePath, "v0.1.4")
+		// Three versions above the fixture's own, so the cache holds none of
+		// them whatever version the fixture carries.
+		var major, minor, patch int
+		_, err := fmt.Sscanf(provider.Version, "%d.%d.%d", &major, &minor, &patch)
+		Expect(err).NotTo(HaveOccurred(), "the provider fixture version %q", provider.Version)
+		next := func(n int) string { return fmt.Sprintf("v%d.%d.%d", major, minor, patch+n) }
+		cached, revokedPull, rotatedPull := next(1), next(2), next(3)
+		publishFixture(reg, publisher, providerDir, provider.ModulePath, cached)
+		publishFixture(reg, publisher, providerDir, provider.ModulePath, revokedPull)
+		publishFixture(reg, publisher, providerDir, provider.ModulePath, rotatedPull)
 
 		writeDockerConfig(configDir, reg.host(), user, password)
 		k := kernel.New(kernel.WithRegistry(reg.mapping()))
@@ -303,18 +311,18 @@ var _ = Describe("Registry logins from DOCKER_CONFIG", func() {
 		// version the cache lacks must still reach the registry.
 		writeDockerConfig(configDir, reg.host(), rotated, "s3cret-two")
 		mark := reg.markServed()
-		Expect(pullCatalog(k, "v0.1.2")).To(Succeed())
+		Expect(pullCatalog(k, cached)).To(Succeed())
 		Expect(reg.usersSince(mark)).To(Equal([]string{user}),
 			"the shared client keeps the login it read when it was built")
 
 		// The registry revokes the old login. The next pull fails and drops the
 		// client.
 		reg.revoke(user)
-		expectUnauthorized(pullCatalog(k, "v0.1.3")) // the revoked login is refused
+		expectUnauthorized(pullCatalog(k, revokedPull)) // the revoked login is refused
 
 		// The pull after it reads the file again and uses the new login.
 		mark = reg.markServed()
-		Expect(pullCatalog(k, "v0.1.4")).To(Succeed())
+		Expect(pullCatalog(k, rotatedPull)).To(Succeed())
 		Expect(reg.usersSince(mark)).To(Equal([]string{rotated}))
 	})
 
