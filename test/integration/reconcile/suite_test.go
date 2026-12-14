@@ -201,7 +201,7 @@ func stubRenderResult(namespace string, values *releasesv1alpha1.RawValues) *ren
 		panic(fmt.Sprintf("compiling stub ConfigMap: %v", cm.Err()))
 	}
 
-	resource := compiledObject(cm, "test-module", "hello", "kubernetes#simple")
+	resource := compiledObject(cm, "test-module", "hello")
 
 	return &render.RenderResult{
 		Resources: []*kernel.Compiled{resource},
@@ -209,14 +209,14 @@ func stubRenderResult(namespace string, values *releasesv1alpha1.RawValues) *ren
 }
 
 // compiledObject is one rendered object as the kernel returns it: the JSON
-// that CUE exports for v, with the instance, component and transformer that
-// rendered it.
-func compiledObject(v cue.Value, instance, component, transformer string) *kernel.Compiled {
+// that CUE exports for v, with the instance and component that rendered it,
+// and the transformer "kubernetes#simple".
+func compiledObject(v cue.Value, instance, component string) *kernel.Compiled {
 	b, err := v.MarshalJSON()
 	if err != nil {
 		panic(fmt.Sprintf("exporting the stub object to JSON: %v", err))
 	}
-	return &kernel.Compiled{JSON: b, Instance: instance, Component: component, Transformer: transformer}
+	return &kernel.Compiled{JSON: b, Instance: instance, Component: component, Transformer: "kubernetes#simple"}
 }
 
 // exportedObjects reads the rendered objects of res with the library's one

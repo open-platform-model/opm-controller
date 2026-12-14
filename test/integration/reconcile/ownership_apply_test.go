@@ -76,7 +76,7 @@ func cueResource(src string) *kernel.Compiled {
 	if v.Err() != nil {
 		panic(fmt.Sprintf("compiling a rendered object: %v", v.Err()))
 	}
-	return compiledObject(v, "own", "own", "kubernetes#simple")
+	return compiledObject(v, "own", "own")
 }
 
 // configMapKind is the kind the guard's reads are counted for.

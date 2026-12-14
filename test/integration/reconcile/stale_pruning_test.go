@@ -72,7 +72,7 @@ func namedConfigMapRenderResult(names ...string) *render.RenderResult {
 			panic(fmt.Sprintf("compiling named stub ConfigMap: %v", cm.Err()))
 		}
 
-		resource := compiledObject(cm, name, name, "kubernetes#simple")
+		resource := compiledObject(cm, name, name)
 
 		result.Resources = append(result.Resources, resource)
 	}

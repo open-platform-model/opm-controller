@@ -29,8 +29,8 @@ func reachableTypes(t reflect.Type) []reflect.Type {
 			walk(t.Key())
 			walk(t.Elem())
 		case reflect.Struct:
-			for i := range t.NumField() {
-				walk(t.Field(i).Type)
+			for f := range t.Fields() {
+				walk(f.Type)
 			}
 		}
 	}

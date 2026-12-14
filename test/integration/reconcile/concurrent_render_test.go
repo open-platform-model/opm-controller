@@ -112,7 +112,7 @@ func namedConfigMapResult(name, namespace string) *render.RenderResult {
 		labels.ModuleInstanceUUID, "00000000-0000-0000-0000-0000000"+name[len(name)-5:],
 		name))
 	Expect(cm.Err()).NotTo(HaveOccurred())
-	resource := compiledObject(cm, name, "hello", "kubernetes#simple")
+	resource := compiledObject(cm, name, "hello")
 	return &render.RenderResult{
 		Resources: []*kernel.Compiled{resource},
 	}

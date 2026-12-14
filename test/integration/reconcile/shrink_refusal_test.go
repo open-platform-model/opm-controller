@@ -97,7 +97,7 @@ func claimResource(
 		panic(fmt.Sprintf("compiling stub claim: %v", claim.Err()))
 	}
 
-	return compiledObject(claim, providerName, "registration", "kubernetes#simple")
+	return compiledObject(claim, providerName, "registration")
 }
 
 // configMapResource builds one owned ConfigMap resource carrying the given
@@ -127,7 +127,7 @@ func configMapResource(name, payload string) *kernel.Compiled {
 	if cm.Err() != nil {
 		panic(fmt.Sprintf("compiling stub ConfigMap: %v", cm.Err()))
 	}
-	return compiledObject(cm, name, name, "kubernetes#simple")
+	return compiledObject(cm, name, name)
 }
 
 // providerRenderResult is what a provider module renders: its claim plus one

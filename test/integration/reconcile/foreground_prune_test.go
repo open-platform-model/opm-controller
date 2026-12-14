@@ -72,7 +72,7 @@ func deploymentResource(name string) *kernel.Compiled {
 	if v.Err() != nil {
 		panic(fmt.Sprintf("compiling stub Deployment: %v", v.Err()))
 	}
-	return compiledObject(v, name, name, "kubernetes#simple")
+	return compiledObject(v, name, name)
 }
 
 // withDeployment renders the named ConfigMap and, when deployment is set, a

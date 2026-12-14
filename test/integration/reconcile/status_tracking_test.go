@@ -69,7 +69,7 @@ func immutableConfigMapRenderResult(namespace, name, message string) *render.Ren
 		panic(fmt.Sprintf("compiling immutable stub ConfigMap: %v", cm.Err()))
 	}
 
-	resource := compiledObject(cm, name, name, "kubernetes#simple")
+	resource := compiledObject(cm, name, name)
 
 	return &render.RenderResult{
 		Resources: []*kernel.Compiled{resource},

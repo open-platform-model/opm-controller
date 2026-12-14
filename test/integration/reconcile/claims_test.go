@@ -119,7 +119,7 @@ func classedClaimResource(name, storageClass string) *kernel.Compiled {
 	if v.Err() != nil {
 		panic(fmt.Sprintf("compiling stub PersistentVolumeClaim: %v", v.Err()))
 	}
-	return compiledObject(v, name, name, "kubernetes#simple")
+	return compiledObject(v, name, name)
 }
 
 // renderWithClassedClaim is a render of the named ConfigMaps and one

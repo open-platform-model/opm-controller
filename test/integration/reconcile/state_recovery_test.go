@@ -62,7 +62,7 @@ func unknownKindRenderResult(namespace string) *render.RenderResult {
 		panic(fmt.Sprintf("compiling phantom stub resource: %v", obj.Err()))
 	}
 
-	resource := compiledObject(obj, "phantom-1", "phantom", "kubernetes#simple")
+	resource := compiledObject(obj, "phantom-1", "phantom")
 
 	return &render.RenderResult{
 		Resources: []*kernel.Compiled{resource},

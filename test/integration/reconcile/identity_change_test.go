@@ -61,7 +61,7 @@ func identityRender(uuid string, names ...string) *render.RenderResult {
 		if cm.Err() != nil {
 			panic(fmt.Sprintf("compiling identity ConfigMap: %v", cm.Err()))
 		}
-		result.Resources = append(result.Resources, compiledObject(cm, name, name, "kubernetes#simple"))
+		result.Resources = append(result.Resources, compiledObject(cm, name, name))
 	}
 	return result
 }
