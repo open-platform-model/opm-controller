@@ -31,7 +31,9 @@ created for that call and dropped with it, so renders of different objects
 overlap freely and nothing serialises them but the limit below. No platform
 value is held between renders and nothing grows with render count.
 
-Before the rendered objects become resources, the adapter checks their apply
+The kernel hands each rendered object back as JSON bytes with the instance,
+component and transformer that rendered it, and the result holds no CUE value.
+Before the controller reads those objects for apply, the adapter checks their apply
 identities and refuses the whole render when two objects share one
 (enhancement 0015, "One registration per module"), so nothing partial is ever applied.
 
@@ -41,15 +43,13 @@ The flag (default `1`) is the number of renders in flight across the whole
 process, ModuleInstances and ModulePackages together. The manager builds one
 pool of that many render slots and both reconcilers share it: a reconcile
 takes a slot just before it calls the renderer (platform lease, acquisition,
-synthesis and the render build) and holds it through the export of the
-result for apply. Each resource is exported once inside the slot, and the
+synthesis and the render build) and holds it through the conversion of the
+result for apply. Each rendered object is read once inside the slot, and the
 render digest, the unstructured objects it applies and the inventory entries
-all come from that one export; the rendered CUE values are dropped as soon
-as it returns. It gives the slot back once the rendered CUE values are
-dropped, on success, error or a recovered panic. The export is part of the
-window because the rendered values pin the whole build until then, and it is
-where the heap peaks: for a cert-manager-sized module the export peaks higher
-than the render itself. Each of the two reconcilers also
+all come from that one read of the JSON; the rendered objects are dropped as
+soon as it returns. It gives the slot back once they are dropped, on success,
+error or a recovered panic. The conversion stays inside the slot so that the
+JSON of a render does not live through apply. Each of the two reconcilers also
 reconciles up to that many objects of its kind at once, so apply, prune,
 deletion and suspend of one kind never queue behind the other kind's renders;
 only the renders share the bound. A reconcile waiting for a slot holds no
@@ -69,7 +69,8 @@ low, which costs extra garbage collection but never an OOMKill.
 
 The bound is memory, not cores. A render is single-threaded and its working
 set grows with the module's component count. Measured in enhancement 0019
-(experiment 08, fitted with R^2 = 0.9997):
+(experiment 08, fitted with R^2 = 0.9997). The figures come from before the
+library gave rendered objects as JSON, and they are not measured again:
 
 | Quantity | Value |
 | --- | --- |
@@ -90,7 +91,7 @@ workers is the right trade; throughput falls close to linearly down to two.
 
 The flag (default `10m`) is the longest one render may run once it holds its
 slot: the renderer call (platform lease, acquisition, synthesis and the
-render build) and the export of the result for apply. The wait for a slot is
+render build) and the conversion of the result for apply. The wait for a slot is
 not counted, so a render queued behind others is never reported as timed
 out. `0` disables the deadline, and the render then runs on the reconcile's
 own context as it did before the flag existed. A negative value is refused at
