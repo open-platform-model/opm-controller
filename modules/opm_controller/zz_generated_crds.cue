@@ -481,8 +481,8 @@ package opm_controller
 									description: """
 	RequiredContracts lists every contract FQN this instance's components
 	declare, sorted and deduplicated, as the last successful render
-	reported them. It is the instance side of the removal guard
-	(enhancement 0015): a TransformerRegistration counts its
+	reported them. It is the instance side of the removal guard: a
+	TransformerRegistration counts its
 	dependents by intersecting this with its own spec.provides, so a
 	provider cannot be deleted, or shrink its provides, out from under
 	the instances still demanding what it serves.
@@ -1166,13 +1166,12 @@ package opm_controller
 	Version names exactly one published catalog build as a SemVer string,
 	bare ("2.0.0-alpha.3") or with a leading v ("v2.0.0-alpha.3"). Both
 	spellings name the same build, and status.registry shows the bare
-	form. The platform module IS the resolution (enhancement 0010); there
+	form. The platform module IS the resolution; there
 	is no range or allow/deny vocabulary. The
 	version's major must agree with the subscription key's `@vN` suffix.
 	The controller uses it twice: as the generated cue.mod pin and as the
 	entry's stamped expected version, which unifies with the imported
-	catalog's own version so wrong bytes fail the build naming the entry
-	(enhancement 0019).
+	catalog's own version so wrong bytes fail the build naming the entry.
 	CRD-required is safe against the stored pre-reshape singleton: API
 	server validation ratcheting keeps status-subresource patches working
 	against a stored object lacking the field (measured in
@@ -1189,7 +1188,7 @@ package opm_controller
 	Registry is the set of catalog subscriptions keyed by major-suffixed
 	catalog CUE module path (e.g. "opmodel.dev/catalogs/opm@v2"), projecting
 	core #Platform.#registry. The key's major must agree with the major of
-	the subscribed version (enhancement 0010).
+	the subscribed version.
 	"""
 									type: "object"
 								}
@@ -1197,7 +1196,7 @@ package opm_controller
 									description: """
 	SkewPolicy is the controller's response to catalog version skew: a
 	module whose cue.mod requires a newer build of an OPM-namespace path
-	(core or a catalog) than the platform pins (enhancement 0019).
+	(core or a catalog) than the platform pins.
 	"Warn" (the default when unset) renders against the platform's build
 	and reports the skew as a RenderWarning event on the workload; "Refuse"
 	refuses the render before evaluation and the workload reports
@@ -1340,8 +1339,8 @@ package opm_controller
 								controllerVersion: {
 									description: """
 	controllerVersion is the version of the controller that last patched this
-	Platform's status, stamped on every reconcile regardless of outcome
-	(enhancement 0006). The CLI reads it as the version-skew ceiling;
+	Platform's status, stamped on every reconcile regardless of outcome.
+	The CLI reads it as the version-skew ceiling;
 	absence means no controller has reconciled the Platform (solo cluster).
 	"""
 									type: "string"
@@ -1353,7 +1352,7 @@ package opm_controller
 								packageIdentity: {
 									description: """
 	packageIdentity identifies the generated platform package by the two
-	inputs it is a function of (enhancement 0015): this CR's
+	inputs it is a function of: this CR's
 	generation and the sorted set of active claims' catalog coordinates.
 	The same inputs always produce the same value and any change to either
 	produces a different one.
@@ -1497,11 +1496,11 @@ package opm_controller
 						implements platform contracts.
 
 						It is the cluster-scoped claim a provider module ships among its rendered
-						resources, the second path by which transformers reach a platform
-						(enhancement 0015); the first is a subscription in Platform.spec.registry.
+						resources, the second path by which transformers reach a platform;
+						the first is a subscription in Platform.spec.registry.
 
 						metadata.name is the dot-joined "<namespace>.<name>" of the claiming
-						instance (enhancement 0015). A namespace cannot contain a dot, so the
+						instance. A namespace cannot contain a dot, so the
 						join is collision-free and two instances of one provider module produce two
 						distinct claims, the second refused at acceptance naming the claimant,
 						rather than contending for one object.
@@ -1542,7 +1541,7 @@ package opm_controller
 	(e.g. "opmodel.dev/catalogs/k8up@v1"). It names a catalog, never a
 	module: a catalog is what carries transformers, so a claim naming a
 	module names nothing that could implement a contract. Acceptance
-	refuses a non-catalog artifact structurally (enhancement 0015).
+	refuses a non-catalog artifact structurally.
 	"""
 									minLength: 1
 									type:      "string"
@@ -1551,7 +1550,7 @@ package opm_controller
 									description: """
 	ProviderRef identifies the ModuleInstance that rendered this claim. It
 	is stamped from the rendering instance and never authored, so a module
-	cannot claim to be another provider (enhancement 0015).
+	cannot claim to be another provider.
 	"""
 									properties: {
 										name: {
