@@ -146,4 +146,9 @@ The session that runs the road corrected the two text lines in `8ca024d1`: `refe
 
 Checks after the correction: the full set of `task -x deps:cascade:test` with exit 0 (22 PASS, among them R1; S5 skipped, because no real resolver was named), and `task check:commit` with exit 0 (`0 issues.`, `Totals: 62 passed, 0 failed`). The test command was not run again: the commit changes one comment of a shell script and one line of a reference file.
 
-The three findings on past commits with no standing answer wait for the owner at the result review.
+The three findings on past commits with no standing answer went to the owner at the result review. The owner answered in the Plannotator Inbox on 2026-12-14: "Keep them, here and for the same findings in the later V1 changes".
+
+- Answer: past | 18fe9be046b143d108f5b1353b446467f966e09b | keep | its title has 74 characters, and the rule asks for under 72 | 2026-12-14T10:44Z
+- Answer: past | dfeeb739a9c3f087d14f880e1b0491331eb89c20 | keep | git's default message on the merge of origin/main into the branch, not the type(scope) form | 2026-12-14T10:44Z
+- Answer: past | db7e8f291c081fb356192da39521c527d75cee61 | keep | the tests commit title says what the commit does, not what the tests cover | 2026-12-14T10:44Z
+- Answer: past | 2d88706a81b1f2fd54249eba769eee138d81d721 | keep | the tests commit title says what the commit does, not what the tests cover | 2026-12-14T10:44Z
