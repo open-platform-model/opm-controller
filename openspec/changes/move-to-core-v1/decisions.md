@@ -8,19 +8,13 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 
 > In this change, in the same commit as the kernel
 
-**Doubt:** The repo rule says that a pull request that changes the install module changes nothing else; here one squash commit releases both units, and the install module's release then waits for a cli that does not exist yet.
+**Doubt:** The repo rule says that a pull request that changes the install module changes nothing else; here one squash commit releases both units, so the owner must accept a second exception to that rule.
 
 ### What happens to the tests that need an older catalog or an older core?
 
 > The skew specs and the generation-defect spec name catalog 4.9.0 as the older build and skip with that reason while the fixtures are on it; the acceptance spec of the old-catalog path goes with its requirements; the backup catalog fixture moves to core 1.2.0
 
-**Doubt:** Until a catalog after 4.9.0 is released and pinned, four registry-backed specs do not run, so in this repo the kernel's skew refusal is proven only by a test on a made error value.
-
-### Gap: no seam proves that the pinned cli renders the install module after the move. How is the gap closed?
-
-> It stays open until the cli pin moves: the check Install manifest on a fresh cluster is red on each pull request that touches the module, and its first green run after the pin proves the render
-
-**Doubt:** A red check on the pull request is against the bar that every check is green before a merge, so the owner must accept this one by name, or the order changes.
+**Doubt:** Until a catalog after 4.9.0 is released and pinned, four registry-backed specs do not run, so in this repo the kernel's skew refusal is proven only by a test on a made error value; two dev builds of the catalog on core 1 could serve as the older build, and the plan does not use them.
 
 ### How does each pin move, and in which order?
 
@@ -30,9 +24,9 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 
 ### In which order do the pull requests and the releases of the controller, its install module and the cli go?
 
-> The partner change, the library release, this change, the controller release, the image pull request of the install module, the release of the install module (published to the registry, its manifest step fails and its release stays a draft), the move and the release of the cli, the cli pin in the controller, then a small workflow fix that lets a recovery run take the cli pin of main, and that run finishes the draft
+> The partner change, the library release, this change, the controller release, the image pull request of the install module, then the release of the install module, complete with its install manifest; the cli moves after it
 
-**Doubt:** The order rests on two things that the plan could not run: a real publish of the install module on core 1 by the released cli (only its dry run passed), and the render path of a cli on core 1, which does not exist yet.
+**Doubt:** Two steps of the order ran only in part: the publish of the install module on core 1 by the pinned cli passed as a dry run, and the manifest job of the release renders from the registry for the first time at that release.
 
 ## Product design
 
@@ -126,7 +120,7 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 | Test seam of the cascade task and its pin reports: where do their tests go? | Through the commands task -x deps:cascade and task -x deps:cascade:module and the two pin report scripts, run by the repo's cascade suite | agent |
 | Test seam of the docs: where do their tests go? | Not proven by a test: the docs build check runs, and verify reads the docs list | agent |
 | Test seam of the record of the move: how is the equality with the render before the move proven? | Not proven by a lasting test: one comparison of five modules, kept in the change as the record and made again on the built branch | agent |
-| Gap: no seam proves that the pinned cli renders the install module after the move. How is the gap closed? | It stays open until the cli pin moves: the check Install manifest on a fresh cluster is red on each pull request that touches the module, and its first green run after the pin proves the render | agent |
+| Gap: no seam proved that the install manifest still renders after the move. How is the gap closed? | The renderer of the tree closes it: the check Install manifest on a fresh cluster and the manifest job of the release render with the kernel that go.mod pins, so the check is green on this change and no release waits for a cli | owner |
 
 ### Which parts does the change have?
 
@@ -212,16 +206,15 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 
 ---
 
-### Gap: no seam proves that the pinned cli renders the install module after the move. How is the gap closed?
+### Gap: no seam proved that the install manifest still renders after the move. How is the gap closed?
 
-> It stays open until the cli pin moves: the check Install manifest on a fresh cluster is red on each pull request that touches the module, and its first green run after the pin proves the render
+> The renderer of the tree closes it: the check Install manifest on a fresh cluster and the manifest job of the release render with the kernel that go.mod pins, so the check is green on this change and no release waits for a cli
 
-**Why:** The trial showed that every released cli fails to build a module that holds only core 1, and the suite with the controller's kernel proves the same render
+**Why:** A small change first: the controller renders its install manifest with its own kernel, not with the pinned cli. Then no check is red and no release is a draft
 
 **Not chosen:**
 
-- Render the manifest with the controller's own kernel in the two workflows: It is a second front end for the render: new code in the release path, which this urgent change must not carry
-- Hold the whole change until a cli on core 1 is released: A cli on core 1 needs an install module on core 1 in the registry first, so the change would never start
+- It stays open until the cli pin moves: one check is red on each pull request that touches the module: No cli renders the manifest in this repo any more, so the reason for the red check is gone
 
 ## Program design
 
@@ -232,11 +225,11 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 | Which values does the build need from outside, and what does it do without them? | Two values from the parent session: the released library version for the first slice, and the commit of the org workflow repo that holds the partner change for the last slice; a slice stops without its value | agent |
 | What do the hold file and the frozen-pins file hold after the change? | The hold file goes. The frozen-pins file keeps the two test files, now with catalog 4.9.0 as their literal, and gains the test module of the release gate, whose pins stay as text on core 2 | agent |
 | Which versions does the change release as, and what happens to the open pull requests? | One title, feat!: the controller releases as 1.0.0-beta.11 through its open release pull request, and the install module as 0.2.0 through its own, because a break raises the minor of a 0.x module; the change edits no file of either | agent |
-| In which order do the pull requests and the releases of the controller, its install module and the cli go? | The partner change, the library release, this change, the controller release, the image pull request of the install module, the release of the install module (published to the registry, its manifest step fails and its release stays a draft), the move and the release of the cli, the cli pin in the controller, then a small workflow fix that lets a recovery run take the cli pin of main, and that run finishes the draft | agent |
 | Which libraries change their version? | The Go module of library moves to the release that the parent session names, and golang.org/x/mod moves from v0.41.0 to v0.42.0 because that library release requires it; neither gets a sheet | agent |
 | The spec says that the commit of the org workflows moves only through its own pull request. How does this change move it? | In this change, in the same squash commit as the cascade files, and the requirement gains that case | agent |
 | The spec says that a missing prerequisite fails under the force flag of the registry tests. How do the specs that wait for a newer catalog skip? | They skip with the reason also under the flag, and the requirement gains that case: a published build that does not exist yet is no missing prerequisite of the machine | agent |
 | Which docs change? | The readme of the fixtures (the backup catalog and its old-core test), the comment of the module tasks, and the reasons in the frozen-pins file; the sentence on the beta line keeps the old core path, because that line is still a prerelease line | agent |
+| In which order do the pull requests and the releases of the controller, its install module and the cli go? | The partner change, the library release, this change, the controller release, the image pull request of the install module, then the release of the install module, complete with its install manifest; the cli moves after it | agent |
 
 ### How does each pin move, and in which order?
 
@@ -298,19 +291,6 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 
 ---
 
-### In which order do the pull requests and the releases of the controller, its install module and the cli go?
-
-> The partner change, the library release, this change, the controller release, the image pull request of the install module, the release of the install module (published to the registry, its manifest step fails and its release stays a draft), the move and the release of the cli, the cli pin in the controller, then a small workflow fix that lets a recovery run take the cli pin of main, and that run finishes the draft
-
-**Why:** The cli on core 1 needs the install module on core 1 in the registry, and the manifest step of the install module needs a cli on core 1. The publish step works with the released cli, so the registry can hold the module before the cli moves
-
-**Not chosen:**
-
-- The same order with no workflow fix: that module version stays a draft, and the next module version is the first complete one: One module version stays without a public release and without its install manifest for good
-- First change the two render steps of the workflows to the controller's own kernel, so that the install module releases with no wait: It is new render code in the release path, larger than this change may be
-
----
-
 ### Which libraries change their version?
 
 > The Go module of library moves to the release that the parent session names, and golang.org/x/mod moves from v0.41.0 to v0.42.0 because that library release requires it; neither gets a sheet
@@ -357,6 +337,19 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 **Not chosen:**
 
 - Also a page of the docs site on the upgrade: The repo rule puts the migration note in the pull request body, and a site page names no core or catalog version
+
+---
+
+### In which order do the pull requests and the releases of the controller, its install module and the cli go?
+
+> The partner change, the library release, this change, the controller release, the image pull request of the install module, then the release of the install module, complete with its install manifest; the cli moves after it
+
+**Why:** The manifest job of the release renders with the kernel of the release tag, which is on core 1 after this change, and the publish step passed its dry run with the pinned cli. The install module is then in the registry on core 1 before the cli moves
+
+**Not chosen:**
+
+- The order of the first plan: the install module's release stays a draft until a cli on core 1 is pinned and a workflow fix lets a recovery run finish it: No cli renders the manifest any more, so nothing waits for a cli, and the workflow fix has no use
+- The release of the install module right after this change, before the image pull request: That module version would install a controller on core 2 beside a catalog on core 1, the fault that the move ends
 
 ## Slices and tests
 

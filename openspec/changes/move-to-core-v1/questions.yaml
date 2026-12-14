@@ -5,12 +5,12 @@ claims:
     claim: "The controller requires library v1.0.0-beta.10, whose kernel builds on core 2"
     mark: true
     source: "go.mod:16"
-    read_at: "50d571c7"
+    read_at: "dfeeb739"
   - id: "c2"
     claim: "No Go file outside the tests names the core module path: the core major of the kernel comes from library alone"
     mark: true
-    source: "git grep 'opmodel.dev/core@v2' -- '*.go' ':!*_test.go' prints nothing"
-    read_at: "50d571c7"
+    source: "go.mod:16"
+    read_at: "dfeeb739"
   - id: "c3"
     claim: "14 tracked cue.mod/module.cue files pin core at major 2: 12 at v2.0.0-beta.4, one at beta.2 (hack/testdata/controller-module-release-check/module) and one at beta.1 (test/fixtures/catalogs/backup)"
     mark: true
@@ -20,7 +20,7 @@ claims:
     claim: "The cascade task of the repo is wired to the key opmodel.dev/core@v2, and stops when a module file has no dependency under that key"
     mark: true
     source: ".tasks/cascade/cascade.sh:48"
-    read_at: "72314d85"
+    read_at: "dfeeb739"
   - id: "c5"
     claim: "The fixtures are published with the opm cli that .opm-cli-version pins, through its publish gates"
     mark: true
@@ -29,8 +29,8 @@ claims:
   - id: "c6"
     claim: "A pull request that changes modules/opm_controller changes nothing else, or its squash commit releases both units"
     mark: true
-    source: "AGENTS.md:19"
-    read_at: "50d571c7"
+    source: "AGENTS.md:18"
+    read_at: "dfeeb739"
   - id: "c7"
     claim: "Two frozen tests resolve catalog 4.0.0 from the registry as a build older than the fixture's"
     mark: true
@@ -75,7 +75,7 @@ claims:
     claim: "The install module renders in the controller's test suite with the kernel of the tree, on a platform at the module's own catalog pin, so its catalog pin must be on the core major of that kernel"
     mark: true
     source: "test/integration/controllermodule/helpers_test.go:99"
-    read_at: "72314d85"
+    read_at: "dfeeb739"
   - id: "c16"
     claim: "The released cli publishes and versions a module on core 1 and cannot build it"
     mark: true
@@ -95,57 +95,97 @@ claims:
     claim: "All seven references to the org workflow repo carry one commit, which moves only through a ci(deps) pull request by the spec"
     mark: true
     source: "openspec/specs/cascade-receiver/spec.md:156"
-    read_at: "72314d85"
+    read_at: "dfeeb739"
   - id: "c20"
     claim: "The requirement Kernel configured from existing inputs names opmodel.dev/core@v2 as the schema that the default loader resolves"
     mark: true
     source: "openspec/specs/library-kernel-runtime/spec.md"
-    read_at: "72314d85"
+    read_at: "dfeeb739"
   - id: "c21"
     claim: "The requirement Core-schema resolution verified at startup names a registry that holds opmodel.dev/core@v2"
     mark: true
     source: "openspec/specs/library-kernel-runtime/spec.md"
-    read_at: "72314d85"
+    read_at: "dfeeb739"
   - id: "c22"
     claim: "The requirement The controller carries no core-pin constant of its own shows the pin with core v2.0.0-alpha.7"
     mark: true
     source: "openspec/specs/platform-module-generation/spec.md"
-    read_at: "72314d85"
+    read_at: "dfeeb739"
   - id: "c23"
     claim: "The requirement Each fleet module carries an identity package that its metadata derives from refers to the fleet requirement by its name"
     mark: true
     source: "openspec/specs/example-test-modules/spec.md"
-    read_at: "72314d85"
+    read_at: "dfeeb739"
   - id: "c24"
     claim: "The requirement deps:cascade moves core to the core its catalog pins shows core 2 versions in a scenario"
     mark: true
     source: "openspec/specs/deps-cascade/spec.md"
-    read_at: "72314d85"
+    read_at: "dfeeb739"
   - id: "c25"
     claim: "The requirement deps:cascade honours a hold on core names the key opmodel.dev/core@v2"
     mark: true
     source: "openspec/specs/deps-cascade/spec.md"
-    read_at: "72314d85"
+    read_at: "dfeeb739"
   - id: "c26"
     claim: "The requirement deps:cascade:module moves the module's catalog and core names the key opmodel.dev/core@v2"
     mark: true
     source: "openspec/specs/deps-cascade/spec.md"
-    read_at: "72314d85"
+    read_at: "dfeeb739"
   - id: "c27"
     claim: "The requirement deps:cascade:module honours holds and frozen paths names the key opmodel.dev/core@v2"
     mark: true
     source: "openspec/specs/deps-cascade/spec.md"
-    read_at: "72314d85"
+    read_at: "dfeeb739"
   - id: "c28"
     claim: "The requirement The module pull request title and body come from the resolver names a row keyed opmodel.dev/core@v2"
     mark: true
     source: "openspec/specs/deps-cascade/spec.md"
-    read_at: "72314d85"
+    read_at: "dfeeb739"
   - id: "c29"
     claim: "The requirement All seven cascade references carry the same SHA says that the SHA moves only through a ci(deps) pull request"
     mark: true
     source: "openspec/specs/cascade-receiver/spec.md"
-    read_at: "72314d85"
+    read_at: "dfeeb739"
+  - id: "c30"
+    claim: "The check Install manifest on a fresh cluster renders the install module with the pinned opm cli"
+    mark: false
+    source: ".github/workflows/controller-module.yml:56"
+    read_at: "dfeeb739"
+  - id: "c31"
+    claim: "The manifest job of the install module's release renders the published module with the pinned opm cli, so the release needs a cli on core 1 and stays a draft until then"
+    mark: false
+    source: ".github/workflows/release.yml:765"
+    read_at: "dfeeb739"
+  - id: "c32"
+    claim: "The renderer of the tree, with a kernel on core 1, renders the moved install module to the bytes of the released manifest"
+    mark: true
+    source: "evidence/02-renderer-on-core-v1"
+    read_at: "dfeeb739"
+  - id: "c33"
+    claim: "A kernel on core 1 does not render the install module on core 2 through the renderer, so a pull request that moves only one of them is red in the check Install manifest on a fresh cluster"
+    mark: true
+    source: "evidence/02-renderer-on-core-v1"
+    read_at: "dfeeb739"
+  - id: "c34"
+    claim: "The suite of the install module passes with the kernel and the module on core 1, the four specs of the renderer included"
+    mark: true
+    source: "evidence/02-renderer-on-core-v1"
+    read_at: "dfeeb739"
+  - id: "c35"
+    claim: "The release config raises the minor of the install module for a breaking commit, because the module is on a 0.x version"
+    mark: true
+    source: "release-please-config.json:1"
+    read_at: "dfeeb739"
+  - id: "c36"
+    claim: "Two dev builds of the opm catalog are on core 1.2.0 and sort before 4.9.0, so a published build on core 1 that is older than the fixtures' exists, as a dev build"
+    mark: true
+    source: "evidence/02-renderer-on-core-v1"
+    read_at: "dfeeb739"
+  - id: "c37"
+    claim: "The release gate of the install module reads no core key: it refuses a dev pin by a pattern over every dependency, and nothing resolves the pins of its test module"
+    mark: true
+    source: "hack/controller-module/release-check.sh:42"
+    read_at: "dfeeb739"
 critical:
   - behaviour: "The render on core 1 was compared with the render before the move"
     criterion: "public-contract"
@@ -280,7 +320,7 @@ entries:
     thoughts: null
     evidence: "evidence/01-controller-on-core-v1"
     leads_to: "none"
-    doubt: "The repo rule says that a pull request that changes the install module changes nothing else; here one squash commit releases both units, and the install module's release then waits for a cli that does not exist yet."
+    doubt: "The repo rule says that a pull request that changes the install module changes nothing else; here one squash commit releases both units, so the owner must accept a second exception to that rule."
     observed: null
   - id: "q4"
     type: "decision"
@@ -313,7 +353,7 @@ entries:
     thoughts: null
     evidence: "evidence/01-controller-on-core-v1"
     leads_to: "none"
-    doubt: "Until a catalog after 4.9.0 is released and pinned, four registry-backed specs do not run, so in this repo the kernel's skew refusal is proven only by a test on a made error value."
+    doubt: "Until a catalog after 4.9.0 is released and pinned, four registry-backed specs do not run, so in this repo the kernel's skew refusal is proven only by a test on a made error value; two dev builds of the catalog on core 1 could serve as the older build, and the plan does not use them."
     observed: null
   - id: "q5"
     type: "decision"
@@ -568,7 +608,7 @@ entries:
     phase: "idea"
     scope: "architecture"
     kind: "choice"
-    status: "settled"
+    status: "replaced"
     opened_by: "q9"
     replaces: null
     asked: "2026-12-13T16:26:35Z"
@@ -756,7 +796,7 @@ entries:
     phase: "idea"
     scope: "program-design"
     kind: "choice"
-    status: "settled"
+    status: "replaced"
     opened_by: "q3"
     replaces: null
     asked: "2026-12-13T16:26:36Z"
@@ -984,6 +1024,95 @@ entries:
     evidence: null
     leads_to: "none"
     doubt: null
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null
+  - id: "q26"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "question"
+    status: "settled"
+    opened_by: "q9"
+    replaces: "q13"
+    asked: "2026-12-14T07:22:02Z"
+    question: "Gap: no seam proved that the install manifest still renders after the move. How is the gap closed?"
+    background: "The first plan left one check red, because the check and the release rendered the install module with the pinned cli, which is on core 2. Since then the repo renders the install manifest with a renderer of its own, on the kernel that go.mod pins."
+    options:
+      a: "It stays open until the cli pin moves: one check is red on each pull request that touches the module"
+      b: "The renderer of the tree closes it: the check Install manifest on a fresh cluster and the manifest job of the release render with the kernel that go.mod pins, so the check is green on this change and no release waits for a cli"
+    pros:
+      a: "No new fact is needed"
+      b: "Every check is green before the merge, and the trial gave the bytes of the released manifest"
+    cons:
+      a: "No cli renders the manifest in this repo any more, so the reason for the red check is gone"
+      b: "The cluster half of the check runs only on the pull request"
+    recommended: "b"
+    reason: "The renderer is on main, and a trial with the kernel on core 1 rendered the moved install module to the same bytes as the released manifest"
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "b"
+    predicted_outcome: "No check is red on the pull request of the move"
+    answer:
+      choice: "b"
+      text: null
+      why: "A small change first: the controller renders its install manifest with its own kernel, not with the pinned cli. Then no check is red and no release is a draft"
+      by: "owner"
+      rule: null
+      at: "2026-12-14T07:22:02Z"
+    thoughts: null
+    evidence: "evidence/02-renderer-on-core-v1"
+    leads_to: "none"
+    doubt: null
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null
+  - id: "q27"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "question"
+    status: "settled"
+    opened_by: "q3"
+    replaces: "q19"
+    asked: "2026-12-14T07:22:23Z"
+    question: "In which order do the pull requests and the releases of the controller, its install module and the cli go?"
+    background: "The first plan held a cycle: the install module's release needed a cli on core 1 for its manifest, and the cli needed that install module. The repo now renders the manifest with its own kernel, so the cycle is gone."
+    options:
+      a: "The partner change, the library release, this change, the controller release, the image pull request of the install module, then the release of the install module, complete with its install manifest; the cli moves after it"
+      b: "The order of the first plan: the install module's release stays a draft until a cli on core 1 is pinned and a workflow fix lets a recovery run finish it"
+      c: "The release of the install module right after this change, before the image pull request"
+    pros:
+      a: "No release is a draft and no workflow fix is needed"
+      b: "It was planned already"
+      c: "The install module is in the registry on core 1 one step earlier"
+    cons:
+      a: "The release of the install module waits for the controller release and its image pull request"
+      b: "No cli renders the manifest any more, so nothing waits for a cli, and the workflow fix has no use"
+      c: "That module version would install a controller on core 2 beside a catalog on core 1, the fault that the move ends"
+    recommended: "a"
+    reason: "The manifest job of the release renders with the kernel of the release tag, which is on core 1 after this change, and the publish step passed its dry run with the pinned cli. The install module is then in the registry on core 1 before the cli moves"
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "a"
+    predicted_outcome: "Every main stays green, no check is red, and no release stays a draft"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T07:22:23Z"
+    thoughts: null
+    evidence: "evidence/02-renderer-on-core-v1"
+    leads_to: "none"
+    doubt: "Two steps of the order ran only in part: the publish of the install module on core 1 by the pinned cli passed as a dry run, and the manifest job of the release renders from the registry for the first time at that release."
     observed: null
     asked_in:
       via: "chat"

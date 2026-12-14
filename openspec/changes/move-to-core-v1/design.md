@@ -10,6 +10,7 @@ See `proposal.md` for the motivation. The state of `main` that shapes the design
 - The cascade task has one core key, `COREKEY` in `.tasks/cascade/cascade.sh`, for the repo scope and for the scope of the install module. It stops on a module file with no dependency under that key. The org workflow repo holds a copy of the pin reader and the sha256 of four cascade files.
 - `.cascade-hold` holds the catalog pin at 4.8.0. `.cascade-frozen` lists two test files that name catalog `4.0.0` as a published build older than the fixtures'.
 - A pull request that changes the install module changes nothing else by the repo's rule, because one squash commit otherwise releases both units.
+- The install manifest is rendered by the repo's own renderer (`hack/controller-module/manifest`), with the kernel that `go.mod` pins. No opm cli renders it: not the check "Install manifest on a fresh cluster", which starts on a change of `go.mod`, `go.sum` or the install module, and not the manifest job of the install module's release, which runs the renderer of the release tag.
 
 ## Goals / Non-Goals
 
@@ -30,7 +31,7 @@ See `proposal.md` for the motivation. The state of `main` that shapes the design
 
 ## Research & Decisions
 
-The decisions stand in `decisions.md`. This section holds what the research found. All of it comes from one trial move: `evidence/01-controller-on-core-v1/README.md`.
+The decisions stand in `decisions.md`. This section holds what the research found. It comes from one trial move, `evidence/01-controller-on-core-v1/README.md`, and from a second step on the same trial after the repo gained its own renderer of the install manifest, `evidence/02-renderer-on-core-v1/README.md`.
 
 ### The kernel on core 1 with today's fixtures
 
@@ -48,13 +49,19 @@ The decisions stand in `decisions.md`. This section holds what the research foun
 
 **Context**: The fixtures and the install module are published and rendered by a cli whose kernel is on core 2.
 **Explored**: `opm module version set`, `opm module publish --dry-run`, `opm catalog publish --dry-run` and `opm module build` of cli `v1.0.0-beta.14` on the moved fixtures and on the moved install module.
-**Finding**: Versioning and the publish gates work for all of them. `opm module build` fails on a module that holds only core 1. So the fixtures can move now, and every step that builds the install module with the pinned cli fails until a cli on core 1 is pinned.
+**Finding**: Versioning and the publish gates work for all of them. `opm module build` fails on a module that holds only core 1. So the fixtures can move now. No step of this repo builds the install module with the cli any more, so nothing in this repo waits for a cli on core 1.
 
 ### The install module and the kernel of the tree
 
 **Context**: The design of the stage moved the install module in a pull request of its own.
 **Explored**: The install module's suite with the kernel on core 1, with the module on core 2 and on core 1.
 **Finding**: The suite renders the module from the tree with the controller's kernel, on a platform at the module's own catalog pin. It fails with the module on core 2 and passes with the module on core 1. No state of the module renders under both kernels, so the module moves in the same commit as the kernel.
+
+### The renderer of the install manifest on core 1
+
+**Context**: The first plan left one check red and one release a draft, because both rendered the install module with the pinned cli. The repo now renders the manifest with its own renderer.
+**Explored**: The renderer of `main` in the trial copy, with the kernel on core 1: on the moved install module, on the install module of `main`, and through the suite of the install module.
+**Finding**: The renderer writes 22 objects with the sha256 `7bc95d6d4657d5beb2957c8f45d5e1636b1c4cce606b88be2514c46c8363a12d`, the sha256 of the manifest that the released cli and the renderer on core 2 write for the module of `main`. A kernel on core 1 does not render the install module on core 2. The suite of the install module passes with 55 of 55 specs, the four specs of the renderer among them. So the check is green on this change, it would be red on a pull request that moves only the kernel or only the module, and the release of the install module needs no cli on core 1.
 
 ### The same objects before and after
 
@@ -66,7 +73,7 @@ The decisions stand in `decisions.md`. This section holds what the research foun
 
 **Context**: Four specs take catalog `4.0.0` as a build older than the fixtures', and one spec takes the backup catalog fixture as a catalog from before core's provider set.
 **Explored**: The specs with the kernel on core 1, and what is published on core 1.
-**Finding**: Catalog 4.9.0 is the only catalog release on core 1, and core major 1 has no release before 1.2.0 that builds a catalog. A test with a made error value already proves how a skew error becomes a status (`internal/reconcile/resolution_test.go`).
+**Finding**: Catalog 4.9.0 is the only catalog release on core 1, and core major 1 has no release before 1.2.0 that builds a catalog. Two dev builds of the catalog are on core 1 and sort before 4.9.0 (`evidence/02-renderer-on-core-v1/README.md`); no rule says that a dev build stays in the registry, and the skew specs were not run with one. A test with a made error value already proves how a skew error becomes a status (`internal/reconcile/resolution_test.go`).
 
 ## Decisions
 
@@ -133,7 +140,8 @@ The cascade task MUST NOT run before the fourth point: it stops on a module file
 | "accepts a claim on a catalog built against a core older than the provides field" in `backup_fixture_test.go` | Acceptance through the deprecated fold | Removed with its requirements: no catalog on core major 1 pins an older core |
 | "accepts a claim on a catalog built against a core with the provides field" | Acceptance through the field | Kept; the core path of the test is `opmodel.dev/core@v1` |
 | The other backup specs, the example module specs, the renderer specs | The render of the fixtures | Kept; they pass on the moved fixtures |
-| `test/integration/controllermodule` | The install module against the kustomize install, Pod Security, its values | Kept with no change |
+| `test/integration/controllermodule` | The install module against the kustomize install, Pod Security, its values, and the renderer of the install manifest against the suite's own render | Kept with no change |
+| `hack/controller-module/manifest` | The form of the written manifest and the shape of the two workflows that run the renderer | Kept with no change |
 | `.tasks/cascade/test.sh` and its data | The cascade task and the pin reports | The core key and the older core are on major 1 |
 
 ### The frozen-pins file
@@ -168,17 +176,18 @@ The build holds the two files to the planned bytes with a sha256 check. When a r
 2. Library releases its kernel on core 1.
 3. This change merges: the controller, the fixtures and the files of the install module, in one squash commit. The fixtures reach GHCR on the merge.
 4. The controller's release pull request merges, and the controller releases as 1.0.0-beta.11. The bot opens the image pull request of the install module, which merges.
-5. The install module's release pull request merges, when its release gate passes and its identity commit is there. The publish step puts install module 0.2.0 into the registry. The manifest step fails, and the release stays a draft.
+5. The install module's release pull request merges, when its release gate passes and its identity commit is there. It MUST NOT merge before the image pull request: a module on core 1 that installs a controller on core 2 keeps the fault that the move ends. The publish step puts install module 0.2.0 into the registry, and the manifest job renders it with the renderer of the release tag, whose kernel is on core 1. The release is complete.
 6. The cli moves to core 1, pins that install module and that controller, and releases.
-7. The bot moves `.opm-cli-version` to that cli. A small workflow fix lets a recovery run of the release workflow take the cli pin of `main`, and that run finishes the draft of the install module.
 
-Every `main` stays green in this order. Two things are red on the way and are known: the check "Install manifest on a fresh cluster" on each pull request that touches the install module before the seventh point, and the manifest step of the install module's release.
+Every `main` stays green in this order, no check is red, and no release stays a draft. The cli pin of this repo (`.opm-cli-version`) still names a cli on core 2 until the bot moves it after the sixth point. That cli sets versions and publishes the fixtures and the install module, which it can do across the core major; it renders nothing in this repo.
+
+The install module's open release pull request proposes a patch release today. When it merges before this change, that release is made on core 2 with the kernel of its tag, and the release after this change is still 0.2.0.
 
 ## Risks / Trade-offs
 
 - An operator who upgrades with an old Platform gets CUE's error, which does not name the cause. The breaking note says it; a plain refusal is library's follow-up.
 - One squash commit releases both units, against the repo's rule for the install module. The rule has one forced exception already, for a change of the CRDs or the RBAC; this is a second one, for a move across a core major.
-- The install module's first release on core 1 cannot finish until a cli on core 1 is pinned.
+- The publish of the install module on core 1 by the pinned cli ran only as a dry run, and the manifest job of the release renders from the registry for the first time at that release. Each is watched at the first release after the move.
 - Four registry-backed specs skip until a catalog after 4.9.0 is pinned.
 - The first slice is large: the kernel, about 50 fixture files and the tests are true only together.
 - The record covers five modules. A transformer that none of them uses could render differently, and the record would not show it.
@@ -191,7 +200,7 @@ Settled at Architecture design.
 | --- | --- | --- | --- | --- |
 | Kernel on core 1 | The reconcilers and the renderers, in the repo's Go suites (`task dev:test`) | A render that fails or changes shape on core 1, a generated platform that is not on core 1, a startup that does not resolve the schema, a wrong acceptance of the backup claim | The equality with the render before the move; a run in a cluster, which the cluster tests of the pull request make; the skew refusal through a real render, until a later catalog is pinned | Core and the opm catalog: the real registry. The fixtures: the seeded local registry. The API server: envtest |
 | Fixtures on core 1 | The fixture script with the pinned cli: `task examples:check`, `task examples:seed` and `task examples:consumers` | A fixture that the released cli refuses to publish, a changed fixture with no new version, a consumer that pins something else than `cue` resolves | The publish to GHCR, which runs on the merge | The pinned cli: the real release. Core and the opm catalog: the real registry. The fixtures: the seeded local registry |
-| Install module on core 1 | The suite `test/integration/controllermodule`, which renders the module with the controller's kernel, and the offline tests of the module's release gate | A module that does not render under the kernel of the tree, a render that differs from the kustomize install, a pod that Pod Security refuses, a wrong value check | The render by the pinned cli (the check "Install manifest on a fresh cluster" and the manifest step of the release), which fails until a cli on core 1 is pinned; the release itself | Core and the opm catalog: the real registry. The API server: envtest |
+| Install module on core 1 | The suite `test/integration/controllermodule`, which renders the module with the controller's kernel and through the renderer of the install manifest, and the offline tests of the module's release gate | A module that does not render under the kernel of the tree, a render that differs from the kustomize install, a manifest of the renderer that differs from the suite's render, a pod that Pod Security refuses, a wrong value check | The apply of the manifest to a cluster, which the check "Install manifest on a fresh cluster" makes on the pull request; the render of the published module from the registry and the release itself, which first run at the release of the install module; the render by a cli on core 1, which the cli's own move proves | Core and the opm catalog: the real registry. The API server: envtest |
 | Cascade task and pin reports | The commands `task -x deps:cascade` and `task -x deps:cascade:module` and the scripts `.tasks/cascade/pins.sh` and `.tasks/cascade/module-pins.sh`, run by the suite `task -x deps:cascade:test` | A wrong core key, a pin report under the old key, a hold that stays, a pinned commit of the org workflow repo that does not record the tree's files | A live run of the bot; the check of the org workflow repo, which runs there | The resolver: the suite's stub in the offline set. The real registry and GitHub: the full set |
 | Record of the move | Not proven by a test | Nothing after the move: the comparison is made on the trial and again on the built branch, and kept in the change | A lasting test would hold files that change with every catalog release; the suite of the install module and the specs of the example modules hold the shape of the render. A transformer that none of the five modules uses is not compared | Core and the opm catalog: the real registry, at both pairs of versions |
 | Docs | Not proven by a test | A broken docs build (`task docs:bundle:check`) | The words of the docs: verify reads the docs list. No doc of the site names a core version | None |
@@ -215,7 +224,8 @@ Settled at Program design.
 ### Install module on core 1
 
 - Names: the module `opmodel.dev/modules/opm_controller@v0`, its `#config` values, the suite `test/integration/controllermodule`.
-- A caller must know: the module imports `opmodel.dev/core@v1` and pins core `v1.2.0` and catalog `v4.9.0`. Its values and its rendered objects do not change. A tool renders it only with a kernel on core 1; a tool on core 2 fails with `import failed` at the instance that it makes.
+- Commands: `task controller-module:manifest`, which writes the install manifest of the module directory to standard output with the kernel that `go.mod` pins.
+- A caller must know: the module imports `opmodel.dev/core@v1` and pins core `v1.2.0` and catalog `v4.9.0`. Its values and its rendered objects do not change, and the install manifest keeps its bytes. A tool renders it only with a kernel on core 1; a tool on core 2 fails with `import failed` at the instance that it makes, and so does a kernel on core 1 with the module on core 2.
 - Hidden: the generated CRD and RBAC files, and the release files of the module.
 
 ### Cascade task and pin reports
@@ -269,8 +279,8 @@ Delivers: Registry sourced from existing flag; The default schema is on core maj
 Seam: Kernel on core 1; Fixtures on core 1; Install module on core 1; Cascade task and pin reports; Record of the move; Docs
 May affect: internal/render/required_values_test.go; internal/render/warnings_test.go; internal/reconcile/warnings_test.go; internal/controller/transformerregistration_buildcompat_test.go; internal/controller/transformerregistration_catalog_test.go; internal/controller/transformerregistration_contracts_test.go; internal/controller/platform_controller_test.go; test/integration/reconcile/backup_fixture_test.go; test/integration/reconcile/skew_test.go; test/integration/reconcile/platform_recovery_test.go; .tasks/cascade/test.sh
 Depends on: none
-Done when: `task dev:fmt dev:vet dev:lint` pass, the Go suites pass against the seeded local registry with `OPM_TEST_REGISTRY_FORCE=1`, `task examples:check` and `task examples:consumers` pass, `CASCADE_TEST_SET=offline task -x deps:cascade:test` passes, the three changed cascade scripts have the sha256 of this design, and the only tracked `cue.mod/module.cue` that names `opmodel.dev/core@v2` is the one that `.cascade-frozen` lists.
-Evidence: `evidence/01-controller-on-core-v1/README.md` (what fails with the kernel on core 1, the crossing with the `cue` module commands, the gates of the released cli, the install module's suite, the equal bytes, the cascade task after the crossing, the tests that need something older); `evidence/01-controller-on-core-v1/cascade/cascade-files.patch` (the planned bytes of the cascade files); `evidence/01-controller-on-core-v1/cascade/cascade-frozen.planned` (the planned frozen-pins file)
+Done when: `task dev:fmt dev:vet dev:lint` pass, the Go suites pass against the seeded local registry with `OPM_TEST_REGISTRY_FORCE=1`, `task examples:check` and `task examples:consumers` pass, `CASCADE_TEST_SET=offline task -x deps:cascade:test` passes, the three changed cascade scripts have the sha256 of this design, the install manifest of the built branch has the sha256 of the install manifest of `main`, and the only tracked `cue.mod/module.cue` that names `opmodel.dev/core@v2` is the one that `.cascade-frozen` lists.
+Evidence: `evidence/01-controller-on-core-v1/README.md` (what fails with the kernel on core 1, the crossing with the `cue` module commands, the gates of the released cli, the install module's suite, the equal bytes, the cascade task after the crossing, the tests that need something older); `evidence/01-controller-on-core-v1/cascade/cascade-files.patch` (the planned bytes of the cascade files); `evidence/01-controller-on-core-v1/cascade/cascade-frozen.planned` (the planned frozen-pins file); `evidence/02-renderer-on-core-v1/README.md` (the renderer of the install manifest with the kernel on core 1, and the dev builds of the catalog on core 1)
 
 ### S2: The pin of the org workflows
 

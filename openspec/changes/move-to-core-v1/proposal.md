@@ -56,13 +56,12 @@ None.
 2. Library releases its kernel on core 1.
 3. This change merges. It holds the controller and the files of the install module.
 4. The controller releases. The bot then opens the image pull request of the install module, which merges.
-5. The install module releases. Its publish step puts the module on core 1 into the registry. Its manifest step fails, because the pinned cli cannot build a module on core 1, and its release stays a draft.
+5. The install module releases, complete with its install manifest. Its publish step puts the module on core 1 into the registry, and its manifest step renders it with the kernel of the release tag, which is on core 1.
 6. The cli moves to core 1 with that install module, and releases.
-7. The bot moves the cli pin of this repo. A small workflow fix then lets a recovery run take the cli pin of `main`, and that run finishes the draft.
 
 Everything after this change is a later pull request and is not planned here.
 
-**One red check on this pull request:** "Install manifest on a fresh cluster" builds the install module with the pinned cli, which is on core 2. The branch rules do not require it. It turns green when the cli pin moves.
+**No red check on this pull request:** the repo renders the install manifest with a renderer of its own, on the kernel that `go.mod` pins. The check "Install manifest on a fresh cluster" starts on this pull request, because it changes `go.mod` and the install module. A trial rendered the moved install module with the kernel on core 1 to the same bytes as the released manifest (`evidence/02-renderer-on-core-v1/README.md`), so the check applies the file that it applies on `main` today.
 
 **Open pull requests:** the two release pull requests stay as they are. The release bot rebuilds them after the merge.
 
