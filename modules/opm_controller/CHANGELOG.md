@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.2.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v0.1.2...opm_controller-v0.2.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** deploy controller v1.0.0-beta.11 from the controller module ([#364](https://github.com/open-platform-model/opm-controller/issues/364))
+* the controller builds on opmodel.dev/core at major 1, through the library release whose kernel is on core 1.2.0. It resolves opmodel.dev/core at major 1 at startup, and each platform that it generates and each instance that it makes is on core major 1. Core 1.2.0 holds the same schema as core 2.0.0-beta.4, and the rendered objects are equal. No CRD, no flag and no value of the install module changes. To migrate: first, before the upgrade, move the cluster Platform to a catalog that is built on core 1, opmodel.dev/catalogs/opm at 4.9.0 or later; with an older catalog the Platform reports BuildFailed, or each workload render fails with "output is not concrete". Second, run only modules that hold opmodel.dev/core at major 1 in their dependency list, through their own imports or through a catalog on core 1; without it a render fails with "cannot find module providing package". Third, a registry mirror must hold opmodel.dev/core at v1.2.0, which the controller resolves at startup. Fourth, the install module opmodel.dev/modules/opm_controller pins core 1.2.0 and catalog 4.9.0 from its next release; take it only with a tool whose kernel is on core 1.
+
+### Features
+
+* build the controller on core 1.2.0 ([#362](https://github.com/open-platform-model/opm-controller/issues/362)) ([f6ca33a](https://github.com/open-platform-model/opm-controller/commit/f6ca33a62216a7e6d3c36360dff54b3bdedc1092))
+
+
+### Bug Fixes
+
+* **controller:** record catalog versions in their bare spelling ([#338](https://github.com/open-platform-model/opm-controller/issues/338)) ([8168183](https://github.com/open-platform-model/opm-controller/commit/81681835af6fab7c73a8dd70dab221bc6b09eabe))
+* **deps:** bump the controller module's opm catalog to v4.8.0 ([#343](https://github.com/open-platform-model/opm-controller/issues/343)) ([179552c](https://github.com/open-platform-model/opm-controller/commit/179552c102e9926008cf32d3355ada7959d68a3e))
+* **deps:** deploy controller v1.0.0-beta.11 from the controller module ([#364](https://github.com/open-platform-model/opm-controller/issues/364)) ([ad34763](https://github.com/open-platform-model/opm-controller/commit/ad34763844f3e566c6b6765157f69add487057ff))
+
 ## [0.1.2](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v0.1.1...opm_controller-v0.1.2) (2026-10-27)
 
 
