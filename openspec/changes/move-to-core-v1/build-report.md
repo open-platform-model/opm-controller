@@ -139,3 +139,11 @@ The second pass, on `a27a502b`, held no CRITICAL and no WARNING; the test comman
 - Text, not fixed in this round (the owner's standing answer leaves leftover text to the parent session): `references/testing-and-lint.md:31` and the header of `.tasks/cascade/test.sh:10` still say that the full set needs or uses `gh`; R1 now fetches with `curl`.
 - Past commits with no standing answer, open: `18fe9be0` (title of 74 characters, over the limit), the merge commit `dfeeb739` (git's default merge text, not in the `type(scope): description` form), and the tests commit titles of `db7e8f29` and `2d88706a` (they say what the commit does, not what the tests cover).
 - Answered: the mixed pin classes of `7f676d8e`, and the commit `57b7280c` with no scope (the record above, written after the second pass).
+
+### After the second pass
+
+The session that runs the road corrected the two text lines in `8ca024d1`: `references/testing-and-lint.md` and the header of `.tasks/cascade/test.sh` now say that the check of the recorded files fetches with `curl` and needs no GitHub token. No verify pass ran after it, by the owner's standing answer for text that is left after the round.
+
+Checks after the correction: the full set of `task -x deps:cascade:test` with exit 0 (22 PASS, among them R1; S5 skipped, because no real resolver was named), and `task check:commit` with exit 0 (`0 issues.`, `Totals: 62 passed, 0 failed`). The test command was not run again: the commit changes one comment of a shell script and one line of a reference file.
+
+The three findings on past commits with no standing answer wait for the owner at the result review.
