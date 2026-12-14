@@ -1,0 +1,1 @@
+{"url": "https://proxy.golang.org/go.yaml.in/yaml/v3/@latest", "request": null, "status": 200, "body": "{\"Version\":\"v3.0.6\",\"Time\":\"2026-10-13T18:50:51Z\",\"Origin\":{\"VCS\":\"git\",\"URL\":\"https://github.com/yaml/go-yaml\",\"Hash\":\"5a62aba63b773192cd10ab954e21e143d7b00c7a\",\"Ref\":\"refs/tags/v3.0.6\"}}"}

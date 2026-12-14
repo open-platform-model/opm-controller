@@ -1,0 +1,132 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+    name: widgets.example.com
+spec:
+    group: example.com
+    names:
+        kind: Widget
+        plural: widgets
+    scope: Namespaced
+    versions:
+        - name: v1
+          served: true
+          storage: true
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+    labels:
+        app.kubernetes.io/managed-by: opm-cli
+        app.kubernetes.io/name: alpha
+    name: alpha
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+    name: beta
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+    name: widget-reader
+rules:
+    - apiGroups:
+        - example.com
+      resources:
+        - widgets
+      verbs:
+        - get
+        - list
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+    name: app
+    namespace: beta
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+    name: web
+    namespace: beta
+rules:
+    - apiGroups:
+        - ""
+      resources:
+        - configmaps
+      verbs:
+        - get
+---
+apiVersion: v1
+data:
+    count: "3"
+    enabled: "true"
+    greeting: hello
+    notes: |-
+        first line
+        second line
+kind: ConfigMap
+metadata:
+    name: settings
+    namespace: alpha
+---
+apiVersion: v1
+kind: Service
+metadata:
+    name: web
+    namespace: beta
+spec:
+    ports:
+        - name: http
+          port: 80
+          targetPort: 8080
+    selector:
+        app: web
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+    name: web
+    namespace: alpha
+spec:
+    replicas: 1
+    selector:
+        matchLabels:
+            app: web
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+    name: api
+    namespace: beta
+spec:
+    replicas: 3
+    selector:
+        matchLabels:
+            app: api
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+    name: web
+    namespace: beta
+spec:
+    replicas: 2
+    selector:
+        matchLabels:
+            app: web
+---
+apiVersion: example.com/v1
+kind: Gadget
+metadata:
+    name: zeta
+spec: {}
+---
+apiVersion: example.com/v1
+kind: Widget
+metadata:
+    name: aaa
+    namespace: alpha
+spec:
+    size: 2

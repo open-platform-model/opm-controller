@@ -1,0 +1,1 @@
+{"url": "https://api.osv.dev/v1/query", "request": "{\"package\":{\"name\":\"go.yaml.in/yaml/v3\",\"ecosystem\":\"Go\"},\"version\":\"v3.0.5\"}", "status": 200, "body": "{}"}
