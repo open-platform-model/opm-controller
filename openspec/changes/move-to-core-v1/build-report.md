@@ -95,3 +95,38 @@ Check command: `task check:commit`, exit 0 at each code commit and at the docs c
 ### Answers
 
 None.
+
+## Fix round
+
+Base: main (every range used `origin/main`, `377f3a22`).
+
+The first verify pass, on `4935c71a`, held three docs findings, two warnings of OpenSpec's comparison, and two findings of the code review on past commits. The second local registry of the build (`localhost:5056`) served the test command of this round.
+
+### Findings, routes and outcomes
+
+- **D1** (docs check), Fix: `references/release-cascade.md` said that a `.github` change reaches this repo "only through" a pin pull request, against the line above it and the requirement "All seven cascade references carry the same SHA". Outcome: the sentence names both ways.
+- **D2** (docs check), Fix: `docs/site/start/install-the-controller.md` asked for "a published build of the opm catalog". Outcome: it asks for `4.9.0` or later and names the two errors of an older build.
+- **D3** (docs check), Fix: `references/fixtures.md` said that `OPM_TEST_SKEWED_CATALOG_VERSION` overrides the older build of all four specs. Outcome: it names the three skew specs, and says that the generation-defect spec uses the constant `4.9.0`.
+- **W1** (OpenSpec comparison), Test first: the case R1 of the cascade suite fetched the recorded files with `gh api`, and the CI job of the full set holds no `GH_TOKEN`. Outcome: R1 reads `wiring/lib.sh` at the pin with an unauthenticated `curl` of the public org workflow repo; no workflow gets a token. With `gh` unable to log in, R1 failed before the change (`could not fetch wiring/lib.sh at cfb13749...`) and passes after it.
+- **W2** (OpenSpec comparison), Test first: the backup acceptance spec asserted its pin premise only on the copy that it pins itself. Outcome: the spec also asserts the core pin of the `backup` fixture tree itself. Break check: with the fixture pin at `v1.1.0` for one run, the spec failed with `premise: the backup fixture tree pins core v1.1.0, older than ProvidesSince 1.2.0`; the pin was restored byte for byte, and the spec passes. The same commit corrects the doc comment of `renderBackupClaim`, which still spoke of two specs (suggestion S2 of the comparison).
+- **CR1** (code review), Past commit: `7f676d8e` carries the shipped bumps (`go.mod`, `modules/opm_controller/cue.mod/module.cue`) and the test bumps of `config/samples` in one commit. Answer: keep, by the owner's standing answer of 2026-12-13 on branch commits that mix pin classes ("Keep them, here and for the same finding in the later V1 changes"). The squashed title `feat!` releases either way. Record below.
+- **CR2** (code review), Past commit, open: the titles of `db7e8f29` and `2d88706a` say what the commit does, not what the tests cover, as `repo.rules.commit.tests_commit` asks. No standing answer of the owner covers the wording of a tests commit title, so the finding is with the owner, and this round writes no record for it.
+
+### Commits of the round
+
+- `3c4a0800`, `test(cascade): cover the tokenless pin fetch and the backup core pin` (tests commit, `Tests-For: verify`).
+- `57b7280c`, `docs: name catalog 4.9.0 and correct the pin and skew notes` (the fix).
+
+### Checks of the round
+
+- Test lock against `3c4a0800`: no test file and not `.tasks/cascade/test.sh` differs.
+- `task dev:test` against the second registry, with `OPM_TEST_REGISTRY_FORCE=1` and `OPM_TEST_CATALOG_PATH` exported: exit 0, all 20 packages ok.
+- `task check:commit` before the fix commit: exit 0 (`0 issues.`, `Totals: 62 passed, 0 failed`). `task docs:bundle:check` (code writer): exit 0.
+
+### Leads of the first pass
+
+The leads and suggestions S1 and S3 of the first verify pass stay as leads: the `.cascade-frozen` entry for a module file that no tool resolves, the duplicated skip guard and its literal in two test files, the duplicated docs of the skew specs and of the module-pin exception, the core key literal in four cascade scripts, the `Sscanf` parse that drops a prerelease part, the layout of `wiring/lib.sh` that R1 reads, the R1 regex for `ref:` lines, two gaps of the install page, the indirect cover of "The default schema is on core major 1", and the alias `r1_sha=$r1_pins`.
+
+### Answers
+
+- Answer: past | 7f676d8e116b30c910cffb61a7b03f8c9f3df309 | keep | shipped bump and test bumps of config/samples in one commit, owner's standing answer of 2026-12-13 on mixed pin classes | 2026-12-14T10:31Z
