@@ -37,6 +37,7 @@ The `publish` job publishes only when `CASCADE_DRY_RUN` is exactly `false` and t
 
 - **The key** is read only in the caller-owned `notify-downstream` or `publish` job. That job declares `environment: cascade` and passes `secrets.CASCADE_APP_PRIVATE_KEY` only as the `private-key` input of the SHA-pinned cascade action. It has no checkout or `run:` of its own, and no `env:`, `container:` or `services:` (the action checks out the repo but never runs it). No reusable call passes `secrets:` or `secrets: inherit`.
 - **The pin:** all six cascade references name one full `.github` `main` commit SHA with the comment `# .github main`. They are the `cascade-notify` and `cascade-publish` steps, the `cascade-receive.yml` and `cascade-gates.yml` calls, and the `ref:` of the resolver checkouts in `cascade-task.yml` and `module-deps.yml`.
+- The commit also moves with a change of a cascade file that `.github` records for this repo (the scripts in `.tasks/cascade/` and their data). The same PR changes the file and the pin.
 - A `.github` change reaches this repo only through a `ci(deps): pin the cascade to .github <sha7>` PR that moves all six (workspace `RELEASING.md`). Dependabot ignores them. `cascade-task.yml` fails when the pinned commit has no resolver. A bad pin is fixed by a pin PR.
 
 ## The wiring check

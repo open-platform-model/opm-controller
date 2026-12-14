@@ -18,7 +18,7 @@ import (
 	"strconv"
 	"strings"
 
-	m "opmodel.dev/core@v2"
+	m "opmodel.dev/core@v1"
 	res "opmodel.dev/catalogs/opm/resources/v1beta1"
 
 	id "opmodel.dev/modules/opm_controller/identity"

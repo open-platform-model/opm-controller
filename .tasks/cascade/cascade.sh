@@ -45,7 +45,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 LIBKEY=github.com/open-platform-model/library
 CATKEY=opmodel.dev/catalogs/opm@v4
-COREKEY=opmodel.dev/core@v2
+COREKEY=opmodel.dev/core@v1
 CLIKEY=github.com/open-platform-model/cli
 SAMPLE_PLATFORM=config/samples/opmodel.dev_v1alpha1_platform.yaml
 SAMPLE_MI=config/samples/opmodel.dev_v1alpha1_moduleinstance.yaml

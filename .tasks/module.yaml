@@ -5,7 +5,7 @@ version: '3'
 # Prerequisites:
 #   - Local registry running: `task registry:start`
 #   - The fixture's deps published to the local registry: `test/fixtures/modules/hello`
-#     pins `opmodel.dev/core@v2` and `opmodel.dev/catalogs/opm@v4` in its
+#     pins `opmodel.dev/core@v1` and `opmodel.dev/catalogs/opm@v4` in its
 #     `cue.mod/module.cue`, and the controller's generated platform module pins
 #     exactly one build per subscribed catalog (the Platform CR's version), so
 #     every pinned build must be present at the same coordinates:

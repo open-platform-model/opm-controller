@@ -36,12 +36,12 @@ release-please hides `docs`, `chore`, `test`, `ci` and `build` (`release-please-
 
 Each unit has its own release PR (`separate-pull-requests`). The controller package excludes `modules/opm_controller`.
 
-- **A PR that changes the module changes nothing else.** Otherwise its squash commit releases both units.
+- **A PR that changes the module changes nothing else.** Otherwise its squash commit releases both units. The exception is a move of the kernel across a core major: that PR moves the module's pins too, with the `cue` module commands (`cue mod get`, then `cue mod tidy`), because the module must build on the core of the kernel that renders it.
 - **One forced exception:** a CRD or RBAC change must regenerate `zz_generated*` in `modules/opm_controller/` in the same PR (`task controller-module:drift` in `test.yml`). That commit lands in both changelogs and opens a module release PR. The release gate holds that PR until a controller release carrying the same `config/` reaches the module.
 - **Tooling outside `modules/`** (`hack/controller-module/**`, including the defaults that shape the module's install data) belongs to the controller package. Commit it as `ci` or `build`, never `fix` or `feat`, or it cuts a controller release and no module release.
 - **Commits under `modules/`** release the module only. Use `feat(module)`, `fix(module)` or `fix(deps)` for a change the module's users receive; use `build`, `test` or `docs` for one they do not.
 - The module names one controller release by version, tag and digest in the module's `controller/` package, never below the minimum-controller-version file in `hack/controller-module/` (the first controller that refuses to reconcile its own instance). The render test refuses an older one.
-- The module's core and catalog pins move only through `task -x deps:cascade:module` and its `module/deps` PR, never through `task deps:cascade`. A pin that changes the rendered Deployment selector fails the render test.
+- The module's core and catalog pins move only through `task -x deps:cascade:module` and its `module/deps` PR, never through `task deps:cascade`. The one exception is the move of the kernel across a core major, above. A pin that changes the rendered Deployment selector fails the render test.
 
 ## Module release gate and bot PRs
 
