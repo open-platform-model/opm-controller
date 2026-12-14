@@ -2,7 +2,7 @@ package transformers
 
 import (
 	id "testing.opmodel.dev/catalogs/controller/provider/identity"
-	c "opmodel.dev/core@v2"
+	c "opmodel.dev/core@v1"
 	res "testing.opmodel.dev/catalogs/controller/provider/resources/v1alpha1"
 )
 

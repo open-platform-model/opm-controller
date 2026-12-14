@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 
 	id "testing.opmodel.dev/catalogs/controller/backup/identity"
-	c "opmodel.dev/core@v2"
+	c "opmodel.dev/core@v1"
 	tra "opmodel.dev/catalogs/opm/traits/v1alpha1"
 )
 

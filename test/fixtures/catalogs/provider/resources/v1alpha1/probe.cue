@@ -2,7 +2,7 @@ package v1alpha1
 
 import (
 	id "testing.opmodel.dev/catalogs/controller/provider/identity"
-	c "opmodel.dev/core@v2"
+	c "opmodel.dev/core@v1"
 )
 
 // #ProbeResource is the one contract this catalog defines: a key-value map

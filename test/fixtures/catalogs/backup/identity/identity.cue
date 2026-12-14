@@ -15,7 +15,7 @@ ModulePath: "testing.opmodel.dev/catalogs/controller/backup@v0"
 // without one), and the same pull request re-pins the claim's `version` in
 // test/fixtures/modules/backup_provider/components.cue. A plain literal, never
 // a defaulted disjunction.
-Version: "0.1.0"
+Version: "0.1.1"
 
 // RegistryPath is the major-free OCI repository path.
 RegistryPath: "testing.opmodel.dev/catalogs/controller/backup"

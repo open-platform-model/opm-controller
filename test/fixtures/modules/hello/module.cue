@@ -1,4 +1,4 @@
-// hello — minimal core-v2 (opmodel.dev/core@v2) test module. One component
+// hello — minimal core-v1 (opmodel.dev/core@v1) test module. One component
 // attaches the catalog's ConfigMaps resource, which the catalog's
 // configmap-transformer matches without any workload-type label
 // (requiredLabels: {}). Renders a single ConfigMap. Consumed by the controller's
@@ -8,7 +8,7 @@ package hello
 import (
 	"strings"
 
-	m "opmodel.dev/core@v2"
+	m "opmodel.dev/core@v1"
 
 	id "testing.opmodel.dev/modules/controller/hello/identity"
 )
