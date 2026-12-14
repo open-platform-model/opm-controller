@@ -7,7 +7,7 @@
 # CASCADE_TEST_SET=offline runs the pre-checks and S1, S3, S3b, S6 to S9, S11 and S12, and the
 # controller module cases M1 to M4 (no GHCR or proxy access beyond a warm Go module cache).
 # CASCADE_TEST_SET=all (the default) adds S2, S4, S10, M5 and R1 (the checksums that the org
-# workflow repo records for this repo at the pinned commit, fetched with gh), and S5 and M5's
+# workflow repo records for this repo at the pinned commit, fetched with curl), and S5 and M5's
 # title check when CASCADE_RESOLVER_REAL names the real resolver.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
