@@ -1,0 +1,4 @@
+equal apart from descriptions: opmodel.dev_moduleinstances.yaml
+equal apart from descriptions: opmodel.dev_modulepackages.yaml
+equal apart from descriptions: opmodel.dev_platforms.yaml
+equal apart from descriptions: opmodel.dev_transformerregistrations.yaml

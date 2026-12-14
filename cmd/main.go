@@ -131,7 +131,7 @@ func main() {
 			"of the two reconcilers also reconciles up to this many objects of its kind. Renders share "+
 			"nothing, so the bound is memory, not cores: budget about 61 MB plus 7.75 MB per component of "+
 			"the largest module per concurrent render, on top of a 0.3 GB base, against the pod's memory "+
-			"limit (enhancement 0019). Throughput saturates at about physical cores divided by 1.6 renders "+
+			"limit. Throughput saturates at about physical cores divided by 1.6 renders "+
 			"in flight. The default of 1 renders one object at a time across both kinds; the Platform "+
 			"controller is always serial.")
 	flag.DurationVar(&driftRenderInterval, "drift-render-interval", 30*time.Minute,

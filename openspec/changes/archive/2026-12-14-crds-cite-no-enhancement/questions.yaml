@@ -1,0 +1,677 @@
+idea: "The CRDs that the controller generates, its samples and the strings of its command cite no enhancement, and a check keeps it so"
+idea_history:
+  - "The CRDs that the controller generates cite no enhancement in a description, and a check keeps it so"
+claims:
+  - id: "c1"
+    claim: "The generated CRDs under config/crd/bases hold 11 enhancement citations in descriptions: 6 in the platforms CRD, 4 in the transformerregistrations CRD and 1 in the moduleinstances CRD"
+    mark: true
+    source: "config/crd/bases/opmodel.dev_platforms.yaml:82"
+    read_at: "16968b93"
+  - id: "c2"
+    claim: "The citations come from Go comments on the API types under api/v1alpha1, which holds 16 lines with an enhancement citation"
+    mark: true
+    source: "api/v1alpha1/platform_types.go:43"
+    read_at: "16968b93"
+  - id: "c3"
+    claim: "The install module holds a generated CUE copy of the CRDs with the same 11 citations"
+    mark: true
+    source: "modules/opm_controller/zz_generated_crds.cue:1"
+    read_at: "16968b93"
+  - id: "c4"
+    claim: "dist/install.yaml is tracked, holds 11 citations and is stale: a render of config/default today differs from it in 13 lines, all of them description lines of one earlier change"
+    mark: true
+    source: "dist/install.yaml:1"
+    read_at: "16968b93"
+  - id: "c5"
+    claim: "The repo guide forbids an enhancement reference in a generated file, in a fixture a user copies and in a CLI output string, and allows it in a Go comment in the workspace form"
+    mark: true
+    source: "AGENTS.md:28"
+    read_at: "16968b93"
+  - id: "c6"
+    claim: "task cite-lint checks comments in Go and CUE files for the form of a citation only, and does not read a generated CRD"
+    mark: true
+    source: "Taskfile.yml:193"
+    read_at: "16968b93"
+  - id: "c7"
+    claim: "The docs bundle generates the controller resource reference of the public site from config/crd/bases, so a citation in a CRD description reaches the site"
+    mark: true
+    source: ".github/workflows/docs.yml:4"
+    read_at: "16968b93"
+  - id: "c8"
+    claim: "The docs tool encodes a sample again without its comments, so the citation in a comment of config/samples does not reach the site"
+    mark: true
+    source: "config/samples/opmodel.dev_v1alpha1_platform.yaml:12"
+    read_at: "16968b93"
+  - id: "c9"
+    claim: "The help text of the flag max-concurrent-renders holds an enhancement citation in a Go string"
+    mark: true
+    source: "cmd/main.go:134"
+    read_at: "16968b93"
+  - id: "c10"
+    claim: "The commit check runs format, vet, lint and the OpenSpec check, and no check of a generated file"
+    mark: true
+    source: "Taskfile.yml:234"
+    read_at: "16968b93"
+  - id: "c11"
+    claim: "PR CI runs task controller-module:drift, which fails when config/ is stale against controller-gen or when the module's generated data are stale against config/"
+    mark: true
+    source: ".github/workflows/test.yml:66"
+    read_at: "16968b93"
+  - id: "c12"
+    claim: "No check compares dist/install.yaml with a fresh render"
+    mark: true
+    source: ".tasks/controller.yaml:23"
+    read_at: "16968b93"
+  - id: "c13"
+    claim: "The main release package excludes modules/opm_controller, and the install module is a package of its own, so a fix commit that changes files of both opens a release of both"
+    mark: true
+    source: "release-please-config.json:16"
+    read_at: "16968b93"
+  - id: "c14"
+    claim: "One run of task dev:manifests regenerates config/crd/bases and then the generated CUE data of the install module"
+    mark: true
+    source: ".tasks/dev.yaml:49"
+    read_at: "16968b93"
+  - id: "c15"
+    claim: "No tracked copy of the CRDs other than config/crd/bases, the install module's generated CUE file and dist/install.yaml holds an enhancement citation"
+    mark: true
+    source: "hack/controller-module/manifest/testdata/write.golden.yaml:1"
+    read_at: "16968b93"
+  - id: "c16"
+    claim: "The install module's next release after this change is the patch 0.2.1"
+    mark: true
+    source: "release-please-config.json:49"
+    read_at: "16968b93"
+  - id: "c17"
+    claim: "The image script of the install module treats a controller release whose CRDs differ only in descriptions as not breaking, so its pull request title has no exclamation mark"
+    mark: true
+    source: "hack/controller-module/image.sh:82"
+    read_at: "16968b93"
+  - id: "c18"
+    claim: "A citation removed from a Go comment changes only description values of the generated CRDs"
+    mark: true
+    source: "evidence/01-descriptions-only"
+    read_at: "16968b93"
+  - id: "c19"
+    claim: "cmd/main.go holds a second enhancement citation in a Go comment, which no user reads"
+    mark: true
+    source: "cmd/main.go:493"
+    read_at: "16968b93"
+  - id: "c20"
+    claim: "The flags of the controller are registered inside main on the global flag set, so a test cannot list their help texts without running main"
+    mark: true
+    source: "cmd/main.go:80"
+    read_at: "16968b93"
+  - id: "c21"
+    claim: "config/samples holds one enhancement citation, in a YAML comment of the Platform sample"
+    mark: true
+    source: "config/samples/opmodel.dev_v1alpha1_platform.yaml:12"
+    read_at: "16968b93"
+  - id: "c22"
+    claim: "Four kustomize source files under config/manager, config/rbac and config/crd hold an enhancement citation in a YAML comment, and no non-test Go string outside cmd holds one"
+    mark: true
+    source: "config/manager/manager.yaml:1"
+    read_at: "16968b93"
+critical: []
+entries:
+  - id: "q1"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-14T13:57:43Z"
+    question: "Which files must hold no enhancement citation after the change?"
+    options:
+      a: "Every generated CRD file that the repo tracks: the four files under config/crd/bases, the generated CUE data of the install module, and dist/install.yaml"
+      b: "Only the four files under config/crd/bases"
+    cons:
+      b: "The install module publishes its own copy, and a user can apply dist/install.yaml from the repo, so two public copies would keep the citations"
+    recommended: "a"
+    reason: "Each of the three is a form of the CRDs that a user can apply or read, and each is generated from the same comments."
+    predicted_answer: null
+    predicted_outcome: "The check reads three places, and one generator run more is needed for dist/install.yaml"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T13:57:43Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q2"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-14T13:57:44Z"
+    question: "Which Go comments lose their citation?"
+    options:
+      a: "Every comment in the package api/v1alpha1"
+      b: "Only the comments that reach a generated CRD today"
+    cons:
+      b: "Whether a comment reaches a CRD depends on how the types are nested, so a later move of a type would bring a citation back into a CRD; five comments of the same package would then read differently from the rest"
+    recommended: "a"
+    reason: "The package is the source of the CRD text, and one rule for the whole package is simple to state and to check by a search."
+    predicted_answer: null
+    predicted_outcome: "A search of api/v1alpha1 for an enhancement citation finds nothing"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T13:57:44Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: "Five of the sixteen comments reach no CRD today, and the repo guide allows a citation in a Go comment, so the owner may want those five left as they are."
+    observed: null
+  - id: "q3"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "replaced"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-14T13:57:44Z"
+    question: "What happens with the other citations that a user can meet: the help text of one controller flag and a comment in one sample file?"
+    options:
+      a: "Name them as leads for the owner and change neither"
+      b: "Change both in this change"
+    cons:
+      b: "The owner's answer names the CRDs, and the plan was asked to stay with what a user of the CRDs reads"
+    recommended: "a"
+    reason: "The change stays at what the owner decided; the two places are shown to the owner with the plan."
+    predicted_answer: null
+    predicted_outcome: "The plan review names two leads"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T13:57:44Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: "The repo guide already forbids a citation in a CLI output string and in a fixture a user copies, so the owner may want the flag help text and the sample comment fixed in the same change."
+    observed: null
+  - id: "q4"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "replaced"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-14T13:57:44Z"
+    question: "Which type does the pull request title take?"
+    options:
+      a: "fix, with the scope api: the controller releases its next beta, and the install module a patch"
+      b: "docs or chore, which release nothing"
+    cons:
+      b: "The clean CRDs would then reach no user and no pin of the cli until some other change releases"
+    recommended: "a"
+    reason: "The text of the CRDs ships, so the type must release. No field, version or validation changes, so there is no exclamation mark."
+    predicted_answer: null
+    predicted_outcome: "A release pull request for 1.0.0-beta.12 and one for the install module 0.2.1"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "rule"
+      rule: "i2c.yaml"
+      at: "2026-12-14T13:57:44Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q5"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-14T13:57:44Z"
+    question: "Does the requirement of the docs bundle on plain-text citations change?"
+    options:
+      a: "It stays as it is"
+      b: "It is removed, or loses its scenario"
+    cons:
+      b: "The requirement states a setting of the docs project, and that setting does not change; a removal would say that the behaviour is gone, which is false"
+    recommended: "a"
+    reason: "The requirement is still true of the docs project. It only has no input from this repo's CRDs any more."
+    predicted_answer: null
+    predicted_outcome: "none"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T13:57:44Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: "A reader of the docs bundle spec may take a scenario with no input from this repo as dead text that should go."
+    observed: null
+  - id: "q6"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-14T13:57:44Z"
+    question: "Where do the tests of the generated CRD files go?"
+    options:
+      a: "A Go test that reads the tracked generated files from the repo root and runs in task dev:test"
+      b: "A shell step in the commit check or beside the comment rule check"
+    cons:
+      b: "The commit check holds no check of a generated file today, and the comment rule tool is pinned from another repo and reads only Go and CUE comments"
+    recommended: "a"
+    reason: "The repo already keeps a repo file true with a plain Go test (the test of the reconciler names in the docs project file), and task dev:test runs on every pull request."
+    predicted_answer: null
+    predicted_outcome: "One test file; the Tests job of a pull request fails on a citation in a generated CRD"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T13:57:44Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q7"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-14T13:57:44Z"
+    question: "How does dist/install.yaml lose its citations?"
+    options:
+      a: "Generate it again with task controller:installer; the diff then also holds the 13 lines of the earlier change"
+      b: "Leave it as it is and keep it out of the check"
+      c: "Delete the tracked file"
+    cons:
+      b: "A public file of the repo would keep 11 citations"
+      c: "Whether the repo should track the file is a decision of its own, and the README names the file"
+    recommended: "a"
+    reason: "A generated file is generated again, never edited by hand, and an earlier change of the API comments did the same."
+    predicted_answer: null
+    predicted_outcome: "The diff of dist/install.yaml holds description lines only: the citations and the 13 lines of the earlier change"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T13:57:44Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: "Generating dist/install.yaml again brings 13 description lines of an earlier change into this diff, and the owner may prefer to stop tracking the file."
+    observed: null
+  - id: "q8"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-14T13:57:45Z"
+    question: "Where does the test live, and what does it match?"
+    options:
+      a: "In the package api/v1alpha1, as a plain Go test; it matches the word enhancement followed by white space and four digits, also over a line break, in any letter case, and names the file and the line of each hit"
+      b: "In internal/controller, beside the test of the reconciler names"
+    cons:
+      b: "That package starts a test API server for its suite, and the CRD text comes from the API package"
+    recommended: "a"
+    reason: "The API package is where a contributor writes the comment that the test guards, and it has no other test to slow down."
+    predicted_answer: null
+    predicted_outcome: "A contributor who adds a citation to an API comment and regenerates sees the file and line in the test failure"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T13:57:45Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q9"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-14T13:57:45Z"
+    question: "Does the change add a library or change a version?"
+    options:
+      a: "No: the test uses the standard library only"
+    cons: null
+    recommended: "a"
+    reason: "Reading files and one regular expression need nothing more."
+    predicted_answer: null
+    predicted_outcome: "none"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T13:57:45Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q10"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-14T13:57:45Z"
+    question: "What proves that only descriptions change in the CRDs?"
+    options:
+      a: "The compare of the trial, repeated once on the branch: each CRD file before and after, with every description removed, is equal"
+    cons: null
+    recommended: "a"
+    reason: "The trial gave this result with the words cut out; the build repeats it with the final wording."
+    predicted_answer: null
+    predicted_outcome: "The build report holds the output of the compare"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T13:57:45Z"
+    thoughts: null
+    evidence: "evidence/01-descriptions-only"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q11"
+    type: "decision"
+    phase: "idea"
+    scope: "slices"
+    kind: "choice"
+    status: "replaced"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-14T13:57:45Z"
+    question: "How is the change cut?"
+    options:
+      a: "One slice: the test, the comments, and the three generated forms"
+      b: "Two slices: the CRDs first, dist/install.yaml second"
+    cons:
+      b: "The test reads all three forms, so the first slice would end red or the test would change twice"
+    recommended: "a"
+    reason: "One scenario runs through every layer, and the generated files follow the comments in one generator run."
+    predicted_answer: null
+    predicted_outcome: "One task section"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T13:57:45Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q12"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q2"
+    replaces: null
+    asked: "2026-12-14T13:58:41Z"
+    question: "Does the test also read the Go files of the API package?"
+    options:
+      a: "Yes: it reads the Go files of the package that are not test files, with the same match"
+      b: "No: only the generated files"
+    cons:
+      b: "A contributor who adds a citation and does not regenerate would get the stale-files failure of the drift check first, which does not name the cause"
+    recommended: "a"
+    reason: "The failure then names the comment itself, and the rule for the package has its own proof."
+    predicted_answer: null
+    predicted_outcome: "The test fails on a citation in an API comment before any generator runs"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T13:58:41Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q13"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "question"
+    status: "settled"
+    opened_by: "idea"
+    replaces: "q3"
+    asked: "2026-12-14T14:04:44Z"
+    question: "What happens with the other citations that a user can meet: the help text of one controller flag and a comment in one sample file?"
+    background: "The help text of the flag max-concurrent-renders cites an enhancement in a Go string, and the Platform sample under config/samples holds one citation in a YAML comment. The repo guide already forbids both places. The owner said that a reference to an enhancement means nothing to a user."
+    options:
+      a: "Name them as leads for the owner and change neither"
+      b: "Change both in this change, and let the check cover the samples and the strings of the command"
+    pros:
+      a: "The change stays at the CRDs, which the owner's answer names"
+      b: "Every text of the repo that a user reads and that the repo guide forbids a citation in is clean after one change"
+    cons:
+      a: "Two texts that reach a user the same way keep their citation, against a rule the repo already has"
+      b: "The change is wider than the words of the owner's answer"
+    recommended: "b"
+    reason: "The owner's reason holds for both texts: each reaches a user, and an enhancement id means nothing there."
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "b"
+    predicted_outcome: "The test also reads the samples and the strings of the command"
+    answer:
+      choice: "b"
+      text: null
+      why: "The parent session decided it as a choice of the agent: the owner's reason covers both texts, and the owner can strike it at the plan review."
+      by: "agent"
+      rule: null
+      at: "2026-12-14T14:04:44Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: "The owner's answer names the CRDs only, so the owner may want the help text of the flag and the comment of the sample left out, or in a change of their own."
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null
+  - id: "q14"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "question"
+    status: "settled"
+    opened_by: "idea"
+    replaces: "q4"
+    asked: "2026-12-14T14:04:45Z"
+    question: "Which type does the pull request title take?"
+    background: "The descriptions of the CRDs ship to users with the install module and with the docs bundle, and the help text of a flag ships in the controller binary. The repo's release rules say that the type follows what ships."
+    options:
+      a: "fix, with the scope controller: the controller releases its next beta, and the install module a patch"
+      b: "docs or chore, which release nothing"
+    pros:
+      a: "The clean text reaches users with the next releases"
+      b: "No release is cut for a change of text"
+    cons:
+      a: "A release of the controller and of the install module for text only"
+      b: "The clean CRDs would then reach no user and no pin of the cli until some other change releases"
+    recommended: "a"
+    reason: "The text of the CRDs and of the binary ships, so the type must release. No field, version, validation, flag or default changes, so there is no exclamation mark. The change reaches past the API package, so the scope is the controller."
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "a"
+    predicted_outcome: "A release pull request for 1.0.0-beta.12 and one for the install module 0.2.1"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "rule"
+      rule: "i2c.yaml"
+      at: "2026-12-14T14:04:45Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null
+  - id: "q15"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-14T14:04:45Z"
+    question: "Where do the tests of the samples and of the command strings go?"
+    options:
+      a: "The same Go test as for the generated CRDs: it also reads every file under config/samples, and each string constant of the Go files under cmd that are not test files"
+      b: "A test of the command package that lists the registered flags and reads their help texts"
+    cons:
+      b: "The flags are registered inside main, so the test would need a change of the binary's code, and it would read help texts only"
+    recommended: "a"
+    reason: "One test with one match covers every place, and it needs no change of the code that runs."
+    predicted_answer: null
+    predicted_outcome: "A citation in a sample or in a string of the command fails the Tests job with its file and line"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T14:04:45Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q16"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-14T14:04:45Z"
+    question: "How does the test read the strings of the command?"
+    options:
+      a: "It parses each Go file with the standard library, takes each string expression with the literals of one plus chain joined, and applies the same match; comments are not read"
+      b: "It searches the raw text of the files"
+    cons:
+      b: "A raw search also refuses a citation in a comment, which the repo guide allows, and it misses a citation that is split over two literals"
+    recommended: "a"
+    reason: "Only the strings reach a user, and a joined chain is what the user reads."
+    predicted_answer: null
+    predicted_outcome: "The comment of cmd/main.go that cites an enhancement does not fail the test"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T14:04:45Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q17"
+    type: "decision"
+    phase: "idea"
+    scope: "slices"
+    kind: "question"
+    status: "settled"
+    opened_by: "idea"
+    replaces: "q11"
+    asked: "2026-12-14T14:04:45Z"
+    question: "How is the change cut?"
+    background: null
+    options:
+      a: "One slice: the test, the comments, the three generated forms, the help text of the flag and the comment of the sample"
+      b: "Two slices: the CRDs first, the sample and the command strings second"
+    pros:
+      a: "One test file is written once and locked once"
+      b: "The second slice is small and apart"
+    cons:
+      a: "One slice holds five kinds of file"
+      b: "The test would be written in one slice and changed in the next, after it is locked"
+    recommended: "a"
+    reason: "One test reads every place, and each edit is text only."
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "a"
+    predicted_outcome: "One task section"
+    answer:
+      choice: "a"
+      text: null
+      why: "One test reads every place, and each edit is text only."
+      by: "agent"
+      rule: null
+      at: "2026-12-14T14:04:45Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null

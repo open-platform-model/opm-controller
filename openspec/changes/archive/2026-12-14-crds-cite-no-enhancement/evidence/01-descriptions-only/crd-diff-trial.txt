@@ -1,0 +1,47 @@
+diff -r before/opmodel.dev_moduleinstances.yaml config/crd/bases/opmodel.dev_moduleinstances.yaml
+423c423
+<                   (enhancement 0015): a TransformerRegistration counts its
+---
+>                   : a TransformerRegistration counts its
+diff -r before/opmodel.dev_platforms.yaml config/crd/bases/opmodel.dev_platforms.yaml
+82c82
+<                         form. The platform module IS the resolution (enhancement 0010); there
+---
+>                         form. The platform module IS the resolution; there
+88c88
+<                         (enhancement 0019).
+---
+>                         .
+102c102
+<                   the subscribed version (enhancement 0010).
+---
+>                   the subscribed version.
+108c108
+<                   (core or a catalog) than the platform pins (enhancement 0019).
+---
+>                   (core or a catalog) than the platform pins.
+232c232
+<                   (enhancement 0006). The CLI reads it as the version-skew ceiling;
+---
+>                   . The CLI reads it as the version-skew ceiling;
+241c241
+<                   inputs it is a function of (enhancement 0015): this CR's
+---
+>                   inputs it is a function of: this CR's
+diff -r before/opmodel.dev_transformerregistrations.yaml config/crd/bases/opmodel.dev_transformerregistrations.yaml
+41c41
+<           (enhancement 0015); the first is a subscription in Platform.spec.registry.
+---
+>           ; the first is a subscription in Platform.spec.registry.
+44c44
+<           instance (enhancement 0015). A namespace cannot contain a dot, so the
+---
+>           instance. A namespace cannot contain a dot, so the
+81c81
+<                   refuses a non-catalog artifact structurally (enhancement 0015).
+---
+>                   refuses a non-catalog artifact structurally.
+88c88
+<                   cannot claim to be another provider (enhancement 0015).
+---
+>                   cannot claim to be another provider.
