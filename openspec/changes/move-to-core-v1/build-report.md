@@ -130,3 +130,12 @@ The leads and suggestions S1 and S3 of the first verify pass stay as leads: the 
 ### Answers
 
 - Answer: past | 7f676d8e116b30c910cffb61a7b03f8c9f3df309 | keep | shipped bump and test bumps of config/samples in one commit, owner's standing answer of 2026-12-13 on mixed pin classes | 2026-12-14T10:31Z
+- Answer: past | 57b7280c7e72a6dad9817a7d64ab1550f885ef16 | keep | commit has no scope, owner's standing answer of 2026-12-12 on branch commits with no scope | 2026-12-14T10:38Z
+
+### The second verify pass
+
+The second pass, on `a27a502b`, held no CRITICAL and no WARNING; the test command, the check command and the test lock passed. Its findings, all with the owner or the parent session:
+
+- Text, not fixed in this round (the owner's standing answer leaves leftover text to the parent session): `references/testing-and-lint.md:31` and the header of `.tasks/cascade/test.sh:10` still say that the full set needs or uses `gh`; R1 now fetches with `curl`.
+- Past commits with no standing answer, open: `18fe9be0` (title of 74 characters, over the limit), the merge commit `dfeeb739` (git's default merge text, not in the `type(scope): description` form), and the tests commit titles of `db7e8f29` and `2d88706a` (they say what the commit does, not what the tests cover).
+- Answered: the mixed pin classes of `7f676d8e`, and the commit `57b7280c` with no scope (the record above, written after the second pass).
