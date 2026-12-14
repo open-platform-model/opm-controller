@@ -1,0 +1,25 @@
+120c120
+< 	exported, err := object.Export(object.Resources(res.Compiled))
+---
+> 	exported, err := object.Export(res.Compiled)
+== internal/render/module.go
+4c4
+< 	"github.com/open-platform-model/library/opm/k8s/object"
+---
+> 	
+14c14
+< 	Resources []*object.Resource
+---
+> 	Resources []*kernel.Compiled
+== internal/render/kernel_module_renderer.go
+227c227
+< 		Resources:         object.Resources(out.Compiled),
+---
+> 		Resources:         out.Compiled,
+== internal/reconcile/converted.go
+116,117c116,117
+< 	if exportErr.Step == object.ExportDecode {
+< 		err = fmt.Errorf("converting %s to unstructured: %w", exportErr.Resource, exportErr.Err)
+---
+> 	if true {
+> 		err = fmt.Errorf("converting %s to unstructured: %w", exportErr.Component, exportErr.Err)
