@@ -30,7 +30,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
-	"github.com/open-platform-model/library/opm/k8s/object"
+	"github.com/open-platform-model/library/opm/kernel"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
@@ -69,15 +69,10 @@ func immutableConfigMapRenderResult(namespace, name, message string) *render.Ren
 		panic(fmt.Sprintf("compiling immutable stub ConfigMap: %v", cm.Err()))
 	}
 
-	resource := &object.Resource{
-		Value:       cm,
-		Instance:    name,
-		Component:   name,
-		Transformer: "kubernetes#simple",
-	}
+	resource := compiledObject(cm, name, name, "kubernetes#simple")
 
 	return &render.RenderResult{
-		Resources: []*object.Resource{resource},
+		Resources: []*kernel.Compiled{resource},
 	}
 }
 

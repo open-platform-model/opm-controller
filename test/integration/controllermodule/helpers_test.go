@@ -212,10 +212,8 @@ func render(dir, name, namespace, values string) ([]obj, error) {
 	}
 	out := make([]obj, 0, len(res.Compiled))
 	for _, c := range res.Compiled {
-		b, err := c.Value.MarshalJSON()
-		Expect(err).NotTo(HaveOccurred())
 		var m map[string]any
-		Expect(json.Unmarshal(b, &m)).To(Succeed())
+		Expect(json.Unmarshal(c.JSON, &m)).To(Succeed())
 		out = append(out, obj{Component: c.Component, Transformer: c.Transformer, Object: m})
 	}
 	return out, nil

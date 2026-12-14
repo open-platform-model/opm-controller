@@ -129,7 +129,7 @@ var _ = Describe("Render memory", func() {
 
 		last := renderer.lastResult()
 		Expect(last).NotTo(BeNil())
-		Expect(last.Resources).To(BeNil(), "the CUE-backed resources are dropped after conversion")
+		Expect(last.Resources).To(BeNil(), "the rendered resources are dropped after conversion")
 		Expect(last.RequiredContracts).To(ConsistOf(stubContract), "plain data on the result is untouched")
 
 		var mi releasesv1alpha1.ModuleInstance
@@ -161,7 +161,7 @@ var _ = Describe("Render memory", func() {
 
 		last := renderer.lastResult()
 		Expect(last).NotTo(BeNil())
-		Expect(last.Resources).To(BeNil(), "the CUE-backed resources are dropped after conversion")
+		Expect(last.Resources).To(BeNil(), "the rendered resources are dropped after conversion")
 		Expect(last.RequiredContracts).To(ConsistOf(stubContract), "plain data on the result is untouched")
 
 		var pkg releasesv1alpha1.ModulePackage

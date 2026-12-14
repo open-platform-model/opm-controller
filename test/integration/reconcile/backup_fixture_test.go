@@ -98,8 +98,7 @@ var _ = Describe("Backup fixture set (registry-backed)", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(res.Resources).To(HaveLen(1), "backup_provider renders its claim and nothing else")
 
-		claim, err := res.Resources[0].ToUnstructured()
-		Expect(err).NotTo(HaveOccurred())
+		claim := exportedObjects(res)[0].Object
 		Expect(claim.GetAPIVersion()).To(Equal("opmodel.dev/v1alpha1"))
 		Expect(claim.GetKind()).To(Equal("TransformerRegistration"))
 		Expect(claim.GetName()).To(Equal("default.backup-provider"),
@@ -168,15 +167,14 @@ var _ = Describe("Backup fixture set (registry-backed)", func() {
 			"the consumer's demand names the contract a claim's removal guard counts (enhancement 0015)")
 		Expect(res.Resources).To(HaveLen(1), "an emptyDir renders nothing; the backup policy is the one object")
 
-		obj := res.Resources[0]
-		Expect(obj.Kind()).To(Equal("ConfigMap"))
-		Expect(obj.Name()).To(Equal("backup-consumer-data-backup"))
+		obj := exportedObjects(res)[0]
+		u := obj.Object
+		Expect(u.GetKind()).To(Equal("ConfigMap"))
+		Expect(u.GetName()).To(Equal("backup-consumer-data-backup"))
 		registryPath, _, _ := strings.Cut(backup.ModulePath, "@")
 		Expect(obj.Transformer).To(HavePrefix(registryPath+"/transformers/backup-transformer@"),
 			"the backup catalog's transformer rendered it")
 
-		u, err := obj.ToUnstructured()
-		Expect(err).NotTo(HaveOccurred())
 		schedule, _, err := unstructured.NestedString(u.Object, "data", "schedule")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(schedule).To(Equal("0 3 * * *"), "the module's default schedule reaches the rendered policy")
@@ -252,8 +250,7 @@ func renderBackupClaim(
 	res, err := r.RenderModule(ctx, instance, namespace, provider.ModulePath, provider.Tag(), nil)
 	Expect(err).NotTo(HaveOccurred())
 	Expect(res.Resources).To(HaveLen(1), "backup_provider renders its claim and nothing else")
-	claim, err := res.Resources[0].ToUnstructured()
-	Expect(err).NotTo(HaveOccurred())
+	claim := exportedObjects(res)[0].Object
 
 	Expect(k8sClient.Create(ctx, claim)).To(Succeed())
 	DeferCleanup(removeClaim, claim.GetName())

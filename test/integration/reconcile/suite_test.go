@@ -29,6 +29,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"cuelang.org/go/cue"
 	"cuelang.org/go/cue/cuecontext"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/kubernetes/scheme"
@@ -41,6 +42,7 @@ import (
 	oerrors "github.com/open-platform-model/library/opm/errors"
 	"github.com/open-platform-model/library/opm/k8s/labels"
 	"github.com/open-platform-model/library/opm/k8s/object"
+	"github.com/open-platform-model/library/opm/kernel"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	"github.com/open-platform-model/opm-controller/internal/render"
@@ -199,16 +201,31 @@ func stubRenderResult(namespace string, values *releasesv1alpha1.RawValues) *ren
 		panic(fmt.Sprintf("compiling stub ConfigMap: %v", cm.Err()))
 	}
 
-	resource := &object.Resource{
-		Value:       cm,
-		Instance:    "test-module",
-		Component:   "hello",
-		Transformer: "kubernetes#simple",
-	}
+	resource := compiledObject(cm, "test-module", "hello", "kubernetes#simple")
 
 	return &render.RenderResult{
-		Resources: []*object.Resource{resource},
+		Resources: []*kernel.Compiled{resource},
 	}
+}
+
+// compiledObject is one rendered object as the kernel returns it: the JSON
+// that CUE exports for v, with the instance, component and transformer that
+// rendered it.
+func compiledObject(v cue.Value, instance, component, transformer string) *kernel.Compiled {
+	b, err := v.MarshalJSON()
+	if err != nil {
+		panic(fmt.Sprintf("exporting the stub object to JSON: %v", err))
+	}
+	return &kernel.Compiled{JSON: b, Instance: instance, Component: component, Transformer: transformer}
+}
+
+// exportedObjects reads the rendered objects of res with the library's one
+// export, in render order, failing the spec when an object does not decode.
+func exportedObjects(res *render.RenderResult) []object.Exported {
+	GinkgoHelper()
+	exported, err := object.Export(res.Resources)
+	Expect(err).NotTo(HaveOccurred())
+	return exported
 }
 
 // acquireErr marks cause as an acquisition failure (render.ErrAcquire), the

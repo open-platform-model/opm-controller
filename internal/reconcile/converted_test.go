@@ -8,6 +8,7 @@ import (
 
 	k8sinventory "github.com/open-platform-model/library/opm/k8s/inventory"
 	"github.com/open-platform-model/library/opm/k8s/object"
+	"github.com/open-platform-model/library/opm/kernel"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	"github.com/open-platform-model/opm-controller/internal/inventory"
@@ -15,23 +16,44 @@ import (
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
-func convertTestResource(t *testing.T, src string) *object.Resource {
+// convertTestTransformer is the transformer every test object of this file
+// names as the one that rendered it.
+const convertTestTransformer = "opmodel.dev/catalogs/opm/transformers/config-map@v4"
+
+// convertTestResource builds one rendered object as the kernel returns it:
+// the JSON that CUE exports for src, rendered by the component "web" of the
+// instance "app" with convertTestTransformer.
+func convertTestResource(t *testing.T, src string) *kernel.Compiled {
 	t.Helper()
 	v := cuecontext.New().CompileString(src)
 	if err := v.Err(); err != nil {
 		t.Fatalf("compiling %q: %v", src, err)
 	}
-	return &object.Resource{Value: v}
+	b, err := v.MarshalJSON()
+	if err != nil {
+		t.Fatalf("exporting %q to JSON: %v", src, err)
+	}
+	return &kernel.Compiled{JSON: b, Instance: "app", Component: "web", Transformer: convertTestTransformer}
+}
+
+// convertTestResources builds one rendered object per source, in order.
+func convertTestResources(t *testing.T, srcs ...string) []*kernel.Compiled {
+	t.Helper()
+	out := make([]*kernel.Compiled, 0, len(srcs))
+	for _, src := range srcs {
+		out = append(out, convertTestResource(t, src))
+	}
+	return out
 }
 
 // TestConvertRender_DropsResources checks that convertRender drops the
-// rendered CUE values on every exit, so a caller that releases its render
-// slot after convertRender never holds a build without a slot.
+// rendered resources on every exit, so a caller that releases its render
+// slot after convertRender holds no JSON of the render without a slot.
 func TestConvertRender_DropsResources(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
-		result := &render.RenderResult{Resources: []*object.Resource{
-			convertTestResource(t, `{apiVersion: "v1", kind: "ConfigMap", metadata: name: "a"}`),
-		}}
+		result := &render.RenderResult{Resources: convertTestResources(t,
+			`{apiVersion: "v1", kind: "ConfigMap", metadata: name: "a"}`,
+		)}
 		converted, err := convertRender(result)
 		if err != nil {
 			t.Fatalf("convertRender: %v", err)
@@ -45,16 +67,10 @@ func TestConvertRender_DropsResources(t *testing.T) {
 	})
 
 	t.Run("export failure", func(t *testing.T) {
-		result := &render.RenderResult{Resources: []*object.Resource{
-			convertTestResource(t, `{apiVersion: "v1", kind: "ConfigMap", metadata: name: string}`),
-		}}
+		result := &render.RenderResult{Resources: convertTestResources(t, `[{kind: "ConfigMap"}]`)}
 		_, err := convertRender(result)
-		var convErr *conversionError
-		if !errors.As(err, &convErr) {
-			t.Fatalf("want a conversionError for a non-concrete resource, got %v", err)
-		}
-		if convErr.reason != status.RenderFailedReason {
-			t.Fatalf("want reason %q, got %q", status.RenderFailedReason, convErr.reason)
+		if _, ok := errors.AsType[*conversionError](err); !ok {
+			t.Fatalf("want a conversionError for JSON that is not an object, got %v", err)
 		}
 		if result.Resources != nil {
 			t.Fatal("the rendered resources must be dropped on a conversion failure too")
@@ -64,26 +80,19 @@ func TestConvertRender_DropsResources(t *testing.T) {
 
 // TestConvertRender_OneExport checks that the digest and the apply objects
 // come from one export: the digest is the library's RenderDigest over
-// object.Export of the same resources, and the apply objects are that export's objects in input
-// order.
+// object.Export of the same compiled objects, and the apply objects are that
+// export's objects in input order.
 func TestConvertRender_OneExport(t *testing.T) {
-	srcs := []string{
+	compiled := convertTestResources(t,
 		`{apiVersion: "v1", kind: "Service", metadata: {name: "b", namespace: "x"}}`,
 		`{apiVersion: "v1", kind: "ConfigMap", metadata: {name: "a", namespace: "x"}, data: k: "v"}`,
-	}
-	build := func() []*object.Resource {
-		out := make([]*object.Resource, 0, len(srcs))
-		for _, src := range srcs {
-			out = append(out, convertTestResource(t, src))
-		}
-		return out
-	}
-	want, err := object.Export(build())
+	)
+	want, err := object.Export(compiled)
 	if err != nil {
 		t.Fatalf("object.Export: %v", err)
 	}
 
-	converted, err := convertRender(&render.RenderResult{Resources: build()})
+	converted, err := convertRender(&render.RenderResult{Resources: compiled})
 	if err != nil {
 		t.Fatalf("convertRender: %v", err)
 	}
@@ -94,77 +103,88 @@ func TestConvertRender_OneExport(t *testing.T) {
 	if got := converted.digest; got != wantDigest {
 		t.Fatalf("digest: got %q, want %q", got, wantDigest)
 	}
-	if len(converted.resources) != len(want) {
-		t.Fatalf("want %d apply objects, got %d", len(want), len(converted.resources))
+	if len(converted.resources) != 2 {
+		t.Fatalf("want 2 apply objects, got %d", len(converted.resources))
 	}
-	for i := range want {
-		if got, w := converted.resources[i].GetName(), want[i].Object.GetName(); got != w {
-			t.Fatalf("apply object %d: got %q, want %q (input order)", i, got, w)
+	for i, name := range []string{"b", "a"} {
+		if got := converted.resources[i].GetName(); got != name {
+			t.Fatalf("apply object %d: got %q, want %q (input order)", i, got, name)
 		}
 	}
 }
 
-// TestConvertRender_FailureMessages pins the reason and the exact message of
-// each export step's failure. The conversion is the only export of a
-// rendered resource, so these are the first report of a value that will not
-// export.
-func TestConvertRender_FailureMessages(t *testing.T) {
-	t.Run("marshal", func(t *testing.T) {
-		src := `{apiVersion: "v1", kind: "ConfigMap", metadata: name: string}`
-		_, cause := convertTestResource(t, src).MarshalJSON()
-		if cause == nil {
-			t.Fatal("want the non-concrete resource to fail its export")
-		}
-		_, err := convertRender(&render.RenderResult{Resources: []*object.Resource{convertTestResource(t, src)}})
-		var convErr *conversionError
-		if !errors.As(err, &convErr) {
-			t.Fatalf("want a conversionError, got %v", err)
-		}
-		if convErr.reason != status.RenderFailedReason {
-			t.Fatalf("want reason %q, got %q", status.RenderFailedReason, convErr.reason)
-		}
-		if want := "computing render digest: render digest: " + cause.Error(); err.Error() != want {
-			t.Fatalf("message:\n got %q\nwant %q", err.Error(), want)
-		}
-	})
-
-	t.Run("decode", func(t *testing.T) {
-		r := convertTestResource(t, `[{kind: "ConfigMap"}]`)
-		_, err := convertRender(&render.RenderResult{Resources: []*object.Resource{r}})
-		var convErr *conversionError
-		if !errors.As(err, &convErr) {
-			t.Fatalf("want a conversionError, got %v", err)
-		}
-		if convErr.reason != status.ApplyFailedReason {
-			t.Fatalf("want reason %q, got %q", status.ApplyFailedReason, convErr.reason)
-		}
-		want := "converting resources: converting " + r.String() +
-			" to unstructured: json: cannot unmarshal array into Go value of type map[string]interface {}"
-		if err.Error() != want {
-			t.Fatalf("message:\n got %q\nwant %q", err.Error(), want)
-		}
-	})
+// TestConvertRender_DecodeFailure pins the reason and the exact message of a
+// failed export: JSON of one compiled object that does not decode to an
+// object, and a nil entry, are apply failures named "converting resources"
+// that name the component and the transformer of that object. The rendered
+// resources are dropped.
+func TestConvertRender_DecodeFailure(t *testing.T) {
+	const prefix = `converting resources: converting the object of component "web", transformer "` +
+		convertTestTransformer + `" to unstructured: `
+	tests := []struct {
+		name     string
+		compiled func(t *testing.T) []*kernel.Compiled
+		want     string
+	}{
+		{
+			name:     "a list",
+			compiled: func(t *testing.T) []*kernel.Compiled { return convertTestResources(t, `[{kind: "ConfigMap"}]`) },
+			want:     prefix + "json: cannot unmarshal array into Go value of type map[string]interface {}",
+		},
+		{
+			name:     "a string",
+			compiled: func(t *testing.T) []*kernel.Compiled { return convertTestResources(t, `"ConfigMap"`) },
+			want:     prefix + "json: cannot unmarshal string into Go value of type map[string]interface {}",
+		},
+		{
+			name:     "null",
+			compiled: func(t *testing.T) []*kernel.Compiled { return convertTestResources(t, `null`) },
+			want:     prefix + "the JSON is not an object",
+		},
+		{
+			name: "a nil entry after a good object",
+			compiled: func(t *testing.T) []*kernel.Compiled {
+				return []*kernel.Compiled{
+					convertTestResource(t, `{apiVersion: "v1", kind: "ConfigMap", metadata: name: "a"}`),
+					nil,
+				}
+			},
+			want: `converting resources: converting the object of component "", transformer "" to unstructured: nil entry`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := &render.RenderResult{Resources: tt.compiled(t)}
+			_, err := convertRender(result)
+			convErr, ok := errors.AsType[*conversionError](err)
+			if !ok {
+				t.Fatalf("want a conversionError, got %v", err)
+			}
+			if convErr.reason != status.ApplyFailedReason {
+				t.Fatalf("want reason %q, got %q", status.ApplyFailedReason, convErr.reason)
+			}
+			if err.Error() != tt.want {
+				t.Fatalf("message:\n got %q\nwant %q", err.Error(), tt.want)
+			}
+			if result.Resources != nil {
+				t.Fatal("the rendered resources must be dropped on a decode failure")
+			}
+		})
+	}
 }
 
 // TestConvertRender_EntriesFromTheOneExport checks that the inventory entries
 // come from the same export as the apply objects: one entry per object, in
-// input order, equal to what the renderer's own export used to build, and
-// built after the rendered CUE values are dropped.
+// input order, equal to the entry of each object of object.Export over the
+// same compiled objects, and built after the rendered resources are dropped.
 func TestConvertRender_EntriesFromTheOneExport(t *testing.T) {
-	srcs := []string{
+	compiled := convertTestResources(t,
 		`{apiVersion: "apps/v1", kind: "Deployment", metadata: {name: "nginx", namespace: "default", labels: "component.opmodel.dev/name": "web"}}`,
 		`{apiVersion: "v1", kind: "Namespace", metadata: name: "team"}`,
 		`{apiVersion: "v1", kind: "ConfigMap", metadata: {name: "a", namespace: "x"}, data: k: "v"}`,
-	}
-	build := func() []*object.Resource {
-		out := make([]*object.Resource, 0, len(srcs))
-		for _, src := range srcs {
-			out = append(out, convertTestResource(t, src))
-		}
-		return out
-	}
+	)
 
-	result := &render.RenderResult{Resources: build()}
+	result := &render.RenderResult{Resources: compiled}
 	converted, err := convertRender(result)
 	if err != nil {
 		t.Fatalf("convertRender: %v", err)
@@ -172,24 +192,17 @@ func TestConvertRender_EntriesFromTheOneExport(t *testing.T) {
 	if result.Resources != nil {
 		t.Fatal("the rendered resources must be dropped once converted")
 	}
-	if len(converted.entries) != len(srcs) {
-		t.Fatalf("want %d entries, got %d", len(srcs), len(converted.entries))
-	}
-	for i, obj := range converted.resources {
-		if want := inventory.FromEntry(k8sinventory.NewEntry(obj)); converted.entries[i] != want {
-			t.Fatalf("entry %d: got %+v, want %+v", i, converted.entries[i], want)
-		}
+	if len(converted.entries) != 3 {
+		t.Fatalf("want 3 entries, got %d", len(converted.entries))
 	}
 
-	// The renderer used to build the entries from a second export of each
-	// resource; the one export must yield the same entries.
-	for i, r := range build() {
-		u, err := r.ToUnstructured()
-		if err != nil {
-			t.Fatalf("ToUnstructured: %v", err)
-		}
-		if want := inventory.FromEntry(k8sinventory.NewEntry(u)); converted.entries[i] != want {
-			t.Fatalf("entry %d differs from the second-export entry: got %+v, want %+v", i, converted.entries[i], want)
+	exported, err := object.Export(compiled)
+	if err != nil {
+		t.Fatalf("object.Export: %v", err)
+	}
+	for i, e := range exported {
+		if want := inventory.FromEntry(k8sinventory.NewEntry(e.Object)); converted.entries[i] != want {
+			t.Fatalf("entry %d: got %+v, want %+v", i, converted.entries[i], want)
 		}
 	}
 
@@ -197,6 +210,9 @@ func TestConvertRender_EntriesFromTheOneExport(t *testing.T) {
 		Group: "apps", Kind: "Deployment", Version: "v1", Namespace: "default", Name: "nginx", Component: "web",
 	}); converted.entries[0] != want {
 		t.Fatalf("deployment entry: got %+v, want %+v", converted.entries[0], want)
+	}
+	if want := (releasesv1alpha1.InventoryEntry{Kind: "Namespace", Version: "v1", Name: "team"}); converted.entries[1] != want {
+		t.Fatalf("namespace entry: got %+v, want %+v", converted.entries[1], want)
 	}
 }
 
@@ -216,6 +232,56 @@ func TestRenderDigestFailure(t *testing.T) {
 	}
 }
 
+// TestConvertRender_RenderDigestIsOrderIndependent pins that the same
+// rendered objects in another order record the same render digest.
+func TestConvertRender_RenderDigestIsOrderIndependent(t *testing.T) {
+	const (
+		service   = `{apiVersion: "v1", kind: "Service", metadata: {name: "b", namespace: "x"}, spec: ports: [{port: 80}]}`
+		configMap = `{apiVersion: "v1", kind: "ConfigMap", metadata: {name: "a", namespace: "x"}, data: k: "v"}`
+	)
+	digestOf := func(srcs ...string) string {
+		t.Helper()
+		converted, err := convertRender(&render.RenderResult{Resources: convertTestResources(t, srcs...)})
+		if err != nil {
+			t.Fatalf("convertRender: %v", err)
+		}
+		return converted.digest
+	}
+	forward := digestOf(service, configMap)
+	if forward == "" {
+		t.Fatal("want a render digest")
+	}
+	if reversed := digestOf(configMap, service); reversed != forward {
+		t.Fatalf("object order moved the render digest: %q vs %q", reversed, forward)
+	}
+}
+
+// TestConvertRender_RenderDigestFollowsContent pins that a change of an
+// object's name, spec or a label other than managed-by moves the render
+// digest.
+func TestConvertRender_RenderDigestFollowsContent(t *testing.T) {
+	digestOf := func(src string) string {
+		t.Helper()
+		converted, err := convertRender(&render.RenderResult{Resources: convertTestResources(t, src)})
+		if err != nil {
+			t.Fatalf("convertRender: %v", err)
+		}
+		return converted.digest
+	}
+	base := digestOf(`{apiVersion: "v1", kind: "Service", metadata: {name: "a", namespace: "x", labels: app: "web"}, spec: ports: [{port: 80}]}`)
+	for name, src := range map[string]string{
+		"name":  `{apiVersion: "v1", kind: "Service", metadata: {name: "b", namespace: "x", labels: app: "web"}, spec: ports: [{port: 80}]}`,
+		"spec":  `{apiVersion: "v1", kind: "Service", metadata: {name: "a", namespace: "x", labels: app: "web"}, spec: ports: [{port: 81}]}`,
+		"label": `{apiVersion: "v1", kind: "Service", metadata: {name: "a", namespace: "x", labels: app: "api"}, spec: ports: [{port: 80}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if digestOf(src) == base {
+				t.Fatalf("a changed %s must move the render digest", name)
+			}
+		})
+	}
+}
+
 // TestConvertRender_RenderDigestIgnoresTheRuntimeName pins that the render
 // digest the controller records leaves out the managed-by value, so the cli
 // (opm-cli) and the controller (opm-controller) digest one render alike, while
@@ -224,7 +290,7 @@ func TestConvertRender_RenderDigestIgnoresTheRuntimeName(t *testing.T) {
 	digestWith := func(labels string) string {
 		t.Helper()
 		src := `{apiVersion: "v1", kind: "ConfigMap", metadata: {name: "a", namespace: "x", labels: {` + labels + `}}}`
-		converted, err := convertRender(&render.RenderResult{Resources: []*object.Resource{convertTestResource(t, src)}})
+		converted, err := convertRender(&render.RenderResult{Resources: convertTestResources(t, src)})
 		if err != nil {
 			t.Fatalf("convertRender: %v", err)
 		}

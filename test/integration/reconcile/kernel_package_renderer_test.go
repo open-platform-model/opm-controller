@@ -123,13 +123,12 @@ var _ = Describe("KernelPackageRenderer Integration", func() {
 					"the %s fixture must render to at least one resource", pkg)
 				Expect(store.Leased()).To(BeEmpty(), "the render releases its lease on return")
 
-				for _, r := range res.Resources {
-					Expect(r.Instance).NotTo(BeEmpty(), "resource %s missing instance provenance", r)
-					Expect(r.Component).NotTo(BeEmpty(), "resource %s missing component provenance", r)
-					Expect(r.Transformer).NotTo(BeEmpty(), "resource %s missing transformer provenance", r)
+				for _, e := range exportedObjects(res) {
+					u := e.Object
+					Expect(e.Instance).NotTo(BeEmpty(), "resource %s missing instance provenance", u.GetName())
+					Expect(e.Component).NotTo(BeEmpty(), "resource %s missing component provenance", u.GetName())
+					Expect(e.Transformer).NotTo(BeEmpty(), "resource %s missing transformer provenance", u.GetName())
 
-					u, err := r.ToUnstructured()
-					Expect(err).NotTo(HaveOccurred())
 					got := u.GetLabels()
 					Expect(got).NotTo(BeNil(), "rendered resource %s must carry labels", u.GetName())
 					Expect(got[labels.ManagedBy]).To(Equal(labels.ManagedByController),

@@ -41,7 +41,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
-	"github.com/open-platform-model/library/opm/k8s/object"
+	"github.com/open-platform-model/library/opm/kernel"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	"github.com/open-platform-model/opm-controller/internal/apply"
@@ -78,8 +78,8 @@ func (r *actionRecorder) withReason(reason string) []recordedEvent {
 
 // claimResources renders one PersistentVolumeClaim per name, owned by the
 // stub instance like namedConfigMapRenderResult's ConfigMaps.
-func claimResources(names ...string) []*object.Resource {
-	out := make([]*object.Resource, 0, len(names))
+func claimResources(names ...string) []*kernel.Compiled {
+	out := make([]*kernel.Compiled, 0, len(names))
 	for _, name := range names {
 		out = append(out, classedClaimResource(name, ""))
 	}
@@ -89,7 +89,7 @@ func claimResources(names ...string) []*object.Resource {
 // classedClaimResource renders one PersistentVolumeClaim. A storageClass that is
 // not empty sets spec.storageClassName, which the API server refuses to
 // change on a live claim.
-func classedClaimResource(name, storageClass string) *object.Resource {
+func classedClaimResource(name, storageClass string) *kernel.Compiled {
 	class := ""
 	if storageClass != "" {
 		class = fmt.Sprintf("storageClassName: %q", storageClass)
@@ -119,7 +119,7 @@ func classedClaimResource(name, storageClass string) *object.Resource {
 	if v.Err() != nil {
 		panic(fmt.Sprintf("compiling stub PersistentVolumeClaim: %v", v.Err()))
 	}
-	return &object.Resource{Value: v, Instance: name, Component: name, Transformer: "kubernetes#simple"}
+	return compiledObject(v, name, name, "kubernetes#simple")
 }
 
 // renderWithClassedClaim is a render of the named ConfigMaps and one

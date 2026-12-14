@@ -544,8 +544,7 @@ func renderRegistryAuthParts(projectDir, secret string) string {
 	Expect(err).NotTo(HaveOccurred(), "rendering the controller module")
 
 	for _, c := range res.Compiled {
-		b, err := c.Value.MarshalJSON()
-		Expect(err).NotTo(HaveOccurred())
+		b := c.JSON
 		var o struct {
 			Kind     string `json:"kind"`
 			Metadata struct {

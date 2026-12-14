@@ -37,7 +37,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
-	"github.com/open-platform-model/library/opm/k8s/object"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	"github.com/open-platform-model/opm-controller/internal/apply"
@@ -85,12 +84,7 @@ func deploymentRenderResult() *render.RenderResult {
 	if dep.Err() != nil {
 		panic(fmt.Sprintf("compiling stub Deployment: %v", dep.Err()))
 	}
-	result.Resources = append(result.Resources, &object.Resource{
-		Value:       dep,
-		Instance:    "test-module",
-		Component:   "web",
-		Transformer: "kubernetes#simple",
-	})
+	result.Resources = append(result.Resources, compiledObject(dep, "test-module", "web", "kubernetes#simple"))
 	return result
 }
 
