@@ -194,6 +194,14 @@ var _ = Describe("Backup fixture set (registry-backed)", func() {
 		store := generatedPlatformStore(k, registry)
 		claim := renderBackupClaim(k, store, registry, "backup-provider-field")
 
+		fixtureRoot, err := fixtures.CatalogDir()
+		Expect(err).NotTo(HaveOccurred())
+		fixtureCore := readModFile(filepath.Join(fixtureRoot, "backup", "cue.mod", "module.cue")).Deps[coreModulePath]
+		Expect(fixtureCore).NotTo(BeNil(), "the backup catalog fixture requires %s", coreModulePath)
+		Expect(semver.Compare(fixtureCore.Version, "v"+schema.ProvidesSince)).To(BeNumerically(">=", 0),
+			"premise: the backup fixture tree pins core %s, older than ProvidesSince %s, "+
+				"so the catalog it builds carries no provides field", fixtureCore.Version, schema.ProvidesSince)
+
 		dir := backupCatalogPinnedTo(backup, "v"+schema.ProvidesSince)
 		cat, err := k.AcquireCatalogFromDir(ctx, dir)
 		Expect(err).NotTo(HaveOccurred())
@@ -223,9 +231,9 @@ var _ = Describe("Backup fixture set (registry-backed)", func() {
 
 // renderBackupClaim renders backup_provider as the named instance in the
 // default namespace, creates its claim and the provider instance whose
-// inventory owns it, and removes both when the spec ends. The instance name
-// keeps each spec's claim distinct; the cleanup keeps either spec from being
-// refused DuplicateClaim by the other's claim on the same catalog.
+// inventory owns it, and removes both when the spec ends. The cleanup keeps a
+// later spec from being refused DuplicateClaim by this spec's claim on the
+// same catalog.
 func renderBackupClaim(
 	k *kernel.Kernel,
 	store *platformstore.Store,

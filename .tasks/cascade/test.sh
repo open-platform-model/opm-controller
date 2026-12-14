@@ -478,15 +478,16 @@ else
 fi
 
 # R1: the org workflow repo records this repo's cascade files at the pinned commit. Reads the one
-# pinned .github commit from the workflows, fetches wiring/lib.sh at that commit, takes the
+# pinned .github commit from the workflows, fetches wiring/lib.sh at that commit (the org repo is
+# public: plain curl, no GitHub token, no gh), takes the
 # opm-controller lines of mirror_sources, and compares each sha256 with the file in the tree.
 r1_pins=$(cd "$repo" && grep -rhoE '(open-platform-model/\.github/[^@ ]+@|ref: )[0-9a-f]{40}( # \.github)?' .github/workflows |
   grep -oE '[0-9a-f]{40}' | LC_ALL=C sort -u)
 r1_sha=$r1_pins
 if [ -z "$r1_pins" ] || [ "$(printf '%s\n' "$r1_pins" | wc -l)" != 1 ]; then
   fail "R1 the pinned commit records the tree's cascade files" "the workflows do not name exactly one .github commit: $(printf '%s' "$r1_pins" | tr '\n' ' ')"
-elif ! gh api -H 'Accept: application/vnd.github.raw' \
-    "repos/open-platform-model/.github/contents/.github/scripts/cascade/wiring/lib.sh?ref=$r1_sha" \
+elif ! curl -fsSL \
+    "https://raw.githubusercontent.com/open-platform-model/.github/$r1_sha/.github/scripts/cascade/wiring/lib.sh" \
     >"$TMP/r1.lib.sh" 2>"$TMP/r1.err"; then
   fail "R1 the pinned commit records the tree's cascade files" "could not fetch wiring/lib.sh at $r1_sha" "$TMP/r1.err"
 else
