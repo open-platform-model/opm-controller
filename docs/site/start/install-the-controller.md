@@ -95,7 +95,7 @@ The controller is itself an OPM module, `opmodel.dev/modules/opm_controller`, pu
          version: "4.Y.Z"
    ```
 
-   Replace `4.Y.Z` with a published build of the opm catalog, such as the newest on the [opm catalog](/catalogs/opm/4/) page.
+   Replace `4.Y.Z` with a published build of the opm catalog, `4.9.0` or later, such as the newest on the [opm catalog](/catalogs/opm/4/) page. The controller builds on core 1, and an older catalog build gives `BuildFailed` or `output is not concrete`.
 
    Apply it:
 

@@ -52,7 +52,7 @@ Workspace registry policy applies: reads of `opmodel.dev/*` resolve from GHCR. T
 The three skew specs (`test/integration/reconcile/skew_test.go`) and the generation-defect spec (`internal/controller/platform_controller_test.go`) pin the platform to a catalog build older than the fixtures' build. That older build is `4.9.0`, the first catalog on core 1.
 
 - While the fixtures' catalog is `4.9.0`, no older build exists. The specs skip with "no catalog build older than 4.9.0 exists to skew against", also under `OPM_TEST_REGISTRY_FORCE=1`. A plain skip is no missing prerequisite, so the force flag does not fail it.
-- They run once the fixtures' catalog is newer than `4.9.0`. `OPM_TEST_SKEWED_CATALOG_VERSION` overrides the older build for a seeded registry.
+- They run once the fixtures' catalog is newer than `4.9.0`. `OPM_TEST_SKEWED_CATALOG_VERSION` overrides the older build of the three skew specs for a seeded registry. The generation-defect spec uses the constant `4.9.0` and ignores the variable.
 - The made error value in `internal/reconcile/resolution_test.go` proves meanwhile how a skew error becomes a status.
 
 ## Shared scripts
