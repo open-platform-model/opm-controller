@@ -4,7 +4,7 @@ Base: main
 
 The local branch `main` of the build's checkout was behind `origin/main` (`377f3a22`), so every range of the build used `origin/main`.
 
-This report covers slice S1 only. The parent session asked the build to stop after S1: slice S2 pins a commit of the org workflow repo that does not exist yet. The run that builds S2 resumes at S2, step (a), and writes this file again for the whole build. No docs pass has run yet: it runs after the last slice.
+The build ran in two runs of one session. The first run built slice S1 and stopped on purpose: the parent session asked for a stop after S1, because slice S2 pins a commit of the org workflow repo that did not exist yet. That run committed an earlier form of this report (`046218c7`), for S1 only. The second run resumed at slice S2, step (a), after the partner change merged as `cfb13749` on the `main` of the org workflow repo. Before S2 started, the session compared the four checksums that `cfb13749` records for this repo with the tree, and all four were equal. The branch was not behind `origin/main`, so no merge ran. This report covers the whole build.
 
 ## Slices and commits
 
@@ -14,14 +14,21 @@ This report covers slice S1 only. The parent session asked the build to stop aft
 | S1 | `2b92fb15` | `test(fixtures): move the fixtures to core 1.2.0 and catalog 4.9.0` | tests commit (the fixtures) |
 | S1 | `2d88706a` | `test(controller): derive the login test versions from the fixture` | tests commit (dispute correction) |
 | S1 | `7f676d8e` | `feat(controller)!: build the controller on core 1.2.0` | code commit |
-| S2 | none | | not started |
+| S1 | `046218c7` | `docs(openspec): record the build of slice 1 of move-to-core-v1` | the report of the stop after S1 |
+| S2 | `9c7f01a9` | `test(cascade): check the recorded cascade files at the pinned commit` | tests commit |
+| S2 | `60c672dd` | `ci(deps): pin the cascade to .github cfb1374` | code commit |
+
+The docs commit: `651d841d`, `docs(cascade): count seven references and the recorded files check`. It changed `references/release-cascade.md` (seven cascade references in six workflow files, with `cite-lint.yml` in the list; the full set checks the checksums recorded at the pin) and `references/testing-and-lint.md` (one bullet on the full set of the cascade suite).
 
 ## Decisions of the build session
 
 - **The fixtures have a tests commit of their own.** The test-file patterns of the repo include `test/**` and `**/testdata/**`. Tasks 1.6, 1.7, 1.9, 1.10 and 1.11 and the fixtures part of 1.14 change files under `test/fixtures/`, and they need the code of the slice first (the cascade scripts). So the code step of S1 ran in two parts with fresh writers, as the library build of the same road did. After the first part, the session checked every changed line under `test/` by a script: import lines of the core path, core keys and their versions, catalog pins, fixture versions in `identity/` and `moduleinstance.yaml`, `CatalogVersion()`, header comments that name the core path, and the fixtures README. It committed those 44 files with the trailer of the slice. The second part worked under the test lock against the newest tests commit.
 - **The first tests commit holds the test part of the cascade patch.** The test writer applied the patch with `git apply --include` for `.tasks/cascade/test.sh` and the two `testdata` files; the code writer applied the rest. The six sha256 values of the design hold.
 - **The session ran task 1.11 itself.** The briefs of the writers forbid every publish. The session started its own registry, seeded it and ran `task examples:consumers FIX=1`, then the two checks of the task. It wrote no file by hand.
-- **The local registry.** A registry that this build did not start ran at `localhost:5000`. The build did not use it. It started its own registry, `registry:2`, as container `52c6fd51a865` (`ctl-move-build-registry`) on `127.0.0.1:5055`, and stopped and removed it after the code commit. The mixed mapping of the build was `testing.opmodel.dev=localhost:5055+insecure,opmodel.dev=ghcr.io/open-platform-model,registry.cue.works`. The seed published 8 fixtures under `testing.opmodel.dev` only.
+- **The local registry.** A registry that this build did not start ran at `localhost:5000`. The build did not use it. In S1 it started its own registry, `registry:2`, as container `52c6fd51a865` (`ctl-move-build-registry`) on `127.0.0.1:5055`, and stopped and removed it after the code commit of S1. In S2 it started a second one as container `59db3b6798ad` (`ctl-move-build-registry-s2`) on `127.0.0.1:5056`, seeded it from the tree, and stopped and removed it after verify. The mixed mapping was `testing.opmodel.dev=localhost:<port>+insecure,opmodel.dev=ghcr.io/open-platform-model,registry.cue.works`. Each seed published 8 fixtures under `testing.opmodel.dev` only.
+- **S2 in one tests commit and one code commit.** Task 2.1 added the case R1 to the full set of `.tasks/cascade/test.sh`. `test.sh` matches no test-file pattern, so the test lock of S2 compared it by its path. Task 2.2 moved the seven references to `cfb13749`. `.tasks/cascade/wiring-check.sh` was already a byte copy of the file at `cfb13749` (`cmp` exit 0), so no copy was needed.
+- **The red check of S2.** R1 failed naming `.tasks/cascade/pins.sh` and `.tasks/cascade/cascade.sh`: the workflows pinned `70abeb08`, whose recorded checksums are of the files before this change.
+- **The scanner.** `task workflows:scan` needs zizmor 1.33.1 on `PATH`. The code writer of S2 installed it with `task workflows:scan:install` into a scratch folder (checksum checked) and put that folder first on `PATH`.
 - **The red check of S1.** `required_values_test.go` failed with `cannot find module providing package opmodel.dev/core@v1`: the module text was on core 1 and the kernel was still on core 2. The session took that as the right reason, as the library build did. The backup acceptance spec failed at its premise (the fixture was still on core 2). The skew specs and the generation-defect spec failed at their assertions, because `CatalogVersion()` was still `4.8.0`. The offline cascade suite failed with `catalog v4.8.0 pins no opmodel.dev/core@v2`.
 - **Guard tests.** The made core literals of the two `warnings_test.go` files and of the three `transformerregistration_*_test.go` files passed before the code. They guard the behaviour of build compatibility, contracts and warnings on made values, which stays. No break check ran for them: each is an existing test whose assertions did not change, only its made values.
 - **The dispute ruling.** The ruling rests on a written rule of the repo, `references/fixtures.md` ("never a literal"), because no requirement of `openspec/specs` covers the disputed spec. The method sends a dispute that the spec does not settle to the owner. The session took the written rule of the repo as the settling text and did not ask. The owner sees it here.
@@ -38,9 +45,13 @@ This report covers slice S1 only. The parent session asked the build to stop aft
 - Dispute writer. The three versions are patch+1 to patch+3 of the fixture's version, parsed with `fmt.Sscanf`, with no new helper in `test/fixtures/` (question: how to derive versions that differ from the fixture's).
 - Code writer, part 2. The release-cascade doc gains one bullet: the commit of the org workflow repo also moves with a change of a recorded cascade file. The count of the references stays for S2 (question: which text). The older build of the skew specs is documented as `4.9.0` (question: which value). The record reused the throwaway spec of the trial, outside the repo, so the values compare with the trial (question: which hash method).
 
+- S2 test writer. R1 sits in the full set only, after the offline exit (question: which set holds the case). Every `.github` commit that the workflows name must be one commit, or R1 fails (question: which commit is "the pinned SHA"). R1 fetches `wiring/lib.sh` at the pin with `gh api` (question: how to read the org workflow repo at a commit). R1 reads the files of the working tree (question: which tree).
+- S2 code writer. Only the seven pinned references move; the two `ref: main` checkouts of this repo in `module-deps.yml` stay (question: which `ref:` lines are pins). No comment named the old commit (question: do comments need a change).
+- Docs writer. "all six" in `references/release-cascade.md` counted references, so it becomes seven references in six files, with `cite-lint.yml` as the reference that the list left out (question: references or files).
+
 ## Bugs, fix slices and leads
 
-None.
+- Lead, not fixed: the job "Cascade task tests (all scenarios)" in `.github/workflows/cascade-task.yml` runs the full set with no `GH_TOKEN` in its environment, and R1 fetches with `gh api`. The session did not check whether `gh` works there without the variable. The run of that job on the pull request shows it.
 
 ## How the pins moved
 
@@ -61,18 +72,25 @@ None.
 Each check ran alone, and the session read its exit code.
 
 - Before the first slice: `task check:commit` exit 0 (`Totals: 62 passed, 0 failed`); `task dev:test` with `OPM_TEST_REGISTRY_FORCE=1` on the GHCR mapping exit 0, every package ok.
-- Test lock after the code step: no test file differs from `2d88706a`.
+- Test lock after the code step of S1: no test file differs from `2d88706a`. Test lock after the code step of S2: no test file and not `.tasks/cascade/test.sh` differs from `9c7f01a9`.
 - Task 1.12 (code writer): `go test` of every package but e2e against the build's registry: exit 0. `test/integration/reconcile`: 199 passed, 4 skipped. Skips: the three skew specs and the generation-defect spec, each "no catalog build older than 4.9.0 exists to skew against", and the old skip in `status_tracking_test.go` ("owned by the add-cross-namespace-source-grants change").
 - Task 1.15 (code writer): `task dev:fmt` exit 0, `task dev:vet` exit 0, `task dev:lint` exit 0 (`0 issues.`), `task dev:test` against the build's registry exit 0, `CASCADE_TEST_SET=offline task -x deps:cascade:test` exit 0 (17 of 17), `task cascade:wiring:check` exit 0, `task controller-module:release-check:test` exit 0, `task docs:bundle:check` exit 0 (`opm-controller OK (10 pages)`).
-- At the code commit (session): `task dev:test` against the build's registry exit 0, every package ok; `task check:commit` exit 0 (`0 issues.`, `Totals: 62 passed, 0 failed`).
+- At the code commit of S1 (session): `task dev:test` against the build's registry exit 0, every package ok; `task check:commit` exit 0 (`0 issues.`, `Totals: 62 passed, 0 failed`).
+- S2, task 2.2 (code writer): `task cascade:wiring:check` exit 0 (`cascade wiring: ok, .github cfb13749baf23b65deeedc1331f68d22231c42ea (.github main)`); `task workflows:scan` exit 0 (`No findings to report.`), after the install of the pinned zizmor.
+- S2, task 2.3 (code writer): `task dev:fmt`, `task dev:vet`, `task dev:lint` (`0 issues.`) and `task dev:test` against the build's second registry, each exit 0; `task deps:release-check` exit 0 (`release-pin-check: ok`); `CASCADE_TEST_SET=offline task -x deps:cascade:test` exit 0, no FAIL.
+- The full set of the cascade suite, `task -x deps:cascade:test`: run 1, with no `CASCADE_RESOLVER_REAL`, exit 0: PASS for the four pre-checks, S1, S3, S3b, S6, S7, S8, S9, S11, S12, M1 to M5, R1 ("the pinned commit records the tree's cascade files"), S2, S4 and S10; `SKIP S5: CASCADE_RESOLVER_REAL is not set`. Run 2, with `CASCADE_RESOLVER_REAL` on the resolver of `cfb13749`, exit 0: the same PASS lines, S5 passes, M5 checks its title, no SKIP and no FAIL.
+- At the code commit of S2 (session): `task dev:test` against the second registry exit 0, all 20 packages ok; `task check:commit` exit 0 (`0 issues.`, `Totals: 62 passed, 0 failed`).
+- After the docs commit (session): `task dev:test` against the second registry exit 0, all 20 packages ok; `task check:commit` exit 0.
 - Failed checks: the first code writer of part 2 stopped at task 1.12 on the disputed test above. No red check, test lock or check command failed. The two specs of `test/integration/reconcile` that fail now and then (open-platform-model/opm-controller#356) did not fail in any run.
 - golangci-lint: the repo's own task built `v2.14.0-custom-gcl` with Go 1.27.5 into `bin/`. `GOTOOLCHAIN` was not set.
 
 Project rules: i2c.yaml repo.rules.commit, i2c.yaml repo.rules.release, AGENTS.md ## Text rules
 
-Check command: `task check:commit`, exit 0 at the code commit
+Check command: `task check:commit`, exit 0 at each code commit and at the docs commit
 
-The docs pass has not run: it runs after the last slice.
+## Stops of the build
+
+- After S1, on purpose: the parent session asked for it, because S2 waited for the partner change in the org workflow repo. The build resumed at S2, step (a), in the same session, after the parent session named `cfb13749`. This report holds the assumptions, failed checks and the disputed test of both runs.
 
 ### Answers
 
