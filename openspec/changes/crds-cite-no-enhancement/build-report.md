@@ -111,4 +111,4 @@ Verify found two points on the new test file and one suggestion. No fix round ra
 
 - The test fails when `api/v1alpha1` or `cmd` holds no Go file that is not a test file, and the plan asked for that only for the generated forms and the samples. The behaviour stays, for the same reason: a moved folder must not let the test pass with nothing read. The delta spec and the design now say it.
 - The design sketch of `stringHits` now shows the signature that the test has.
-- The test uses the standard library, as the plan says, and the testing guide of the repo names Ginkgo and Gomega as the style. This point goes to the owner at the result gate.
+- The test uses the standard library, as the plan says, and the testing guide of the repo names Ginkgo and Gomega as the style. This point went to the owner at the result gate. The owner's answer: the test keeps plain `testing`, and the guide says that Ginkgo is the style of the suites. `references/testing-and-lint.md` now says so.
