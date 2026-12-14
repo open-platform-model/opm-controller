@@ -18,7 +18,7 @@ jobs:
     name: Cite lint
     permissions:
       contents: read
-    uses: open-platform-model/.github/.github/workflows/cite-lint.yml@70abeb08e168b4c091c4d50542e1c8182d7aa4ee # .github main
+    uses: open-platform-model/.github/.github/workflows/cite-lint.yml@cfb13749baf23b65deeedc1331f68d22231c42ea # .github main
     with:
       paths: .
       exclude: |

@@ -21,7 +21,7 @@ jobs:
     permissions:
       statuses: write
       actions: write
-    uses: open-platform-model/.github/.github/workflows/cascade-gates.yml@70abeb08e168b4c091c4d50542e1c8182d7aa4ee # .github main
+    uses: open-platform-model/.github/.github/workflows/cascade-gates.yml@cfb13749baf23b65deeedc1331f68d22231c42ea # .github main
     with:
       g2-mode: ${{ vars.CASCADE_G2_MODE || 'warn' }}
       g3-mode: ${{ vars.CASCADE_G3_MODE || 'warn' }}
