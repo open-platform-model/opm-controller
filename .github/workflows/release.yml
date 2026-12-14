@@ -693,8 +693,10 @@ jobs:
         run: |
           "${TOOLS}/hack/controller-module/publish.sh" "${MODULE_VERSION}" >> "${GITHUB_OUTPUT}"
 
-  # The install manifest rendered from the published module, attached to the
-  # module's draft. A job of its own, so "Re-run failed jobs" after a failed
+  # The install manifest rendered from the published module by the renderer of
+  # the checked-out tag (hack/controller-module/manifest, with the kernel that
+  # the tag's go.mod pins; no opm CLI renders), attached to the module's
+  # draft. A job of its own, so "Re-run failed jobs" after a failed
   # render or upload never goes back through the publish.
   module-manifest:
     name: Attach the controller module's install manifest
@@ -704,12 +706,14 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write # gh release upload
-      packages: read # opm module build from GHCR
+      packages: read # the renderer reads the module from GHCR
     env:
       MODULE_TAG: ${{ needs.module-target.outputs.tag }}
       MODULE_VERSION: ${{ needs.module-target.outputs.version }}
       SCRIPTS_REF: ${{ needs.module-target.outputs.scripts_ref }}
-      OPM_REGISTRY: 'opmodel.dev=ghcr.io/open-platform-model,registry.cue.works'
+      # opmodel.dev (the module, core and the catalogs) resolves to GHCR; the
+      # renderer's kernel reads CUE_REGISTRY.
+      CUE_REGISTRY: 'opmodel.dev=ghcr.io/open-platform-model,registry.cue.works'
     steps:
       - name: Checkout the module release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -743,13 +747,6 @@ jobs:
           # A publishing job never restores the Actions cache.
           cache: false
 
-      - name: Install opm
-        run: |
-          v=$(tr -d '[:space:]' < .opm-cli-version)
-          [[ $v =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
-            || { echo "::error file=.opm-cli-version::not a cli tag: '$v'"; exit 1; }
-          go install "github.com/open-platform-model/cli/cmd/opm@${v}"
-
       - name: Log in to GHCR
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
@@ -760,14 +757,12 @@ jobs:
       # The published version, rendered from the registry at its #config
       # defaults (never debugValues) with no cluster: the kubectl manifest. It
       # must name the controller image by the tag and digest the module names.
+      # The renderer is the tag's own, so a recovery run renders with the
+      # tag's kernel pin; only the two checks below come from TOOLS.
       - name: Render the install manifest from the published module
-        env:
-          KUBECONFIG: /nonexistent
         run: |
           mkdir -p "${RUNNER_TEMP}/module"
-          opm module build opmodel.dev/modules/opm_controller --version "${MODULE_VERSION}" \
-            --name opm-controller -n opm-system \
-            -f hack/controller-module/defaults.cue > "${RUNNER_TEMP}/module/install.yaml"
+          go run ./hack/controller-module/manifest/cmd --version "${MODULE_VERSION}" > "${RUNNER_TEMP}/module/install.yaml"
           "${TOOLS}/hack/controller-module/manifest-order.sh" "${RUNNER_TEMP}/module/install.yaml"
           "${TOOLS}/hack/controller-module/manifest-image.sh" "${RUNNER_TEMP}/module/install.yaml"
 

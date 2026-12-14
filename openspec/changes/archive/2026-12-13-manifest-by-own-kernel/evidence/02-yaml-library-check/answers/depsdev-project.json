@@ -1,0 +1,1 @@
+{"url": "https://api.deps.dev/v3/projects/github.com%2Fyaml%2Fgo-yaml", "request": null, "status": 200, "body": "{\"projectKey\":{\"id\":\"github.com/yaml/go-yaml\"}, \"openIssuesCount\":118, \"starsCount\":579, \"forksCount\":104, \"license\":\"Apache-2.0\", \"description\":\"The YAML org maintained fork of https://github.com/go-yaml/yaml\", \"homepage\":\"\"}"}

@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# The compare of this folder's README. Not a script of the repo: copy it out and run it by hand.
+#
+# Usage: compare.sh <worktree of opm-controller> <opm binary> <out folder>
+#
+# With no RENDER_DIR and RENDER_REG it runs the trial program: the worktree is a scratch copy
+# that holds main.go.txt as hack/controller-module/manifest/main.go.
+# On the built branch, name the renderer of the branch in place of the trial program:
+#   RENDER_DIR='go run ./hack/controller-module/manifest/cmd'
+#   RENDER_REG='go run ./hack/controller-module/manifest/cmd --version 0.1.2'
+set -euo pipefail
+
+WT=$1
+OPM=$2
+OUT=$3
+VERSION=${VERSION:-0.1.2}
+
+export OPM_REGISTRY='opmodel.dev=ghcr.io/open-platform-model,registry.cue.works'
+mkdir -p "$OUT/home"
+cd "$WT"
+
+if [ -z "${RENDER_DIR:-}" ]; then
+  go build -o "$OUT/manifest" ./hack/controller-module/manifest
+  RENDER_DIR="$OUT/manifest --dir modules/opm_controller --name opm-controller --namespace opm-system --values hack/controller-module/defaults.cue"
+  RENDER_REG="$OUT/manifest --module opmodel.dev/modules/opm_controller@v0 --version $VERSION --name opm-controller --namespace opm-system --values hack/controller-module/defaults.cue"
+fi
+export CUE_REGISTRY="$OPM_REGISTRY"
+
+cli() { env -u OPM_CONFIG HOME="$OUT/home" KUBECONFIG=/nonexistent "$OPM" "$@"; }
+
+(cd modules/opm_controller && cli module build . --name opm-controller -n opm-system \
+  -f ../../hack/controller-module/defaults.cue) > "$OUT/cli-dir.yaml"
+cli module build opmodel.dev/modules/opm_controller --version "$VERSION" \
+  --name opm-controller -n opm-system -f hack/controller-module/defaults.cue > "$OUT/cli-reg.yaml"
+
+$RENDER_DIR > "$OUT/kernel-dir.yaml"
+$RENDER_REG > "$OUT/kernel-reg.yaml"
+
+cmp "$OUT/cli-dir.yaml" "$OUT/kernel-dir.yaml"
+cmp "$OUT/cli-reg.yaml" "$OUT/kernel-reg.yaml"
+
+# The published asset of the release, when gh can read it.
+if gh release download "opm_controller-v${VERSION}" --repo open-platform-model/opm-controller \
+  --pattern install.yaml --dir "$OUT/asset" --clobber; then
+  cmp "$OUT/asset/install.yaml" "$OUT/kernel-reg.yaml"
+fi
+
+hack/controller-module/manifest-order.sh "$OUT/kernel-dir.yaml"
+hack/controller-module/manifest-image.sh "$OUT/kernel-dir.yaml"
+echo "equal bytes"

@@ -1,0 +1,166 @@
+// Prototype (scratch, never committed): render the controller module's
+// install manifest with the controller's own kernel.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"cuelang.org/go/mod/modfile"
+	"go.yaml.in/yaml/v3"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
+	"github.com/open-platform-model/library/opm/helper/platformmodule"
+	"github.com/open-platform-model/library/opm/k8s/labels"
+	"github.com/open-platform-model/library/opm/k8s/object"
+	"github.com/open-platform-model/library/opm/kernel"
+	"github.com/open-platform-model/library/opm/module"
+)
+
+const catalogPrefix = "opmodel.dev/catalogs/"
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "manifest:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	dir := flag.String("dir", "", "module package directory")
+	modPath := flag.String("module", "", "published module path with its major")
+	version := flag.String("version", "", "published module version")
+	name := flag.String("name", "", "instance name")
+	namespace := flag.String("namespace", "", "instance namespace")
+	values := flag.String("values", "", "values file")
+	platName := flag.String("platform-name", "module-deps", "generated platform name")
+	platPath := flag.String("platform-path", "opmodel.dev/platforms/module-deps@v0", "generated platform module path")
+	flag.Parse()
+
+	ctx := context.Background()
+	reg := os.Getenv("OPM_REGISTRY")
+	if reg == "" {
+		reg = os.Getenv("CUE_REGISTRY")
+	}
+	k := kernel.New(kernel.WithRegistry(reg))
+
+	var mod *module.Module
+	var err error
+	if *modPath != "" {
+		mod, err = k.AcquireModuleFromRegistry(ctx, *modPath, *version)
+	} else {
+		abs, aerr := filepath.Abs(*dir)
+		if aerr != nil {
+			return aerr
+		}
+		mod, err = k.AcquireModuleFromDir(ctx, abs)
+	}
+	if err != nil {
+		return fmt.Errorf("acquiring the module: %w", err)
+	}
+
+	vals, err := k.LoadSourceFromFile(*values)
+	if err != nil {
+		return fmt.Errorf("loading the values: %w", err)
+	}
+	inst, err := k.SynthesizeInstance(ctx, kernel.InstanceInput{
+		Module: mod, Name: *name, Namespace: *namespace, Values: []kernel.Source{vals},
+	})
+	if err != nil {
+		return fmt.Errorf("synthesizing the instance: %w", err)
+	}
+
+	// The platform generated from the module's own pins.
+	mfName := filepath.Join(mod.Source.Root, "cue.mod", "module.cue")
+	data, ok := mod.Source.Overlay[mfName]
+	if !ok {
+		data, err = os.ReadFile(mfName)
+		if err != nil {
+			return err
+		}
+	}
+	mf, err := modfile.Parse(data, mfName)
+	if err != nil {
+		return err
+	}
+	entries := []platformmodule.Entry{}
+	for p, d := range mf.Deps {
+		if !strings.HasPrefix(p, catalogPrefix) || d == nil {
+			continue
+		}
+		entries = append(entries, platformmodule.Entry{Path: p, Version: strings.TrimPrefix(d.Version, "v"), Enable: true})
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Path < entries[j].Path })
+	roots := platformmodule.Roots(entries)
+	if core, ok := mf.Deps[platformmodule.CorePath]; ok && core != nil && core.Version != "" {
+		roots = append(roots, platformmodule.Dep{Path: platformmodule.CorePath, Version: core.Version})
+	}
+	src, err := platformmodule.NewRegistry(platformmodule.RegistryConfig{Registry: reg, Env: os.Environ()})
+	if err != nil {
+		return err
+	}
+	deps, err := platformmodule.Closure(ctx, src, roots)
+	if err != nil {
+		return err
+	}
+	files, err := platformmodule.Generate(platformmodule.Input{
+		Name: *platName, Type: "kubernetes", ModulePath: *platPath, Entries: entries, Deps: deps,
+	})
+	if err != nil {
+		return err
+	}
+	pdir, err := os.MkdirTemp("", "manifest-platform-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(pdir)
+	if err := files.WriteTo(pdir); err != nil {
+		return err
+	}
+	plat, err := k.AcquirePlatformFromDir(ctx, pdir)
+	if err != nil {
+		return err
+	}
+
+	res, err := k.Render(ctx, kernel.RenderInput{Instance: inst, Platform: plat, RuntimeName: labels.ManagedByCLI})
+	if err != nil {
+		return fmt.Errorf("rendering: %w", err)
+	}
+	if dups := object.Duplicates(res.Compiled); len(dups) > 0 {
+		return &object.DuplicateIdentitiesError{Duplicates: dups}
+	}
+	exported, err := object.Export(object.Resources(res.Compiled))
+	if err != nil {
+		return err
+	}
+	objs := make([]*unstructured.Unstructured, 0, len(exported))
+	for i := range exported {
+		objs = append(objs, exported[i].Object)
+	}
+	sort.Slice(objs, func(i, j int) bool {
+		wi, wj := object.Weight(objs[i].GroupVersionKind()), object.Weight(objs[j].GroupVersionKind())
+		if wi != wj {
+			return wi < wj
+		}
+		if a, b := objs[i].GetNamespace(), objs[j].GetNamespace(); a != b {
+			return a < b
+		}
+		return objs[i].GetName() < objs[j].GetName()
+	})
+	for i, o := range objs {
+		if i > 0 {
+			fmt.Print("---\n")
+		}
+		b, err := yaml.Marshal(o.Object)
+		if err != nil {
+			return err
+		}
+		os.Stdout.Write(b)
+	}
+	return nil
+}

@@ -1,0 +1,533 @@
+idea: "The controller repo renders the install manifest of its install module with its own kernel, so no step that renders the install module needs the pinned opm cli"
+idea_history: []
+claims:
+  - id: "c1"
+    claim: "The pinned opm cli renders the install module in two places only: the pull request job Install manifest on a fresh cluster, and the manifest step of the install module's release"
+    mark: true
+    source: ".github/workflows/controller-module.yml:60"
+    read_at: "f7d32cef"
+  - id: "c2"
+    claim: "The integration suite of the install module renders the module with the controller's own kernel through a helper that gives the rendered objects"
+    mark: true
+    source: "test/integration/controllermodule/helpers_test.go:208"
+    read_at: "f7d32cef"
+  - id: "c3"
+    claim: "The library has no public writer that turns rendered objects into a manifest file, so the YAML form is written in this repo"
+    mark: true
+    source: "evidence/01-kernel-render-compare"
+    read_at: "f7d32cef"
+  - id: "c4"
+    claim: "A render of the install module by the kernel gives the same bytes as opm module build of the released cli"
+    mark: true
+    source: "evidence/01-kernel-render-compare"
+    read_at: "f7d32cef"
+  - id: "c5"
+    claim: "Every other step that runs the pinned cli on the install module (version set, publish, the publish gates) works with a cli on the other core major"
+    mark: true
+    source: ".github/workflows/release.yml:159"
+    read_at: "f7d32cef"
+  - id: "c6"
+    claim: "The manifest is one release asset of the install module, and only the release and the cluster job consume it"
+    mark: true
+    source: ".github/workflows/release.yml:782"
+    read_at: "f7d32cef"
+  - id: "c7"
+    claim: "The cli resolves the platform of opm module build from the module's own dependencies when no platform flag and no cluster is given"
+    mark: true
+    source: "evidence/01-kernel-render-compare"
+    read_at: "f7d32cef"
+  - id: "c8"
+    claim: "The repo's test task runs every Go package outside the cluster tests, so a Go package under hack is tested and linted with no new wiring"
+    mark: true
+    source: ".tasks/dev.yaml:87"
+    read_at: "f7d32cef"
+  - id: "c9"
+    claim: "The YAML library that the cli writes manifests with is in the controller's module graph at the same version as an indirect dependency"
+    mark: true
+    source: "go.mod:118"
+    read_at: "f7d32cef"
+  - id: "c10"
+    claim: "The recovery run of the release takes main's scripts as plain files with no Go module, so a Go program can only run from the checked-out tag's tree"
+    mark: true
+    source: ".github/workflows/release.yml:734"
+    read_at: "f7d32cef"
+  - id: "c11"
+    claim: "A commit of type ci is hidden in both release packages of the repo and cuts no release"
+    mark: true
+    source: "release-please-config.json:1"
+    read_at: "f7d32cef"
+  - id: "c12"
+    claim: "The requirement The install manifest is the module's render at its defaults names no tool for the render and holds two scenarios"
+    mark: true
+    source: "openspec/specs/controller-module-release/spec.md:227"
+    read_at: "f7d32cef"
+  - id: "c13"
+    claim: "The requirement The install manifest yields a running controller asks for the cluster proof on a pull request that changes the module or the scripts that render the manifest"
+    mark: true
+    source: "openspec/specs/controller-module-release/spec.md:264"
+    read_at: "f7d32cef"
+  - id: "c14"
+    claim: "The requirement The recovery dispatch runs main's scripts against the tag's tree keeps the release gate and the opm CLI as the tag's"
+    mark: true
+    source: "openspec/specs/controller-module-release/spec.md:320"
+    read_at: "f7d32cef"
+critical:
+  - behaviour: "The install manifest is the module's render at its defaults"
+    criterion: "public-contract"
+    why: "The manifest is a published release asset that users apply to their clusters, and the change replaces the tool that renders it."
+    by: "agent"
+    at: "2026-12-13T17:25:18Z"
+    dropped_by: null
+    dropped_why: null
+    dropped_at: null
+  - behaviour: "The install manifest keeps one order and one form"
+    criterion: "public-contract"
+    why: "The order decides whether a kubectl apply of the published manifest works, and the managed-by label lands on every object in a user's cluster."
+    by: "agent"
+    at: "2026-12-13T17:25:18Z"
+    dropped_by: null
+    dropped_why: null
+    dropped_at: null
+entries:
+  - id: "q1"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-13T17:25:02Z"
+    question: "What must the install manifest be after the change?"
+    options:
+      a: "The same bytes that the opm cli writes today"
+      b: "The same objects in a new form"
+    cons:
+      b: "A new form has no byte proof, and the published manifest changes at the next release of the install module for no gain."
+    recommended: "a"
+    reason: "Equal bytes can be proven now, on core 2, against the cli and against the published manifest of the last release. No user of the manifest sees a change, so nothing must release."
+    predicted_answer: null
+    predicted_outcome: "The repo owns the order and the YAML form of the manifest, about thirty lines, and keeps them as the cli wrote them."
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T17:25:02Z"
+    thoughts: null
+    evidence: "evidence/01-kernel-render-compare"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q2"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-13T17:25:02Z"
+    question: "Which runtime name does the render carry, and so which managed-by label does every object get?"
+    options:
+      a: "The name of the opm cli, opm-cli, from the library's constant"
+      b: "The name of the controller"
+      c: "A new name for the kubectl manifest"
+    cons:
+      b: "The controller did not apply these objects, so the label would name a manager that owns none of them."
+      c: "A new value is unknown to the library's list of managed-by values, and it changes the published manifest."
+    recommended: "a"
+    reason: "The published manifests carry opm-cli, and so do the objects that opm controller install writes. Any other name changes one label on all 22 objects of a manifest that users apply."
+    predicted_answer: null
+    predicted_outcome: "The manifest stays equal to the published one."
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T17:25:02Z"
+    thoughts: null
+    evidence: "evidence/01-kernel-render-compare"
+    leads_to: "none"
+    doubt: "The label says that the opm cli manages objects that no cli rendered, and a later cli that changes its own runtime name leaves the kubectl manifest on the old one with nothing that reports it."
+    observed: null
+  - id: "q3"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-13T17:25:02Z"
+    question: "Which steps stop using the pinned opm cli?"
+    options:
+      a: "Only the two steps that render the install module: the cluster job of pull requests and the manifest step of the release"
+      b: "Every step that touches the install module, the version step and the publish included"
+    cons:
+      b: "It would build the publish and its gates a second time in this repo, against the rule that front ends call the kernel and nothing else."
+    recommended: "a"
+    reason: "The owner asked for the manifest only. The render is the one step that fails when the cli and the module are on different core majors. The publish gates are the cli's own."
+    predicted_answer: null
+    predicted_outcome: "The file .opm-cli-version stays. The version step, the publish, the fixture gates and the test workflows still install the cli it names."
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T17:25:02Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q4"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-13T17:25:02Z"
+    question: "Which type does the pull request title take?"
+    options:
+      a: "ci, with the scope controller-module, which releases nothing"
+      b: "fix, which releases the controller"
+    cons:
+      b: "A release with no change for any user."
+    recommended: "a"
+    reason: "The repo guide says that tooling under hack/controller-module is ci or build, never fix or feat. The change ships nothing to a consumer: the manifest keeps its bytes."
+    predicted_answer: null
+    predicted_outcome: "Neither pending release pull request gains a line, and no release is cut."
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "rule"
+      rule: "AGENTS.md"
+      at: "2026-12-13T17:25:02Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q5"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-13T17:25:02Z"
+    question: "What does the release render: the published version from the registry, or the directory of the tag?"
+    options:
+      a: "The published version from the registry, as today; the pull request job renders the directory"
+      b: "The directory in both places"
+    cons:
+      b: "One mode less, but the manifest would no longer prove the published module, and a requirement of the release would change."
+    recommended: "a"
+    reason: "The spec asks for the render of the published version, and that render proves that what the registry holds is what users install. No behaviour of the release changes."
+    predicted_answer: null
+    predicted_outcome: "The renderer has two sources, a directory and a published version, that share everything after the module is acquired."
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T17:25:02Z"
+    thoughts: null
+    evidence: "evidence/01-kernel-render-compare"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q6"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-13T17:25:02Z"
+    question: "Whose renderer runs in a recovery run of the release: the tag's or main's?"
+    options:
+      a: "The tag's, always"
+      b: "Main's, as the release scripts are"
+    cons:
+      b: "A recovery run across the move to another core major fails, which is the failure this change removes."
+    recommended: "a"
+    reason: "The kernel and the module of one tree are on the same core major, and the tests of that tree prove the pair. Main's kernel on an older tag's module brings the failure across a core major back. A Go program also needs the Go module files of the tree it runs in."
+    predicted_answer: null
+    predicted_outcome: "A recovery run for a tag that was cut before this change finds no renderer and fails at the render step. The tag's own run can still be finished with Re-run failed jobs, which uses the workflow of the tag."
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T17:25:02Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: "A release tag of the install module that is cut before this change lands, such as 0.1.3 when its release pull request merges first, holds no renderer, so a recovery run for it after the merge fails at the render step."
+    observed: null
+  - id: "q7"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-13T17:25:03Z"
+    question: "Where does the render code live, and who calls it?"
+    options:
+      a: "One Go package with a small command under hack/controller-module; both workflows call it with go run, and a task wraps it"
+      b: "The helper of the integration suite grows into a shared package that the suite and the command use"
+      c: "A test that writes the manifest file"
+    cons:
+      b: "It rewrites the helper under every spec of the suite, for a change that must stay small."
+      c: "A release tool hidden in a test can skip in silence when the registry setting is missing."
+    recommended: "a"
+    reason: "It is the smallest part that both workflows can run from a checked-out tree with nothing but Go. The folder is under the code owners of the release machinery, and the repo's test and lint runs cover it with no new wiring."
+    predicted_answer: null
+    predicted_outcome: "The suite keeps its own render helper, so two places in the repo generate a platform from the module's pins. The new spec compares them."
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T17:25:03Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q8"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-13T17:25:03Z"
+    question: "What replaces the opm cli as the reference for the manifest?"
+    options:
+      a: "A one-time byte compare kept as evidence, then lasting tests: a golden file for the form, and the suite's own render for the objects"
+      b: "One check that still renders with the cli and compares"
+      c: "A committed copy of the whole manifest"
+    cons:
+      b: "It keeps the cycle between the cli and the install module that the change removes."
+      c: "It changes with every change of the module, and a pull request that changes the module may change nothing else."
+    recommended: "a"
+    reason: "The compare proves the start. After it, the form is locked by a small golden file and the objects by the suite, which already holds the render against the kustomize build of config."
+    predicted_answer: null
+    predicted_outcome: "Nothing compares the manifest with the cli after the change. The builder repeats the byte compare once, with the pinned cli, before the pull request is marked ready."
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T17:25:03Z"
+    thoughts: null
+    evidence: "evidence/01-kernel-render-compare"
+    leads_to: "none"
+    doubt: "After the change nothing compares the manifest with what opm module build writes, so the two can drift apart when the cli changes its order or its YAML form."
+    observed: null
+  - id: "q9"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-13T17:25:03Z"
+    question: "How is the render of a published version from the registry proven?"
+    options:
+      a: "By no test: the evidence run proved it once, and each release of the install module runs it"
+      b: "A fixture module published for the test"
+      c: "The suite renders the last published version of the install module"
+    cons:
+      b: "A new fixture and its publish wiring for one call."
+      c: "It is red on main between the move to core 1 and the next release of the install module, because the published version is still on core 2."
+    recommended: "a"
+    reason: "The two sources differ in one call of the kernel. A failed render in a release leaves a draft and publishes nothing wrong."
+    predicted_answer: null
+    predicted_outcome: "The first run of the registry source after the merge is the next release of the install module."
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T17:25:03Z"
+    thoughts: null
+    evidence: "evidence/01-kernel-render-compare"
+    leads_to: "none"
+    doubt: "The render of a published version runs for the first time in the next release of the install module, and a fault in that one call shows only there, as a release that stays a draft."
+    observed: null
+  - id: "q10"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-13T17:25:03Z"
+    question: "Which YAML library writes the manifest?"
+    options:
+      a: "go.yaml.in/yaml/v3, which the repo already has at v3.0.5 as an indirect dependency and which becomes a direct one"
+      b: "sigs.k8s.io/yaml, which is a direct dependency already"
+    cons:
+      b: "Another indent and list form, so the bytes differ from every published manifest."
+    recommended: "a"
+    reason: "It gives the cli's bytes. No version changes and no module is added: one line of go.mod moves from the indirect block to the direct block."
+    predicted_answer: null
+    predicted_outcome: "go.mod names the library as a direct dependency."
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T17:25:03Z"
+    thoughts: null
+    evidence: "evidence/02-yaml-library-check"
+    leads_to: "none"
+    doubt: "A library that becomes a direct dependency is a choice that the flow leaves to the owner, and this plan made it without the owner's word."
+    observed: null
+  - id: "q11"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-13T17:25:03Z"
+    question: "What does the render command take?"
+    options:
+      a: "Three options with defaults (the module directory, a published version, the values file); the instance name, the namespace and the runtime name are fixed inside"
+      b: "Every input as an option, as opm module build has"
+    cons:
+      b: "A second general build command, and each workflow repeats the fixed values."
+    recommended: "a"
+    reason: "The spec fixes the name, the namespace and the defaults. A caller that cannot pass them cannot get them wrong."
+    predicted_answer: null
+    predicted_outcome: "Each workflow step is one go run line, with the version option in the release only."
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T17:25:03Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q12"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-13T17:25:04Z"
+    question: "What does the command write when the render fails?"
+    options:
+      a: "Nothing on standard output, one message on standard error, exit code 1"
+      b: "The documents written so far"
+    cons:
+      b: "A cut manifest could pass the order check and be attached."
+    recommended: "a"
+    reason: "The workflows send standard output into install.yaml. Half a manifest must never reach the upload."
+    predicted_answer: null
+    predicted_outcome: "The command renders and writes into memory first, and copies to standard output only when all of it is there."
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T17:25:04Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q13"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-13T17:25:04Z"
+    question: "Which changes of a pull request start the cluster job Install manifest on a fresh cluster?"
+    options:
+      a: "The module, the tools under hack/controller-module, go.mod and go.sum, and the workflow file; the cli pin no longer"
+      b: "The same paths as today"
+    cons:
+      b: "A bump of library would change the manifest with no job that proves it, and a bump of the cli pin would start a job that it cannot affect."
+    recommended: "a"
+    reason: "After the change the Go module files pin the kernel that renders, so a bump of library can change the manifest. The cli pin no longer reaches the render."
+    predicted_answer: null
+    predicted_outcome: "Each pull request that moves a Go dependency runs the cluster job, a few minutes more on those pull requests."
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T17:25:04Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q14"
+    type: "decision"
+    phase: "idea"
+    scope: "slices"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-13T17:25:04Z"
+    question: "How is the change cut?"
+    options:
+      a: "Two slices: the renderer with its tests and its task, then the two workflows with their trigger paths"
+      b: "One slice"
+    cons:
+      b: "A wrong workflow edit would hide beside a new Go package in one commit."
+    recommended: "a"
+    reason: "The first slice adds a tool that nothing calls yet and proves it against the suite. The second switches the callers. Each leaves main releasable."
+    predicted_answer: null
+    predicted_outcome: "One pull request with two task sections."
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T17:25:04Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
