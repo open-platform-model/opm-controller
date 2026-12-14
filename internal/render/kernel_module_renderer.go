@@ -93,8 +93,7 @@ var _ ModuleRenderer = (*KernelModuleRenderer)(nil)
 // the module, loads the values as one values source with origin spec.values
 // (an empty document when none are supplied, letting the module's #config
 // defaults apply), synthesizes the instance, renders it against the platform,
-// and adapts the compiled output to controller resources plus inventory
-// entries. The kernel's synthesis is the one check of the values against the
+// and adapts the compiled output (JSON objects) to a render result. The kernel's synthesis is the one check of the values against the
 // module's #config.
 //
 // Every kernel call shares nothing (library ADR-005, ADR-007): acquisition,
@@ -197,13 +196,14 @@ func (r *KernelModuleRenderer) synthesizeFrom(
 }
 
 // resultFromRender adapts the kernel's render output to the controller's
-// RenderResult: compiled objects to resources with provenance, the advisory
-// rows worded as warnings (renderWarnings), and the rows themselves
-// (unhandled traits, resolved versions) carried through for the reconciler.
-// It does not export the resources: the reconciler's one export builds the
-// render digest, the apply objects and the inventory entries.
+// RenderResult: the kernel's compiled objects, which hold JSON and their
+// provenance, go on the result as they are, with no copy and no conversion;
+// the advisory rows are worded as warnings (renderWarnings), and the rows
+// themselves (unhandled traits, resolved versions) are carried through for
+// the reconciler. The reconciler's one read of the JSON builds the render
+// digest, the apply objects and the inventory entries.
 //
-// The duplicate-identity check runs first, before any resource or warning is
+// The duplicate-identity check runs first, before any object or warning is
 // built: two objects sharing one apply identity reach apply as two writes to
 // one object and the last silently overwrites the first, so a refused render
 // must leave no resource and no digest for either loop to act on
@@ -224,7 +224,7 @@ func resultFromRender(
 	}
 
 	return &RenderResult{
-		Resources:         object.Resources(out.Compiled),
+		Resources:         out.Compiled,
 		Warnings:          renderWarnings(out.Diagnostics),
 		UnhandledTraits:   out.Diagnostics.UnhandledTraits,
 		ResolvedVersions:  out.Diagnostics.ResolvedVersions,

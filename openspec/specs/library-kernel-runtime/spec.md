@@ -142,12 +142,12 @@ The manager SHALL accept `--max-concurrent-renders` (integer, default 1) and SHA
 - **THEN** one renders while the other waits for the slot, and both reach Ready
 
 ### Requirement: A reconcile holds a render slot from the renderer call to the dropped values
-A reconcile SHALL take a slot before it calls its renderer (platform lease, acquisition, synthesis and render), SHALL hold it while the result is exported for apply (render digest and conversion to unstructured objects), and SHALL release it only after the rendered CUE values are dropped, on success, on error and on a panic that the controller runtime recovers.
+A reconcile SHALL take a slot before it calls its renderer (platform lease, acquisition, synthesis and render), SHALL hold it while the result is converted for apply (the read of the kernel's JSON into unstructured objects, the render digest and the inventory entries), and SHALL release it only after the rendered resources are dropped from the result, on success, on error and on a panic that the controller runtime recovers.
 
 #### Scenario: Conversion runs while the slot is held
 
-- **WHEN** a ModuleInstance or ModulePackage reconcile exports its render result for apply, on a pool of one slot
-- **THEN** that slot is taken for the whole export, and it is free again once the reconcile has dropped the rendered resources
+- **WHEN** a ModuleInstance or ModulePackage reconcile converts its render result for apply, on a pool of one slot
+- **THEN** that slot is taken for the whole conversion, and it is free again once the reconcile has dropped the rendered resources
 
 #### Scenario: A panicking render frees its slot
 
@@ -155,11 +155,11 @@ A reconcile SHALL take a slot before it calls its renderer (platform lease, acqu
 - **THEN** the slot is free again, and the next render of either kind takes it without waiting
 
 ### Requirement: No reconcile holds a rendered CUE value without a slot
-The manager SHALL accept `--max-concurrent-renders` (integer, default 1) and SHALL construct from it one pool of render slots shared by the ModuleInstance and ModulePackage reconcilers, so the flag is the maximum number of renders in flight across the whole process, both kinds together. So no reconcile holds a rendered CUE value without a slot, and the flag bounds the builds resident in the process.
+The manager SHALL construct one pool of render slots from `--max-concurrent-renders` (integer, default 1), shared by the ModuleInstance and ModulePackage reconcilers. The CUE values of a render live only inside the renderer call, which runs in a slot: the render result holds the JSON of each rendered object and SHALL hold no CUE value. So no reconcile holds a rendered CUE value without a slot, and the flag bounds the builds resident in the process.
 
 #### Scenario: No rendered value without a slot
-- **WHEN** a reconcile holds a rendered CUE value
-- **THEN** it holds a slot, and the flag bounds the builds resident in the process
+- **WHEN** the types that a render result can reach are read
+- **THEN** none of them is a type of the CUE SDK, so a reconcile holds a rendered CUE value only inside the renderer call, where it holds a slot
 
 ### Requirement: Each controller uses the render flag as its maximum concurrent reconciles
 The manager SHALL accept `--max-concurrent-renders` (integer, default 1) and SHALL construct from it one pool of render slots shared by the ModuleInstance and ModulePackage reconcilers, so the flag is the maximum number of renders in flight across the whole process, both kinds together. Each of the two reconcilers SHALL also use the flag as its maximum concurrent reconciles, so phases outside the render are not serialised behind the other kind's renders.
@@ -190,8 +190,8 @@ The manager SHALL accept `--max-concurrent-renders` (integer, default 1) and SHA
 - **WHEN** the manager prints the flag's help
 - **THEN** it states the memory sizing rule (per-render cost grows with component count) and that the bound is shared by both kinds
 
-### Requirement: The reconcilers drop the rendered CUE-backed resources after the export
-A rendered resource carries the CUE value it was read from, and a held value keeps the whole build reachable. The ModuleInstance and ModulePackage reconcilers SHALL therefore drop the render result's CUE-backed resources as soon as the one export of them returns, before the render digest, the inventory entries and apply are computed from that export, so a reconcile holds a build only from the render to that conversion, and does both while it holds its render slot.
+### Requirement: The reconcilers drop the rendered resources after the export
+The rendered resources on a render result hold the JSON of every rendered object, and nothing reads them after the conversion. The ModuleInstance and ModulePackage reconcilers SHALL therefore drop the render result's resources as soon as the one export of them returns, so that no reconcile holds the JSON of a render after its conversion, and SHALL do the render and the conversion while they hold their render slot.
 
 #### Scenario: A ModuleInstance reconcile drops the rendered resources
 

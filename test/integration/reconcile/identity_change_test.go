@@ -21,7 +21,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
-	"github.com/open-platform-model/library/opm/k8s/object"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	"github.com/open-platform-model/opm-controller/internal/apply"
@@ -62,9 +61,7 @@ func identityRender(uuid string, names ...string) *render.RenderResult {
 		if cm.Err() != nil {
 			panic(fmt.Sprintf("compiling identity ConfigMap: %v", cm.Err()))
 		}
-		result.Resources = append(result.Resources, &object.Resource{
-			Value: cm, Instance: name, Component: name, Transformer: "kubernetes#simple",
-		})
+		result.Resources = append(result.Resources, compiledObject(cm, name, name))
 	}
 	return result
 }

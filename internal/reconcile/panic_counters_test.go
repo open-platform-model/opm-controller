@@ -21,7 +21,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	"github.com/open-platform-model/library/opm/k8s/object"
+	"github.com/open-platform-model/library/opm/kernel"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	"github.com/open-platform-model/opm-controller/internal/render"
@@ -54,8 +54,8 @@ func loopTestClient(t *testing.T, objs ...client.Object) client.Client {
 }
 
 // configMapRenderResult is a fresh one-ConfigMap render result whose
-// resource carries a real CUE value, so convertRender exports it as in
-// production.
+// resource carries the JSON that CUE exports for it, as the kernel makes it,
+// so convertRender reads it as in production.
 func configMapRenderResult(t *testing.T) *render.RenderResult {
 	t.Helper()
 	v := cuecontext.New().CompileString(fmt.Sprintf(`{
@@ -67,9 +67,13 @@ func configMapRenderResult(t *testing.T) *render.RenderResult {
 	if v.Err() != nil {
 		t.Fatalf("compiling ConfigMap: %v", v.Err())
 	}
-	resource := &object.Resource{Value: v, Instance: loopTestName, Component: "web", Transformer: "kubernetes#simple"}
+	b, err := v.MarshalJSON()
+	if err != nil {
+		t.Fatalf("exporting ConfigMap to JSON: %v", err)
+	}
+	resource := &kernel.Compiled{JSON: b, Instance: loopTestName, Component: "web", Transformer: "kubernetes#simple"}
 	return &render.RenderResult{
-		Resources: []*object.Resource{resource},
+		Resources: []*kernel.Compiled{resource},
 	}
 }
 

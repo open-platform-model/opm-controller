@@ -323,6 +323,34 @@ func TestClassifyRenderError(t *testing.T) {
 	}
 }
 
+// An output that CUE cannot export to JSON fails the kernel's render as a
+// transform error of its pair, whose cause starts with "exporting output to
+// JSON", under the render's refusal and the renderer's wrap. It stalls the
+// object with the reason RenderFailed, the reason the conversion gave a
+// failed export before the kernel made the JSON.
+func TestClassifyRenderError_OutputThatWillNotExportIsARenderFailure(t *testing.T) {
+	err := fmt.Errorf("rendering module instance: %w", &kernel.RenderError{
+		Err: fmt.Errorf("executing transforms: %w", errors.Join(&oerrors.TransformError{
+			Component:   "web",
+			Transformer: "opmodel.dev/catalogs/opm/transformers/config-map@v4",
+			Cause:       fmt.Errorf("exporting output to JSON: %w", errors.New("data.k: incomplete value string")),
+		})),
+	})
+
+	mi := &releasesv1alpha1.ModuleInstance{}
+	outcome, _ := classifyRenderError(mi, events.NewFakeRecorder(2), err)
+
+	if outcome != FailedStalled {
+		t.Fatalf("outcome = %v, want %v", outcome, FailedStalled)
+	}
+	if got := conditions.GetReason(mi, status.StalledCondition); got != status.RenderFailedReason {
+		t.Fatalf("Stalled reason = %q, want %q", got, status.RenderFailedReason)
+	}
+	if got := conditions.GetReason(mi, status.ReadyCondition); got != status.RenderFailedReason {
+		t.Fatalf("Ready reason = %q, want %q", got, status.RenderFailedReason)
+	}
+}
+
 func TestClassifyRenderError_SkewMessageNamesPathAndVersions(t *testing.T) {
 	mi := &releasesv1alpha1.ModuleInstance{}
 	_, msg := classifyRenderError(mi, events.NewFakeRecorder(2), skewRefused())

@@ -35,7 +35,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
-	"github.com/open-platform-model/library/opm/k8s/object"
+	"github.com/open-platform-model/library/opm/kernel"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	"github.com/open-platform-model/opm-controller/internal/apply"
@@ -45,7 +45,7 @@ import (
 )
 
 // configMapResource is a rendered ConfigMap named name with data.message.
-func configMapResource(name, message string) *object.Resource {
+func configMapResource(name, message string) *kernel.Compiled {
 	cm := cuecontext.New().CompileString(fmt.Sprintf(`{
 	apiVersion: "v1"
 	kind:       "ConfigMap"
@@ -65,12 +65,12 @@ func configMapResource(name, message string) *object.Resource {
 		labels.ModuleInstanceUUID, stubRenderUUID,
 		message))
 	Expect(cm.Err()).NotTo(HaveOccurred())
-	return &object.Resource{Value: cm, Instance: "test-module", Component: "hello", Transformer: "kubernetes#simple"}
+	return compiledObject(cm, "test-module", "hello", "kubernetes#simple")
 }
 
 // jobResource is a rendered Job named name. With ttl it sets
 // ttlSecondsAfterFinished, as the opm catalog's Job transformer does.
-func jobResource(name string, ttl bool) *object.Resource {
+func jobResource(name string, ttl bool) *kernel.Compiled {
 	ttlField := ""
 	if ttl {
 		ttlField = "ttlSecondsAfterFinished: 100"
@@ -100,7 +100,7 @@ func jobResource(name string, ttl bool) *object.Resource {
 		labels.ModuleInstanceUUID, stubRenderUUID,
 		ttlField))
 	Expect(job.Err()).NotTo(HaveOccurred())
-	return &object.Resource{Value: job, Instance: "test-module", Component: "hello", Transformer: "kubernetes#simple"}
+	return compiledObject(job, "test-module", "hello", "kubernetes#simple")
 }
 
 // A rendering reconcile with unchanged digests creates the rendered objects
@@ -175,7 +175,7 @@ var _ = Describe("Restore of a missing ModuleInstance object", func() {
 		})
 		renderer := &callCountingRenderer{}
 		renderer.result = &render.RenderResult{
-			Resources: []*object.Resource{
+			Resources: []*kernel.Compiled{
 				configMapResource("test-module", "hello"),
 				configMapResource("restore-kept", "rendered"),
 			},
@@ -186,7 +186,7 @@ var _ = Describe("Restore of a missing ModuleInstance object", func() {
 		// The reconcile drops the resources of the result it is handed, so
 		// each render gets a fresh list.
 		fresh := func() {
-			renderer.result.Resources = []*object.Resource{
+			renderer.result.Resources = []*kernel.Compiled{
 				configMapResource("test-module", "hello"),
 				configMapResource("restore-kept", "rendered"),
 			}
@@ -234,7 +234,7 @@ var _ = Describe("Restore of a missing ModuleInstance object", func() {
 			SkewPolicy:       stubSkewPolicy,
 		}
 		fresh = func() {
-			renderer.result.Resources = []*object.Resource{configMapResource("test-module", "hello"), jobResource(jobName, ttl)}
+			renderer.result.Resources = []*kernel.Compiled{configMapResource("test-module", "hello"), jobResource(jobName, ttl)}
 		}
 		fresh()
 		return nn, renderer, fresh
@@ -424,7 +424,7 @@ var _ = Describe("Restore of a missing ModuleInstance object", func() {
 		})
 		renderer := &callCountingRenderer{}
 		renderer.result = &render.RenderResult{
-			Resources:        []*object.Resource{jobResource(jobName, true)},
+			Resources:        []*kernel.Compiled{jobResource(jobName, true)},
 			ModuleVersion:    stubModuleVersion,
 			PlatformIdentity: stubPlatformIdentity,
 			SkewPolicy:       stubSkewPolicy,
@@ -434,7 +434,7 @@ var _ = Describe("Restore of a missing ModuleInstance object", func() {
 		reconcileOnce(ctx, r, nn) // finalizer
 		reconcileOnce(ctx, r, nn) // apply
 		removeJob(ctx, jobName)
-		renderer.result.Resources = []*object.Resource{jobResource(jobName, true)}
+		renderer.result.Resources = []*kernel.Compiled{jobResource(jobName, true)}
 		res := reconcileOnce(ctx, r, nn)
 
 		Expect(jobExists(ctx, jobName)).To(BeFalse())

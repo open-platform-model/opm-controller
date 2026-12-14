@@ -33,7 +33,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
-	"github.com/open-platform-model/library/opm/k8s/object"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
@@ -73,12 +72,7 @@ func namedConfigMapRenderResult(names ...string) *render.RenderResult {
 			panic(fmt.Sprintf("compiling named stub ConfigMap: %v", cm.Err()))
 		}
 
-		resource := &object.Resource{
-			Value:       cm,
-			Instance:    name,
-			Component:   name,
-			Transformer: "kubernetes#simple",
-		}
+		resource := compiledObject(cm, name, name)
 
 		result.Resources = append(result.Resources, resource)
 	}

@@ -33,7 +33,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
-	"github.com/open-platform-model/library/opm/k8s/object"
+	"github.com/open-platform-model/library/opm/kernel"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
@@ -61,7 +61,7 @@ const (
 func claimResource(
 	claimName, providerName, version string,
 	provides ...string,
-) *object.Resource {
+) *kernel.Compiled {
 	quoted := make([]string, 0, len(provides))
 	for _, fqn := range provides {
 		quoted = append(quoted, fmt.Sprintf("%q", fqn))
@@ -97,17 +97,12 @@ func claimResource(
 		panic(fmt.Sprintf("compiling stub claim: %v", claim.Err()))
 	}
 
-	return &object.Resource{
-		Value:       claim,
-		Instance:    providerName,
-		Component:   "registration",
-		Transformer: "kubernetes#simple",
-	}
+	return compiledObject(claim, providerName, "registration")
 }
 
 // configMapResource builds one owned ConfigMap resource carrying the given
 // data payload, plus the labels the prune ownership guard reads.
-func configMapResource(name, payload string) *object.Resource {
+func configMapResource(name, payload string) *kernel.Compiled {
 	cueCtx := cuecontext.New()
 	cm := cueCtx.CompileString(fmt.Sprintf(`{
 	apiVersion: "v1"
@@ -132,12 +127,7 @@ func configMapResource(name, payload string) *object.Resource {
 	if cm.Err() != nil {
 		panic(fmt.Sprintf("compiling stub ConfigMap: %v", cm.Err()))
 	}
-	return &object.Resource{
-		Value:       cm,
-		Instance:    name,
-		Component:   name,
-		Transformer: "kubernetes#simple",
-	}
+	return compiledObject(cm, name, name)
 }
 
 // providerRenderResult is what a provider module renders: its claim plus one
@@ -145,7 +135,7 @@ func configMapResource(name, payload string) *object.Resource {
 func providerRenderResult(claimName, providerName string, provides ...string) *render.RenderResult {
 	claim := claimResource(claimName, providerName, upgradedVersion, provides...)
 	sidecar := configMapResource(providerName+"-cm", upgradedPayload)
-	return &render.RenderResult{Resources: []*object.Resource{claim, sidecar}}
+	return &render.RenderResult{Resources: []*kernel.Compiled{claim, sidecar}}
 }
 
 // storeClaim creates the accepted claim the cluster already holds, with a

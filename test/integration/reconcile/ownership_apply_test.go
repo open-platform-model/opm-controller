@@ -38,7 +38,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
-	"github.com/open-platform-model/library/opm/k8s/object"
+	"github.com/open-platform-model/library/opm/kernel"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	"github.com/open-platform-model/opm-controller/internal/apply"
@@ -69,13 +69,14 @@ func ownedRender(uuid, payload string, names ...string) *render.RenderResult {
 	return result
 }
 
-// cueResource compiles src into one rendered resource.
-func cueResource(src string) *object.Resource {
+// cueResource compiles src into one rendered resource, with the JSON that
+// CUE exports for it.
+func cueResource(src string) *kernel.Compiled {
 	v := cuecontext.New().CompileString(src)
 	if v.Err() != nil {
 		panic(fmt.Sprintf("compiling a rendered object: %v", v.Err()))
 	}
-	return &object.Resource{Value: v, Instance: "own", Component: "own", Transformer: "kubernetes#simple"}
+	return compiledObject(v, "own", "own")
 }
 
 // configMapKind is the kind the guard's reads are counted for.
@@ -501,7 +502,7 @@ var _ = Describe("Ownership guard on the apply of a ModuleInstance", func() {
 	// applied in the first stage of the staged apply.
 	It("judges a Namespace two instances render: refused, taken in, and applied once both hold it", func() {
 		const shared = "own-shared-ns"
-		namespaceOf := func(uuid string) *object.Resource {
+		namespaceOf := func(uuid string) *kernel.Compiled {
 			return cueResource(fmt.Sprintf(`{
 	apiVersion: "v1"
 	kind:       "Namespace"
@@ -662,7 +663,7 @@ var _ = Describe("Ownership guard on the apply of a ModuleInstance", func() {
 	Describe("a taken-in object", func() {
 		const svcName = "own-taken-svc"
 
-		service := func(clusterIP string) *object.Resource {
+		service := func(clusterIP string) *kernel.Compiled {
 			return cueResource(fmt.Sprintf(`{
 	apiVersion: "v1"
 	kind:       "Service"

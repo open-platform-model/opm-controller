@@ -32,7 +32,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
-	"github.com/open-platform-model/library/opm/k8s/object"
+	"github.com/open-platform-model/library/opm/kernel"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	"github.com/open-platform-model/opm-controller/internal/apply"
@@ -44,7 +44,7 @@ import (
 
 // deploymentResource renders one Deployment that carries the labels of an
 // object the stub instance owns.
-func deploymentResource(name string) *object.Resource {
+func deploymentResource(name string) *kernel.Compiled {
 	v := cuecontext.New().CompileString(fmt.Sprintf(`{
 	apiVersion: "apps/v1"
 	kind:       "Deployment"
@@ -72,7 +72,7 @@ func deploymentResource(name string) *object.Resource {
 	if v.Err() != nil {
 		panic(fmt.Sprintf("compiling stub Deployment: %v", v.Err()))
 	}
-	return &object.Resource{Value: v, Instance: name, Component: name, Transformer: "kubernetes#simple"}
+	return compiledObject(v, name, name)
 }
 
 // withDeployment renders the named ConfigMap and, when deployment is set, a

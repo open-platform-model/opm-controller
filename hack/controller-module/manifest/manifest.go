@@ -117,7 +117,7 @@ func Render(ctx context.Context, src Source) ([]*unstructured.Unstructured, erro
 	if dups := object.Duplicates(res.Compiled); len(dups) > 0 {
 		return nil, &object.DuplicateIdentitiesError{Duplicates: dups}
 	}
-	exported, err := object.Export(object.Resources(res.Compiled))
+	exported, err := object.Export(res.Compiled)
 	if err != nil {
 		return nil, fmt.Errorf("exporting the objects: %w", err)
 	}

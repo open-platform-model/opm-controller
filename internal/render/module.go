@@ -1,17 +1,19 @@
 package render
 
 import (
-	"github.com/open-platform-model/library/opm/k8s/object"
 	"github.com/open-platform-model/library/opm/kernel"
 )
 
 // RenderResult holds the output of a successful RenderModule call: the
-// rendered resources, still backed by their CUE values, and the render's
-// plain data. It carries no inventory entries and no digest: the reconciler
-// exports the resources once and builds both from that export.
+// rendered objects as the kernel made them, each as JSON with no CUE value,
+// and the render's plain data. It carries no inventory entries and no
+// digest: the reconciler reads the JSON once and builds both from it.
 type RenderResult struct {
-	// Resources is the ordered list of rendered Kubernetes resources.
-	Resources []*object.Resource
+	// Resources is the ordered list of rendered Kubernetes objects, as the
+	// kernel returned them: each holds the JSON of one object, made by the
+	// kernel when it rendered, and the instance, component and transformer
+	// that rendered it. The bytes are read-only.
+	Resources []*kernel.Compiled
 
 	// Warnings are the render's advisory findings, worded by the controller
 	// (renderWarnings) from the diagnostics' rows: effectively-optional unhandled

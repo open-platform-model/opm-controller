@@ -79,9 +79,8 @@ var _ = Describe("Example module rendering", func() {
 		// Collect the rendered resources by kind.
 		byKind := map[string]map[string]any{}
 		kinds := make([]string, 0, len(res.Resources))
-		for _, r := range res.Resources {
-			u, err := r.ToUnstructured()
-			Expect(err).NotTo(HaveOccurred())
+		for _, e := range exportedObjects(res) {
+			u := e.Object
 			byKind[u.GetKind()] = u.Object
 			kinds = append(kinds, u.GetKind())
 		}

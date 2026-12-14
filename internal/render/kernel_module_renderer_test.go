@@ -18,14 +18,16 @@ import (
 )
 
 // compiledObject builds one rendered object the way the kernel hands it to
-// the adapter: the object's CUE value plus the component and transformer
-// that produced it.
+// the adapter: the JSON that CUE exports for the object, plus the instance,
+// component and transformer that produced it.
 func compiledObject(t *testing.T, ctx *cue.Context, component, transformer, src string) *kernel.Compiled {
 	t.Helper()
 	v := ctx.CompileString(src)
 	require.NoError(t, v.Err(), "compiling the test object")
+	b, err := v.MarshalJSON()
+	require.NoError(t, err, "exporting the test object to JSON")
 	return &kernel.Compiled{
-		Value:       v,
+		JSON:        b,
 		Instance:    "web",
 		Component:   component,
 		Transformer: transformer,
@@ -68,9 +70,9 @@ func TestResultFromRender_RefusesTwoRegistrationsUnderOneName(t *testing.T) {
 	assert.Contains(t, msg, `component "registration-copy" (`+registrationTransformer+`)`)
 }
 
-// The healthy path is untouched: objects with distinct identities adapt to
-// one resource each. The result carries no inventory entries: the
-// reconciler builds them from its one export.
+// The healthy path is untouched: objects with distinct identities pass, and
+// the result holds one compiled object per rendered object, in the kernel's
+// order.
 func TestResultFromRender_AdaptsDistinctIdentities(t *testing.T) {
 	ctx := cuecontext.New()
 	out := &kernel.RenderResult{Compiled: []*kernel.Compiled{
@@ -90,7 +92,33 @@ func TestResultFromRender_AdaptsDistinctIdentities(t *testing.T) {
 
 	require.NoError(t, err)
 	require.NotNil(t, res)
-	assert.Len(t, res.Resources, 2)
+	require.Len(t, res.Resources, 2)
+	assert.Equal(t, "registration", res.Resources[0].Component, "the kernel's order")
+	assert.Equal(t, "registration-other", res.Resources[1].Component, "the kernel's order")
+}
+
+// A compiled object reaches the result as the kernel returned it: the same
+// object, with the same JSON, instance, component and transformer. The
+// adapter makes no copy and does not decode it.
+func TestResultFromRender_PassesTheCompiledObjectOn(t *testing.T) {
+	ctx := cuecontext.New()
+	compiled := compiledObject(t, ctx, "web", "opmodel.dev/catalogs/opm/transformers/expose@v4", `{
+		apiVersion: "v1"
+		kind:       "Service"
+		metadata: {name: "web", namespace: "web-system"}
+	}`)
+	out := &kernel.RenderResult{Compiled: []*kernel.Compiled{compiled}}
+
+	res, err := resultFromRender(out, platformstore.PackageIdentity{})
+
+	require.NoError(t, err)
+	require.Len(t, res.Resources, 1)
+	got := res.Resources[0]
+	assert.Same(t, compiled, got, "the result holds the kernel's compiled object, not a copy")
+	assert.JSONEq(t, `{"apiVersion":"v1","kind":"Service","metadata":{"name":"web","namespace":"web-system"}}`, string(got.JSON))
+	assert.Equal(t, "web", got.Instance)
+	assert.Equal(t, "web", got.Component)
+	assert.Equal(t, "opmodel.dev/catalogs/opm/transformers/expose@v4", got.Transformer)
 }
 
 // Only the shared identity is reported: a render carrying one duplicated

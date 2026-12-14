@@ -434,9 +434,9 @@ func ReconcileModuleInstance(
 	digests.Config = status.ConfigDigest(mi.Spec.Values)
 
 	// Phase 1: Synthesize, resolve, and render module from OCI registry, then
-	// export the rendered set for apply. One slot of the process-wide pool is
-	// held until the export is done: the rendered CUE values pin the whole
-	// build until then, and the export is where the heap peaks.
+	// convert the rendered set for apply. One slot of the process-wide pool is
+	// held until the conversion is done: the render result holds the JSON the
+	// kernel made, and the conversion reads it and drops it from the result.
 	var (
 		renderResult *render.RenderResult
 		converted    *convertedRender

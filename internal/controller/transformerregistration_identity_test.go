@@ -30,7 +30,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
-	"github.com/open-platform-model/library/opm/k8s/object"
+	"github.com/open-platform-model/library/opm/kernel"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	"github.com/open-platform-model/opm-controller/internal/apply"
@@ -86,12 +86,7 @@ func renderedClaimResult() *render.RenderResult {
 		spikeClaimInstanceName, spikeClaimInstanceNamespace))
 	Expect(claim.Err()).NotTo(HaveOccurred())
 
-	resource := &object.Resource{
-		Value:       claim,
-		Instance:    spikeClaimInstanceName,
-		Component:   spikeClaimInstanceName,
-		Transformer: "opm#transformer-registration-transformer",
-	}
+	resource := compiledObject(claim, spikeClaimInstanceName, spikeClaimInstanceName, "opm#transformer-registration-transformer")
 
 	// The claim of this fixture carries no UUID label, and the apply guard
 	// refuses to ask the ownership verdict without an instance identity. So
@@ -112,12 +107,10 @@ func renderedClaimResult() *render.RenderResult {
 	Expect(settings.Err()).NotTo(HaveOccurred())
 
 	return &render.RenderResult{
-		Resources: []*object.Resource{resource, {
-			Value:       settings,
-			Instance:    spikeClaimInstanceName,
-			Component:   spikeClaimInstanceName,
-			Transformer: "kubernetes#simple",
-		}},
+		Resources: []*kernel.Compiled{
+			resource,
+			compiledObject(settings, spikeClaimInstanceName, spikeClaimInstanceName, "kubernetes#simple"),
+		},
 	}
 }
 

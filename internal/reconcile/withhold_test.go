@@ -25,7 +25,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/open-platform-model/library/opm/k8s/object"
+	"github.com/open-platform-model/library/opm/kernel"
 
 	"github.com/open-platform-model/opm-controller/internal/render"
 	"github.com/open-platform-model/opm-controller/internal/shrink"
@@ -195,7 +195,7 @@ func TestRefusalMessage(t *testing.T) {
 // refusal returns before the prune and the inventory commit (pinned by the
 // shrink refusal integration test).
 func TestWithholdRefused_KeepsEntriesForTheFullSet(t *testing.T) {
-	result := &render.RenderResult{Resources: []*object.Resource{
+	result := &render.RenderResult{Resources: []*kernel.Compiled{
 		convertTestResource(t, `{apiVersion: "v1", kind: "ConfigMap", metadata: {name: "a", namespace: "x"}}`),
 		convertTestResource(t, `{apiVersion: "v1", kind: "ConfigMap", metadata: {name: "b", namespace: "x"}}`),
 		convertTestResource(t, `{apiVersion: "v1", kind: "ConfigMap", metadata: {name: "c", namespace: "x"}}`),

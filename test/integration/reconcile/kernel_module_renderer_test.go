@@ -47,12 +47,11 @@ const helloDefaultMessage = "hello from opm"
 // renders, failing the spec when the result carries no ConfigMap.
 func configMapMessage(res *render.RenderResult) string {
 	GinkgoHelper()
-	for _, r := range res.Resources {
-		if r.Kind() != "ConfigMap" {
+	for _, e := range exportedObjects(res) {
+		u := e.Object
+		if u.GetKind() != "ConfigMap" {
 			continue
 		}
-		u, err := r.ToUnstructured()
-		Expect(err).NotTo(HaveOccurred())
 		msg, found, err := unstructured.NestedString(u.Object, "data", "message")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(found).To(BeTrue(), "the fixture's ConfigMap carries data.message")
@@ -139,13 +138,12 @@ var _ = Describe("KernelModuleRenderer Integration", func() {
 			// provenance copied from the kernel's Compiled output, plus the
 			// runtime-identity labels that lock the Go/CUE contract between
 			// labels.ManagedByController and the catalog's #runtimeName.
-			for _, r := range res.Resources {
-				Expect(r.Instance).NotTo(BeEmpty(), "resource %s missing instance provenance", r)
-				Expect(r.Component).NotTo(BeEmpty(), "resource %s missing component provenance", r)
-				Expect(r.Transformer).NotTo(BeEmpty(), "resource %s missing transformer provenance", r)
+			for _, e := range exportedObjects(res) {
+				u := e.Object
+				Expect(e.Instance).NotTo(BeEmpty(), "resource %s missing instance provenance", u.GetName())
+				Expect(e.Component).NotTo(BeEmpty(), "resource %s missing component provenance", u.GetName())
+				Expect(e.Transformer).NotTo(BeEmpty(), "resource %s missing transformer provenance", u.GetName())
 
-				u, err := r.ToUnstructured()
-				Expect(err).NotTo(HaveOccurred())
 				got := u.GetLabels()
 				Expect(got).NotTo(BeNil(), "rendered resource %s must carry labels", u.GetName())
 				Expect(got[labels.ManagedBy]).To(Equal(labels.ManagedByController),

@@ -1,0 +1,3 @@
+hack/controller-module/manifest/manifest.go:120:40: undefined: object.Resources
+internal/render/module.go:14:22: undefined: object.Resource
+internal/render/kernel_module_renderer.go:227:29: undefined: object.Resources

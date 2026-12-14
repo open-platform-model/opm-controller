@@ -1,0 +1,718 @@
+idea: "The controller builds on library 1.0.0-beta.12: the pin moves and the code and the tests read the render output as JSON bytes"
+idea_history: []
+claims:
+  - id: "c1"
+    claim: "The library pin of the controller moves with go get and go mod tidy; the repo has no task of its own for it"
+    mark: false
+    source: "references/release-cascade.md:18"
+    read_at: "f444669f"
+  - id: "c2"
+    claim: "The controller tells a failed apply from a failed render by ExportError.Step equal to ExportDecode"
+    mark: true
+    source: "internal/reconcile/converted.go:116"
+    read_at: "f444669f"
+  - id: "c3"
+    claim: "In library 1.0.0-beta.12 every ExportError that Export returns is a decode failure, and a failed JSON export comes from Render as a TransformError"
+    mark: true
+    source: "evidence/01-manifest-bytes"
+    read_at: "f444669f"
+  - id: "c4"
+    claim: "The digests that the controller stores (inventory, render digest) are computed from the exported object and do not change when the bytes are equal"
+    mark: true
+    source: "evidence/01-manifest-bytes"
+    read_at: "f444669f"
+  - id: "c5"
+    claim: "The cascade receiver closes the bot pull request on deps/cascade by itself when the pin on main is current"
+    mark: true
+    source: "evidence/01-manifest-bytes"
+    read_at: "f444669f"
+  - id: "c6"
+    claim: "The change crds-cite-no-enhancement and this change touch no file in common"
+    mark: true
+    source: "evidence/01-manifest-bytes"
+    read_at: "f444669f"
+  - id: "c7"
+    claim: "No production code of the controller reads kernel.Compiled.Value"
+    mark: true
+    source: "evidence/01-manifest-bytes"
+    read_at: "f444669f"
+  - id: "c8"
+    claim: "The production code that does not build on library 1.0.0-beta.12 is in three files: internal/render/module.go, internal/render/kernel_module_renderer.go and hack/controller-module/manifest/manifest.go"
+    mark: false
+    source: "evidence/01-manifest-bytes"
+    read_at: "f444669f"
+  - id: "c9"
+    claim: "The repo types a library bump of go.mod as fix(deps), because it changes the image"
+    mark: true
+    source: "references/release-units.md:25"
+    read_at: "f444669f"
+  - id: "c10"
+    claim: "The repo says that tooling under hack/controller-module is committed as ci or build, never as fix or feat"
+    mark: true
+    source: "references/release-units.md:41"
+    read_at: "f444669f"
+  - id: "c11"
+    claim: "A transform error of the kernel's render is a render failure with the reason RenderFailed"
+    mark: true
+    source: "internal/reconcile/resolution.go:129"
+    read_at: "f444669f"
+  - id: "c12"
+    claim: "The rendering note says that the rendered CUE values are dropped after the export and that the export is where the heap peaks"
+    mark: true
+    source: "docs/RENDERING.md:47"
+    read_at: "f444669f"
+  - id: "c13"
+    claim: "The job that applies the install manifest on a fresh cluster starts on a change of go.mod or go.sum"
+    mark: true
+    source: ".github/workflows/controller-module.yml:22"
+    read_at: "f444669f"
+  - id: "c14"
+    claim: "The cascade rules say that only the shipped bump and test, fixture or release-tool edits ride a cascade pull request"
+    mark: true
+    source: "i2c.yaml:163"
+    read_at: "f444669f"
+  - id: "c15"
+    claim: "The spec on the adoption of the Kubernetes tier says that the controller takes a resource wrapper over the kernel's compiled output from the library"
+    mark: true
+    source: "openspec/specs/kubernetes-tier-adoption/spec.md:10"
+    read_at: "f444669f"
+  - id: "c16"
+    claim: "The spec on the adoption of the Kubernetes tier says that the one export exports each resource from CUE and that the rendered CUE values are dropped"
+    mark: true
+    source: "openspec/specs/kubernetes-tier-adoption/spec.md:32"
+    read_at: "f444669f"
+  - id: "c17"
+    claim: "The spec on the adoption of the Kubernetes tier says that a value that will not export is a render failure reported by the conversion"
+    mark: true
+    source: "openspec/specs/kubernetes-tier-adoption/spec.md:45"
+    read_at: "f444669f"
+  - id: "c18"
+    claim: "The spec on the kernel runtime says that a reconcile releases its slot only after the rendered CUE values are dropped"
+    mark: true
+    source: "openspec/specs/library-kernel-runtime/spec.md:145"
+    read_at: "f444669f"
+  - id: "c19"
+    claim: "The spec on the kernel runtime says that no reconcile holds a rendered CUE value without a slot"
+    mark: true
+    source: "openspec/specs/library-kernel-runtime/spec.md:158"
+    read_at: "f444669f"
+  - id: "c20"
+    claim: "The spec on the kernel runtime says that a rendered resource carries the CUE value it was read from"
+    mark: true
+    source: "openspec/specs/library-kernel-runtime/spec.md:194"
+    read_at: "f444669f"
+  - id: "c21"
+    claim: "The spec on digests says that the render digest is computed after the rendered CUE values are dropped"
+    mark: true
+    source: "openspec/specs/digest-computation/spec.md:66"
+    read_at: "f444669f"
+  - id: "c22"
+    claim: "The spec on the module renderer says that the renderer adapts compiled objects to the library's object resources"
+    mark: true
+    source: "openspec/specs/kernel-module-renderer/spec.md:85"
+    read_at: "f444669f"
+critical:
+  - behaviour: "A failure of the export is reported by the conversion"
+    criterion: "public-contract"
+    why: "The reason of the Stalled condition, RenderFailed or ApplyFailed, is read by users and by tools that watch the status."
+    by: "agent"
+    at: "2026-12-14T18:31:36Z"
+    dropped_by: null
+    dropped_why: null
+    dropped_at: null
+  - behaviour: "The render digest is computed from the exported JSON"
+    criterion: "public-contract"
+    why: "The digest is stored in the status and shared with the cli; a changed value makes every instance apply again after an upgrade."
+    by: "agent"
+    at: "2026-12-14T18:31:36Z"
+    dropped_by: null
+    dropped_why: null
+    dropped_at: null
+entries:
+  - id: "q1"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "question"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-14T18:31:03Z"
+    question: "How does the controller move to the library release that breaks its build?"
+    background: "Library 1.0.0-beta.12 removes names that the controller calls. The cascade bot opened a pull request that moves only the pin, and it cannot build. Library's plan, which the owner approved, says that each frontend gets a hand-made pull request."
+    options:
+      a: "A hand-made pull request that moves the pin, the code and the tests together"
+      b: "Fix commits pushed onto the bot's branch deps/cascade"
+    pros:
+      a: "The change gets its own plan review and result review, and the cascade rule on what rides a bot pull request is kept"
+      b: "One pull request less, and the bot's own body lists the moved pin"
+    cons:
+      a: "The bot pull request stays open and red until this one merges"
+      b: "Production code would ride a bot pull request, which the cascade rules allow only for tests, fixtures and release-tool edits"
+    recommended: "a"
+    reason: "The owner decided it for both frontends, and the cascade rules keep production code out of a bot pull request."
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "a"
+    predicted_outcome: "One pull request with a fix(deps) title holds go.mod, go.sum, four production files and the tests; the bot pull request closes itself after the merge"
+    answer:
+      choice: "a"
+      text: null
+      why: "Plain pull requests, each with a plan review and a result review in this thread"
+      by: "owner"
+      rule: null
+      at: "2026-12-14T18:31:03Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null
+  - id: "q2"
+    type: "decision"
+    phase: "idea"
+    scope: "flow"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q1"
+    replaces: null
+    asked: "2026-12-14T18:31:23Z"
+    question: "Where is the work tracked?"
+    options:
+      a: "One change in this repo, with the tracker issue of the road to 1.0.0, open-platform-model/.github#38, and no enhancement entry"
+      b: "An entry in the enhancement store"
+    cons:
+      b: "The change moves one repo to a released library and adds no feature that spans repos"
+    recommended: "a"
+    reason: "The brief of the road names the tracker issue, and the change delivers no line of an enhancement."
+    predicted_answer: null
+    predicted_outcome: "The proposal says None under Enhancement and names the tracker issue"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:31:23Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q3"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q1"
+    replaces: null
+    asked: "2026-12-14T18:31:24Z"
+    question: "What does a user of the controller see after the move?"
+    options:
+      a: "Nothing: the same applied objects, the same render digests and inventory, and the same condition reasons"
+      b: "A change that a user must act on, with a breaking mark in the title"
+    cons:
+      b: "No object, digest, inventory entry, flag or condition reason changes, and a breaking mark would also raise the minor of the install module for no reason"
+    recommended: "a"
+    reason: "The bytes of a render are equal on both releases, and the reasons of the two export failures stay RenderFailed and ApplyFailed."
+    predicted_answer: null
+    predicted_outcome: "The title is fix(deps) with no breaking mark; the install manifest on the branch has the checksum of evidence/01-manifest-bytes; no stored render digest changes on upgrade"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:31:24Z"
+    thoughts: null
+    evidence: "evidence/01-manifest-bytes"
+    leads_to: "none"
+    doubt: "The message of a Stalled condition for an output that will not export changes its words, and a tool that matches the old words would miss it, although no real render reaches that failure."
+    observed: null
+  - id: "q4"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q1"
+    replaces: null
+    asked: "2026-12-14T18:31:24Z"
+    question: "Does the render slot change its window now that a render result holds no CUE value?"
+    options:
+      a: "No: the slot keeps its window, and the conversion still drops the rendered objects from the result when it returns"
+      b: "Yes: the slot is given back when the render returns, and the drop of the rendered objects goes"
+    cons:
+      b: "It changes how many conversions run at once, which is a memory behaviour of its own; a pin move should not carry it, and no measurement of the new heap peak exists"
+    recommended: "a"
+    reason: "The change is a move to a released library. A different slot window is a feature with its own measurement, and the drop still keeps the JSON of a render from living through apply."
+    predicted_answer: null
+    predicted_outcome: "No test of the render slots changes its expectation; the requirement on the drop stays, with new words for what is dropped"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:31:24Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: "Library's approved plan says that the drop of the rendered objects goes in the controller, and the owner may want the slot to end at the render now that the result is small."
+    observed: null
+  - id: "q5"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q3"
+    replaces: null
+    asked: "2026-12-14T18:31:36Z"
+    question: "Which parts of the controller does the move touch?"
+    options:
+      a: "Five parts: the pin, the render result with its adapter, the conversion of a render for apply, the install manifest renderer, and the tests that build rendered objects by hand"
+      b: "The same parts plus a new package of the controller that wraps the kernel's compiled object"
+    cons:
+      b: "The controller must declare no type of its own for a rendered object, by its spec on the adoption of the library's Kubernetes tier"
+    recommended: "a"
+    reason: "These are the places that name a removed type, a removed function or the changed error, and no more."
+    predicted_answer: null
+    predicted_outcome: "The diff holds go.mod, go.sum, internal/render/module.go, internal/render/kernel_module_renderer.go, internal/reconcile/converted.go, hack/controller-module/manifest/manifest.go, comments in the two reconcilers, 24 test files, docs/RENDERING.md and the change folder"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:31:36Z"
+    thoughts: null
+    evidence: "evidence/01-manifest-bytes"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q6"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q5"
+    replaces: null
+    asked: "2026-12-14T18:32:06Z"
+    question: "Where do the tests of the render adapter go?"
+    options:
+      a: "The adapter function of the package internal/render, called with a kernel render result that the test builds"
+    cons: null
+    recommended: "a"
+    reason: "The package tests the adapter at this function today, and no other seam reaches the refusal of duplicate identities without a registry."
+    predicted_answer: null
+    predicted_outcome: "The tests of internal/render build kernel.Compiled values with JSON and pass with no registry"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:32:06Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q7"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q5"
+    replaces: null
+    asked: "2026-12-14T18:32:06Z"
+    question: "Where do the tests of the conversion of a render go?"
+    options:
+      a: "The conversion function of the package internal/reconcile, called with a render result that the test builds"
+    cons: null
+    recommended: "a"
+    reason: "The package tests the conversion at this function today: the digest, the apply objects, the inventory entries, the drop and each failure with its reason and message."
+    predicted_answer: null
+    predicted_outcome: "The tests of the conversion build kernel.Compiled values, and the test of a failed export step is replaced by a test of JSON that does not decode"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:32:06Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q8"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q5"
+    replaces: null
+    asked: "2026-12-14T18:32:07Z"
+    question: "Where does the test of the reason of a failed render go?"
+    options:
+      a: "The function of internal/reconcile that gives a render error its condition reason, called with the kernel's transform error"
+    cons: null
+    recommended: "a"
+    reason: "An output that will not export now fails the render itself. The package tests the reason of each kind of render error at this function today."
+    predicted_answer: null
+    predicted_outcome: "A test gives the function a transform error whose cause starts with exporting output to JSON and reads RenderFailed"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:32:07Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q9"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q5"
+    replaces: null
+    asked: "2026-12-14T18:32:07Z"
+    question: "Where do the tests go that a rendered set still applies, is recorded and reaches Ready?"
+    options:
+      a: "The envtest suites of internal/controller and test/integration/reconcile, whose stub renderers hand a render result to the reconcilers"
+    cons: null
+    recommended: "a"
+    reason: "These suites prove apply, inventory, digests, the render slots and the drop of the rendered objects today. Only their builders of rendered objects change."
+    predicted_answer: null
+    predicted_outcome: "Every spec of the two suites passes with its expectations unchanged; only the helpers that build rendered objects and the reads of an object change"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:32:07Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q10"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q5"
+    replaces: null
+    asked: "2026-12-14T18:32:07Z"
+    question: "Where do the tests of the install manifest renderer go?"
+    options:
+      a: "The suite test/integration/controllermodule, which holds the renderer against its own render of the module, and the pull request job that applies the manifest to a fresh cluster"
+    cons: null
+    recommended: "a"
+    reason: "The suite and the job test the renderer today, and the job starts on a change of go.mod."
+    predicted_answer: null
+    predicted_outcome: "The suite passes with a registry and the job is green on the pull request"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:32:07Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q11"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q5"
+    replaces: null
+    asked: "2026-12-14T18:32:07Z"
+    question: "What proves that a render gives the same bytes on both library releases?"
+    options:
+      a: "Not proven by a test: one compare of the install manifest on both releases, repeated once on the branch"
+      b: "A test that holds a recorded checksum of the install manifest"
+    cons:
+      b: "The checksum changes with every pin of the module and with every catalog release, so the test would fail for reasons that are not a fault"
+    recommended: "a"
+    reason: "One test run cannot hold two versions of one Go module. The compare was made once and gave equal bytes, and the build repeats it on the branch."
+    predicted_answer: null
+    predicted_outcome: "The slice is done only when the install manifest of the branch has the recorded checksum"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:32:07Z"
+    thoughts: null
+    evidence: "evidence/01-manifest-bytes"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q12"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q6"
+    replaces: null
+    asked: "2026-12-14T18:32:40Z"
+    question: "What does the render result of the controller hold for the rendered objects?"
+    options:
+      a: "The field keeps its name, Resources, and holds the kernel's compiled objects as the kernel returned them"
+      b: "The field is renamed to Compiled"
+    cons:
+      b: "Three more test files and every spec scenario that says resources change for a name only"
+    recommended: "a"
+    reason: "The name still says what the list is for a reader of the controller, and the type says where it comes from."
+    predicted_answer: null
+    predicted_outcome: "internal/render/module.go no longer imports the library's object package, and a test reads the type of the field as the kernel's"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:32:40Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: "A field named Resources that holds the kernel's compiled objects may confuse a reader who expects the removed resource type."
+    observed: null
+  - id: "q13"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q6"
+    replaces: null
+    asked: "2026-12-14T18:32:41Z"
+    question: "How does a test show that a render result holds no CUE value?"
+    options:
+      a: "A walk over the types that the result can reach, which fails on any type of the CUE SDK"
+      b: "A lint rule on the imports of internal/render"
+    cons:
+      b: "The renderer itself must import the CUE SDK to read the module version, so an import rule cannot tell the result from the renderer"
+    recommended: "a"
+    reason: "The walk reads the types themselves, as library's own test of its render result does."
+    predicted_answer: null
+    predicted_outcome: "A test of internal/render fails when a field of the result or of a type below it is a CUE type"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:32:41Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q14"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q7"
+    replaces: null
+    asked: "2026-12-14T18:32:41Z"
+    question: "Which reason does a failure of the export get, now that the export has no steps?"
+    options:
+      a: "Every error of the export is an apply failure named converting resources, with the component and the transformer; any other error of the conversion stays a render failure named computing render digest"
+      b: "A nil entry in the list stays a render failure, as it was at the old first step"
+    cons:
+      b: "The error carries no step to tell the cases apart, the kernel never returns a nil entry, and a second reason would need a compare of error text"
+    recommended: "a"
+    reason: "It is what library's approved plan says for the controller, and it keeps the reason of the one failure that a decode can have."
+    predicted_answer: null
+    predicted_outcome: "The test of JSON that is not an object reads ApplyFailed and a message that begins converting resources and names the pair"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:32:41Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: "A nil entry in the list was a render failure and becomes an apply failure; nothing produces one today, but a later caller could."
+    observed: null
+  - id: "q15"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q9"
+    replaces: null
+    asked: "2026-12-14T18:32:42Z"
+    question: "How do the tests build a rendered object?"
+    options:
+      a: "Each test package keeps its CUE source text and builds a kernel compiled object from it in its helper, with the JSON that CUE exports"
+      b: "Each test writes the JSON of its object by hand"
+    cons:
+      b: "Every object of 24 test files would be written again by hand, which can change test data without anyone seeing it"
+    recommended: "a"
+    reason: "The JSON is then made by the same call that the kernel makes, and the objects of the tests stay as they are."
+    predicted_answer: null
+    predicted_outcome: "The expectations of the specs do not change; the helpers and the reads of an object do"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:32:42Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q16"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q5"
+    replaces: null
+    asked: "2026-12-14T18:32:42Z"
+    question: "Which command moves the library pin?"
+    options:
+      a: "task -x deps:cascade, which runs go get and go mod tidy for library"
+    cons: null
+    recommended: "a"
+    reason: "The repo's reference on the release cascade names this task for the pins of an upstream."
+    predicted_answer: null
+    predicted_outcome: "Only the library line of go.mod and its two lines of go.sum change; the build stops and reports when another file moves"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "rule"
+      rule: "references/release-cascade.md"
+      at: "2026-12-14T18:32:42Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q17"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q5"
+    replaces: null
+    asked: "2026-12-14T18:32:43Z"
+    question: "Which type does the code commit take, when one of its files is tooling under hack/controller-module?"
+    options:
+      a: "One code commit of the type fix(deps) that holds the pin, the three files under internal and the manifest renderer under hack"
+      b: "A second commit of the type build for the manifest renderer"
+    cons:
+      b: "The renderer does not build on the old pin with the new call, nor on the new pin with the old one, so a commit of its own cannot pass the check"
+    recommended: "a"
+    reason: "The tree must build at every commit. The squash releases the controller for the pin, which is the release that the rule on tooling wants to avoid only for a change of tooling alone."
+    predicted_answer: null
+    predicted_outcome: "The pull request title is fix(deps) and the controller release that follows is 1.0.0-beta.12"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:32:43Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: "The repo's rule on tooling under hack/controller-module says never fix, and the owner may read it as a rule with no exception."
+    observed: null
+  - id: "q18"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q5"
+    replaces: null
+    asked: "2026-12-14T18:32:43Z"
+    question: "Does the new library version get a library check?"
+    options:
+      a: "No: it is OPM's own module, named with the words that it was not checked"
+    cons: null
+    recommended: "a"
+    reason: "The earlier moves of this repo to a new library release wrote the same, and the check is for a library from outside."
+    predicted_answer: null
+    predicted_outcome: "The Libraries section holds one line for library 1.0.0-beta.12, known, not checked"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:32:43Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q19"
+    type: "decision"
+    phase: "idea"
+    scope: "slices"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q5"
+    replaces: null
+    asked: "2026-12-14T18:32:53Z"
+    question: "How is the change cut into slices?"
+    options:
+      a: "One slice: the tests first, then the pin and the code in one commit"
+      b: "Two slices: the code first, then the comments and the rendering note"
+    cons:
+      b: "A slice of text alone makes no scenario true; the docs pass of the build works through the list of the design"
+    recommended: "a"
+    reason: "The tree builds only with every part moved, so no smaller piece leaves the tests green."
+    predicted_answer: null
+    predicted_outcome: "tasks.md holds one section, and the design holds one slice block"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T18:32:53Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null

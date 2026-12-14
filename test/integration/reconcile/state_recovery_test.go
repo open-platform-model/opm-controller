@@ -31,7 +31,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
-	"github.com/open-platform-model/library/opm/k8s/object"
+	"github.com/open-platform-model/library/opm/kernel"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
@@ -62,15 +62,10 @@ func unknownKindRenderResult(namespace string) *render.RenderResult {
 		panic(fmt.Sprintf("compiling phantom stub resource: %v", obj.Err()))
 	}
 
-	resource := &object.Resource{
-		Value:       obj,
-		Instance:    "phantom-1",
-		Component:   "phantom",
-		Transformer: "kubernetes#simple",
-	}
+	resource := compiledObject(obj, "phantom-1", "phantom")
 
 	return &render.RenderResult{
-		Resources: []*object.Resource{resource},
+		Resources: []*kernel.Compiled{resource},
 	}
 }
 

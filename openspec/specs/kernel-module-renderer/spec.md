@@ -82,25 +82,6 @@ No acquisition or synthesis call SHALL pass a per-call registry or load-options 
 - **WHEN** the renderer makes an acquisition or synthesis call
 - **THEN** the call passes no per-call registry or load-options argument, and the registry mapping is the one the shared Kernel was constructed with
 
-### Requirement: The renderer adapts compiled objects to the library's object resources
-The renderer SHALL adapt the single-build render's compiled objects, the kernel's own compiled-output type, declared beside the render verb, to the library's Kubernetes object resources (`opm/k8s/object`) exactly as before, after first refusing a render whose compiled objects share one Kubernetes apply identity (apiVersion, kind, namespace and name).
-
-#### Scenario: Compiled item maps to a resource
-
-- **WHEN** a library `Compiled` with a value and provenance is adapted
-- **THEN** the resulting library `object.Resource` carries the same value, instance, component, and transformer
-- **AND** the renderer does not export it: the result carries no inventory entry, and the reconciler's one `object.Export` is the only export of the resource
-
-#### Scenario: One compiled-output type
-
-- **WHEN** the controller's adapter names the type it converts from
-- **THEN** it SHALL be the type the kernel package declares, converted by the library's `object.Resources`, and the controller SHALL NOT declare a resource type of its own for it
-
-#### Scenario: Distinct identities adapt as before
-
-- **WHEN** every compiled object has a distinct apiVersion, kind, namespace and name
-- **THEN** adaptation succeeds and produces one resource per object
-
 ### Requirement: The refusal of duplicate identities uses the library check and carries its error
 The refusal of a render whose compiled objects share one Kubernetes apply identity SHALL use the library's duplicate-identity check and SHALL carry its error unchanged, naming each shared identity once and every component and transformer that produced it.
 
@@ -162,3 +143,22 @@ The demand SHALL be read only from a successful render; this requirement does no
 #### Scenario: A failed render yields no demand
 - **WHEN** a render does not succeed
 - **THEN** no contract demand is read from it
+
+### Requirement: The renderer passes the kernel's compiled objects on unchanged
+The renderer SHALL put the compiled objects of the single-build render on its result as the kernel returned them, in the kernel's order, after first refusing a render whose compiled objects share one Kubernetes apply identity (apiVersion, kind, namespace and name). The compiled object is the kernel's own type, declared beside the render verb, and the controller SHALL NOT declare a type of its own for a rendered object.
+
+#### Scenario: A compiled object reaches the result unchanged
+
+- **WHEN** a kernel `Compiled` with JSON and provenance passes through the renderer's adapter
+- **THEN** the result holds that same compiled object, with the same JSON, instance, component and transformer
+- **AND** the renderer does not decode it: the result carries no inventory entry, and the reconciler's one `object.Export` is the only read of the JSON
+
+#### Scenario: One compiled-output type
+
+- **WHEN** the type of the rendered objects on the controller's render result is read
+- **THEN** it SHALL be the type the kernel package declares, and the controller SHALL NOT declare a type of its own for it
+
+#### Scenario: Distinct identities pass
+
+- **WHEN** every compiled object has a distinct apiVersion, kind, namespace and name
+- **THEN** the adapter succeeds and the result holds one compiled object per rendered object, in the kernel's order

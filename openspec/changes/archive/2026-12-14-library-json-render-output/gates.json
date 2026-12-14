@@ -1,0 +1,25 @@
+{
+  "plan": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": ["assumption", "contract"],
+    "reason": "The change touches the reason of the Stalled condition and the render digest, which users and the cli read. The plan rested on five choices that no answer of the owner covered: what a user sees, the window of the render slot and the drop, the name of the result field, the reason of an export failure, and the type of the one code commit. The owner approved the plan, which keeps the drop; a question on the drop was still open at that time, and the owner answered it after the approval.",
+    "result": "approve",
+    "comments": [
+      {
+        "comment": "Keep the drop and the render slot as they are; this change only moves the pin and the API.",
+        "change": "None: the plan says this."
+      }
+    ],
+    "datetime": "2026-12-14T19:11:30Z"
+  },
+  "result": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": ["open-finding"],
+    "reason": "Verify passed on its first pass with no finding and no fix round. Leads stand in the verify report: a stale test comment on the heap peak, a branch of the failure mapping that cannot run on this library release, and a test helper that is written five times.",
+    "result": "approve",
+    "comments": [],
+    "datetime": "2026-12-14T20:06:30Z"
+  }
+}

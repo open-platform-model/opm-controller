@@ -39,7 +39,6 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
-	"github.com/open-platform-model/library/opm/k8s/object"
 	"github.com/open-platform-model/library/opm/kernel"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
@@ -113,9 +112,9 @@ func namedConfigMapResult(name, namespace string) *render.RenderResult {
 		labels.ModuleInstanceUUID, "00000000-0000-0000-0000-0000000"+name[len(name)-5:],
 		name))
 	Expect(cm.Err()).NotTo(HaveOccurred())
-	resource := &object.Resource{Value: cm, Instance: name, Component: "hello", Transformer: "kubernetes#simple"}
+	resource := compiledObject(cm, name, "hello")
 	return &render.RenderResult{
-		Resources: []*object.Resource{resource},
+		Resources: []*kernel.Compiled{resource},
 	}
 }
 
