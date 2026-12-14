@@ -18,7 +18,7 @@
 package backup
 
 import (
-	c "opmodel.dev/core@v2"
+	c "opmodel.dev/core@v1"
 	id "testing.opmodel.dev/catalogs/controller/backup/identity"
 	t "testing.opmodel.dev/catalogs/controller/backup/transformers"
 )

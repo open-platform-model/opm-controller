@@ -15,7 +15,7 @@ The controller SHALL configure the Kernel from inputs the process already accept
 the registry mapping from the `--registry` flag (falling back to `OPM_REGISTRY`)
 via `kernel.WithRegistry`, and a logger bridged to the controller's logging
 backend via `kernel.WithLogger`. The Kernel SHALL use the default OCI-backed
-schema loader resolving `opmodel.dev/core@v2`. The controller MUST NOT introduce a
+schema loader resolving `opmodel.dev/core@v1`. The controller MUST NOT introduce a
 new flag or environment variable for Kernel configuration in this change.
 
 #### Scenario: Registry sourced from existing flag
@@ -23,6 +23,11 @@ new flag or environment variable for Kernel configuration in this change.
 - **WHEN** the controller is started with `--registry` set (or `OPM_REGISTRY` in the environment)
 - **THEN** that same value configures the Kernel's registry mapping
 - **AND** no additional registry flag or env var is introduced
+
+#### Scenario: The default schema is on core major 1
+
+- **WHEN** the Kernel is constructed with no schema loader of the controller's own
+- **THEN** the resolved core schema version is a release of `opmodel.dev/core@v1`, and the platform module that the controller generates pins `opmodel.dev/core@v1` at that version
 
 ### Requirement: Core-schema resolution verified at startup
 
@@ -33,7 +38,7 @@ than deferring the failure to the first reconcile.
 
 #### Scenario: Schema resolves successfully
 
-- **WHEN** the Kernel is constructed against a reachable registry holding `opmodel.dev/core@v2`
+- **WHEN** the Kernel is constructed against a reachable registry holding `opmodel.dev/core@v1`
 - **THEN** startup completes
 - **AND** the controller logs the resolved core schema version
 
@@ -312,3 +317,12 @@ The manager SHALL accept `--render-timeout` (a duration, default `10m`) and SHAL
 #### Scenario: The timeout flag help
 - **WHEN** the manager prints the flag's help
 - **THEN** it states that the slot stays held until the render returns and that `0` disables the deadline
+
+### Requirement: The render on core 1 was compared with the render before the move
+
+The rendered objects of the controller module and of the fixture modules `hello`, `hello_web`, `podinfo` and `redis` SHALL have been compared between the controller before the move (core 2.0.0-beta.4, catalog 4.8.0) and after it (core 1.2.0, catalog 4.9.0), and SHALL be equal byte for byte. The comparison SHALL live in the change as the record, made on a trial of the move and again on the built branch.
+
+#### Scenario: The record shows equal bytes on the built branch
+
+- **WHEN** the record of the comparison in the change is read
+- **THEN** it names the two controllers, the five modules and one sha256 for the rendered objects of each module, equal before and after, for the trial and for the built branch

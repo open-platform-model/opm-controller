@@ -1,0 +1,1120 @@
+idea: "The controller moves from opmodel.dev/core@v2 to opmodel.dev/core@v1 at v1.2.0: it takes the library beta whose kernel builds on core 1, it takes catalog v4.9.0, and its hold of the catalog pin ends."
+idea_history: []
+claims:
+  - id: "c1"
+    claim: "The controller requires library v1.0.0-beta.10, whose kernel builds on core 2"
+    mark: true
+    source: "go.mod:16"
+    read_at: "dfeeb739"
+  - id: "c2"
+    claim: "No Go file outside the tests names the core module path: the core major of the kernel comes from library alone"
+    mark: true
+    source: "go.mod:16"
+    read_at: "dfeeb739"
+  - id: "c3"
+    claim: "14 tracked cue.mod/module.cue files pin core at major 2: 12 at v2.0.0-beta.4, one at beta.2 (hack/testdata/controller-module-release-check/module) and one at beta.1 (test/fixtures/catalogs/backup)"
+    mark: true
+    source: "test/fixtures/modules/hello/cue.mod/module.cue"
+    read_at: "50d571c7"
+  - id: "c4"
+    claim: "The cascade task of the repo is wired to the key opmodel.dev/core@v2, and stops when a module file has no dependency under that key"
+    mark: true
+    source: ".tasks/cascade/cascade.sh:48"
+    read_at: "dfeeb739"
+  - id: "c5"
+    claim: "The fixtures are published with the opm cli that .opm-cli-version pins, through its publish gates"
+    mark: true
+    source: "hack/fixtures.sh:205"
+    read_at: "50d571c7"
+  - id: "c6"
+    claim: "A pull request that changes modules/opm_controller changes nothing else, or its squash commit releases both units"
+    mark: true
+    source: "AGENTS.md:18"
+    read_at: "dfeeb739"
+  - id: "c7"
+    claim: "Two frozen tests resolve catalog 4.0.0 from the registry as a build older than the fixture's"
+    mark: true
+    source: ".cascade-frozen:6"
+    read_at: "50d571c7"
+  - id: "c8"
+    claim: "Guess: the released cli 1.0.0-beta.14 does not pass the module publish gates on a fixture module that is on core 1 with catalog 4.9.0"
+    mark: false
+    source: "evidence/01-controller-on-core-v1"
+    read_at: "72314d85"
+  - id: "c9"
+    claim: "Guess: the released cli 1.0.0-beta.14 passes the catalog publish gates on a catalog fixture that is on core 1"
+    mark: true
+    source: "evidence/01-controller-on-core-v1"
+    read_at: "72314d85"
+  - id: "c10"
+    claim: "Guess: opm module version set of the released cli works on a module on core 1"
+    mark: true
+    source: "evidence/01-controller-on-core-v1"
+    read_at: "72314d85"
+  - id: "c11"
+    claim: "Guess: with the kernel on core 1 and catalog 4.9.0 in the platform, most tests pass on the fixtures as they are published today, and the catalog skew tests fail"
+    mark: false
+    source: "evidence/01-controller-on-core-v1"
+    read_at: "72314d85"
+  - id: "c12"
+    claim: "Guess: the install module, on core 2 and catalog 4.8.0, does not render with the kernel on core 1"
+    mark: true
+    source: "evidence/01-controller-on-core-v1"
+    read_at: "72314d85"
+  - id: "c13"
+    claim: "Guess: no test and no CI job of this repo resolves the newest catalog live"
+    mark: true
+    source: "evidence/01-controller-on-core-v1"
+    read_at: "72314d85"
+  - id: "c14"
+    claim: "Guess: the main branch of the controller is not red because of catalog 4.9.0"
+    mark: true
+    source: "evidence/01-controller-on-core-v1"
+    read_at: "72314d85"
+  - id: "c15"
+    claim: "The install module renders in the controller's test suite with the kernel of the tree, on a platform at the module's own catalog pin, so its catalog pin must be on the core major of that kernel"
+    mark: true
+    source: "test/integration/controllermodule/helpers_test.go:99"
+    read_at: "dfeeb739"
+  - id: "c16"
+    claim: "The released cli publishes and versions a module on core 1 and cannot build it"
+    mark: true
+    source: "evidence/01-controller-on-core-v1"
+    read_at: "72314d85"
+  - id: "c17"
+    claim: "The cli's required cluster test runs a full opm controller install, which renders the pinned install module with the cli's kernel"
+    mark: true
+    source: "evidence/01-controller-on-core-v1"
+    read_at: "72314d85"
+  - id: "c18"
+    claim: "The five modules of the record render to the same bytes before and after the move"
+    mark: true
+    source: "evidence/01-controller-on-core-v1"
+    read_at: "72314d85"
+  - id: "c19"
+    claim: "All seven references to the org workflow repo carry one commit, which moves only through a ci(deps) pull request by the spec"
+    mark: true
+    source: "openspec/specs/cascade-receiver/spec.md:156"
+    read_at: "dfeeb739"
+  - id: "c20"
+    claim: "The requirement Kernel configured from existing inputs names opmodel.dev/core@v2 as the schema that the default loader resolves"
+    mark: true
+    source: "openspec/specs/library-kernel-runtime/spec.md"
+    read_at: "dfeeb739"
+  - id: "c21"
+    claim: "The requirement Core-schema resolution verified at startup names a registry that holds opmodel.dev/core@v2"
+    mark: true
+    source: "openspec/specs/library-kernel-runtime/spec.md"
+    read_at: "dfeeb739"
+  - id: "c22"
+    claim: "The requirement The controller carries no core-pin constant of its own shows the pin with core v2.0.0-alpha.7"
+    mark: true
+    source: "openspec/specs/platform-module-generation/spec.md"
+    read_at: "dfeeb739"
+  - id: "c23"
+    claim: "The requirement Each fleet module carries an identity package that its metadata derives from refers to the fleet requirement by its name"
+    mark: true
+    source: "openspec/specs/example-test-modules/spec.md"
+    read_at: "dfeeb739"
+  - id: "c24"
+    claim: "The requirement deps:cascade moves core to the core its catalog pins shows core 2 versions in a scenario"
+    mark: true
+    source: "openspec/specs/deps-cascade/spec.md"
+    read_at: "dfeeb739"
+  - id: "c25"
+    claim: "The requirement deps:cascade honours a hold on core names the key opmodel.dev/core@v2"
+    mark: true
+    source: "openspec/specs/deps-cascade/spec.md"
+    read_at: "dfeeb739"
+  - id: "c26"
+    claim: "The requirement deps:cascade:module moves the module's catalog and core names the key opmodel.dev/core@v2"
+    mark: true
+    source: "openspec/specs/deps-cascade/spec.md"
+    read_at: "dfeeb739"
+  - id: "c27"
+    claim: "The requirement deps:cascade:module honours holds and frozen paths names the key opmodel.dev/core@v2"
+    mark: true
+    source: "openspec/specs/deps-cascade/spec.md"
+    read_at: "dfeeb739"
+  - id: "c28"
+    claim: "The requirement The module pull request title and body come from the resolver names a row keyed opmodel.dev/core@v2"
+    mark: true
+    source: "openspec/specs/deps-cascade/spec.md"
+    read_at: "dfeeb739"
+  - id: "c29"
+    claim: "The requirement All seven cascade references carry the same SHA says that the SHA moves only through a ci(deps) pull request"
+    mark: true
+    source: "openspec/specs/cascade-receiver/spec.md"
+    read_at: "dfeeb739"
+  - id: "c30"
+    claim: "The check Install manifest on a fresh cluster renders the install module with the pinned opm cli"
+    mark: false
+    source: ".github/workflows/controller-module.yml:56"
+    read_at: "dfeeb739"
+  - id: "c31"
+    claim: "The manifest job of the install module's release renders the published module with the pinned opm cli, so the release needs a cli on core 1 and stays a draft until then"
+    mark: false
+    source: ".github/workflows/release.yml:765"
+    read_at: "dfeeb739"
+  - id: "c32"
+    claim: "The renderer of the tree, with a kernel on core 1, renders the moved install module to the bytes of the released manifest"
+    mark: true
+    source: "evidence/02-renderer-on-core-v1"
+    read_at: "dfeeb739"
+  - id: "c33"
+    claim: "A kernel on core 1 does not render the install module on core 2 through the renderer, so a pull request that moves only one of them is red in the check Install manifest on a fresh cluster"
+    mark: true
+    source: "evidence/02-renderer-on-core-v1"
+    read_at: "dfeeb739"
+  - id: "c34"
+    claim: "The suite of the install module passes with the kernel and the module on core 1, the four specs of the renderer included"
+    mark: true
+    source: "evidence/02-renderer-on-core-v1"
+    read_at: "dfeeb739"
+  - id: "c35"
+    claim: "The release config raises the minor of the install module for a breaking commit, because the module is on a 0.x version"
+    mark: true
+    source: "release-please-config.json:1"
+    read_at: "dfeeb739"
+  - id: "c36"
+    claim: "Two dev builds of the opm catalog are on core 1.2.0 and sort before 4.9.0, so a published build on core 1 that is older than the fixtures' exists, as a dev build"
+    mark: true
+    source: "evidence/02-renderer-on-core-v1"
+    read_at: "dfeeb739"
+  - id: "c37"
+    claim: "The release gate of the install module reads no core key: it refuses a dev pin by a pattern over every dependency, and nothing resolves the pins of its test module"
+    mark: true
+    source: "hack/controller-module/release-check.sh:42"
+    read_at: "dfeeb739"
+critical:
+  - behaviour: "The render on core 1 was compared with the render before the move"
+    criterion: "public-contract"
+    why: "The rendered objects are what a cluster receives from the controller, so a silent change of them at the move would change every workload."
+    by: "agent"
+    at: "2026-12-13T16:26:53Z"
+    dropped_by: null
+    dropped_why: null
+    dropped_at: null
+  - behaviour: "Kernel configured from existing inputs"
+    criterion: "public-contract"
+    why: "The core major that the controller resolves decides which catalog a Platform may name, which modules render, and what a registry mirror must hold."
+    by: "agent"
+    at: "2026-12-13T16:26:54Z"
+    dropped_by: null
+    dropped_why: null
+    dropped_at: null
+  - behaviour: "deps:cascade:module moves the module's catalog and core"
+    criterion: "public-contract"
+    why: "The pins of the install module are shipped: everyone who installs the module receives them, and on core 1 they need a tool on core 1."
+    by: "agent"
+    at: "2026-12-13T16:26:54Z"
+    dropped_by: null
+    dropped_why: null
+    dropped_at: null
+entries:
+  - id: "q1"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "question"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-13T16:25:39Z"
+    question: "Does the controller move its kernel and its catalog pin to core 1 in one change, right after library?"
+    background: "The tools release 1.0.0 on core 1.2.0. Catalog 4.9.0, the first catalog on core 1, is released, and a fresh install with a released cli writes it into the cluster Platform beside a controller on core 2, where workloads then fail to render."
+    options:
+      a: "One change, right after library: the library beta on core 1, catalog 4.9.0 and the end of the hold of the catalog pin; the change stays small"
+      b: "Two changes: the kernel first, the catalog pin later"
+      c: "Wait with the controller until the 1.0.0 releases"
+    pros:
+      a: "A fresh install renders again as soon as the controller on core 1 is out"
+      b: "Each pull request is smaller"
+      c: "No more beta releases of the controller"
+    cons:
+      a: "The change must carry the kernel, every fixture and the install module together"
+      b: "A kernel on one core major does not render workloads with a catalog on the other, so the first change cannot end green"
+      c: "Every fresh install stays broken until then"
+    recommended: "a"
+    reason: "The owner decided it on 2026-12-13: each tool moves its kernel and its catalog pin in one change, and the controller and the cli move right after library"
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "a"
+    predicted_outcome: "The move of the controller is one pull request, built as soon as library is released"
+    answer:
+      choice: "a"
+      text: null
+      why: "The owner's answers of 2026-12-13 in the thread of the V1 release: each tool moves its kernel and its catalog pin in one change; the controller and the cli move right after library; this change is urgent and must not grow; the plain error for a wrong pairing of a tool and a catalog is a change of its own in library"
+      by: "owner"
+      rule: null
+      at: "2026-12-13T16:25:39Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null
+  - id: "q2"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q1"
+    replaces: null
+    asked: "2026-12-13T16:25:39Z"
+    question: "Is the change breaking for someone who runs the controller, and which title does it take?"
+    options:
+      a: "Breaking, with the title feat!: and a note on what to change: the catalog of the Platform, the modules, and a registry mirror"
+      b: "Not breaking, with the title fix(deps): as for every bump of library"
+    cons:
+      b: "After the upgrade every render fails on a cluster whose Platform names catalog 4.8.0 or whose modules hold only core 2, and no note would say so"
+    recommended: "a"
+    reason: "The trial showed that a platform on core 1 does not build with a catalog on an old core 2 release, that a catalog on core 2 fails in the transformers, and that a module with no core major 1 in its dependency list fails when the kernel makes its instance. The CRDs, the flags and the values of the install module do not change"
+    predicted_answer: null
+    predicted_outcome: "The controller releases as the next beta, and the note stands in the pull request body"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:25:39Z"
+    thoughts: null
+    evidence: "evidence/01-controller-on-core-v1"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q3"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q1"
+    replaces: null
+    asked: "2026-12-13T16:25:40Z"
+    question: "Does the install module move in this change or in a pull request of its own, as the design of the stage says?"
+    options:
+      a: "In this change, in the same commit as the kernel"
+      b: "A pull request of its own, after this change"
+      c: "A pull request of its own, before this change"
+    cons:
+      b: "The suite that renders the module with the controller's kernel fails on main between the two: 33 of its 37 specs"
+      c: "The same suite fails with the kernel still on core 2, and the released cli cannot build the module"
+    recommended: "a"
+    reason: "The suite renders the module from the tree with the kernel of the tree, on a platform at the module's own catalog pin. No state of the module renders under both kernels, so the module and the kernel are true only together"
+    predicted_answer: null
+    predicted_outcome: "One squash commit releases both units, and the check that builds the module with the pinned cli is red on this pull request"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:25:40Z"
+    thoughts: null
+    evidence: "evidence/01-controller-on-core-v1"
+    leads_to: "none"
+    doubt: "The repo rule says that a pull request that changes the install module changes nothing else; here one squash commit releases both units, so the owner must accept a second exception to that rule."
+    observed: null
+  - id: "q4"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q1"
+    replaces: null
+    asked: "2026-12-13T16:25:40Z"
+    question: "What happens to the tests that need an older catalog or an older core?"
+    options:
+      a: "The skew specs and the generation-defect spec name catalog 4.9.0 as the older build and skip with that reason while the fixtures are on it; the acceptance spec of the old-catalog path goes with its requirements; the backup catalog fixture moves to core 1.2.0"
+      b: "A dev build of the catalog on core 1 as the older build"
+      c: "A second published version of a test catalog as the older build"
+    cons:
+      b: "A dev build is no permanent release, and nothing says that it stays in the registry"
+      c: "A fixture carries one new version in a pull request, so the change would need a pull request before it"
+    recommended: "a"
+    reason: "Catalog 4.9.0 is the only catalog release on core 1, and core major 1 has no release before 1.2.0 that builds a catalog. The specs come back by themselves when the fixtures pin a catalog after 4.9.0"
+    predicted_answer: null
+    predicted_outcome: "Four registry-backed specs skip until the next catalog release is pinned"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:25:40Z"
+    thoughts: null
+    evidence: "evidence/01-controller-on-core-v1"
+    leads_to: "none"
+    doubt: "Until a catalog after 4.9.0 is released and pinned, four registry-backed specs do not run, so in this repo the kernel's skew refusal is proven only by a test on a made error value; two dev builds of the catalog on core 1 could serve as the older build, and the plan does not use them."
+    observed: null
+  - id: "q5"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q1"
+    replaces: null
+    asked: "2026-12-13T16:26:33Z"
+    question: "What does this change leave out?"
+    options:
+      a: "The plain error for a wrong pairing of a tool and a catalog; the pull requests that come after it (the controller image in the install module, the release of the install module, the move of the cli, the cli pin); the test module of the release gate, which stays as text; the shared fixture script; the open pull requests of the release bot"
+      b: "Plan the later pull requests in this change too"
+    cons:
+      b: "Each move has its own plan by the design of the stage, and this change must not grow"
+    recommended: "a"
+    reason: "The owner asked for a small, urgent change, and each later pull request is made by a bot or by the plan of another repo"
+    predicted_answer: null
+    predicted_outcome: "none"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:33Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q6"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q3"
+    replaces: null
+    asked: "2026-12-13T16:26:33Z"
+    question: "Which parts does the change have?"
+    options:
+      a: "Six parts: the kernel on core 1, the fixtures on core 1, the install module on core 1, the cascade task and its pin reports, the record of the move, and the docs"
+      b: "One part: the whole move"
+    cons:
+      b: "One seam cannot hold a Go suite, a publish script, a task and a record"
+    recommended: "a"
+    reason: "Each part has its own way to be tested, and each exists in the repo today"
+    predicted_answer: null
+    predicted_outcome: "none"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:33Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q7"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q6"
+    replaces: null
+    asked: "2026-12-13T16:26:33Z"
+    question: "Test seam of the kernel on core 1: where do its tests go?"
+    options:
+      a: "Through the reconcilers and the renderers, in the repo's Go suites: envtest, the real registry for core and the opm catalog, and the seeded registry for the fixtures"
+      b: "Through the kernel's Go functions alone, with no reconciler"
+    cons:
+      b: "It proves library a second time and misses the controller's generated platform and its status"
+    recommended: "a"
+    reason: "The suites exist, and the trial showed which of their tests the move makes false"
+    predicted_answer: null
+    predicted_outcome: "none"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:33Z"
+    thoughts: null
+    evidence: "evidence/01-controller-on-core-v1"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q8"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q6"
+    replaces: null
+    asked: "2026-12-13T16:26:34Z"
+    question: "Test seam of the fixtures on core 1: where do their tests go?"
+    options:
+      a: "Through the fixture script with the pinned cli: the publish gates as a dry run, the seed of the local registry, and the check of the consumers"
+      b: "Through cue vet alone"
+    cons:
+      b: "It misses the gates of the released cli, which decide whether a fixture can be published at all"
+    recommended: "a"
+    reason: "The pull request runs the same three commands, and the trial passed the gates for all eight fixtures with the released cli"
+    predicted_answer: null
+    predicted_outcome: "none"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:34Z"
+    thoughts: null
+    evidence: "evidence/01-controller-on-core-v1"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q9"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q6"
+    replaces: null
+    asked: "2026-12-13T16:26:34Z"
+    question: "Test seam of the install module on core 1: where do its tests go?"
+    options:
+      a: "Through the suite that renders the module with the controller's kernel and compares it with the kustomize install, and through the offline tests of its release gate"
+      b: "Through opm module build of the pinned cli"
+    cons:
+      b: "The pinned cli is on core 2 and cannot build the module until a cli on core 1 is released"
+    recommended: "a"
+    reason: "The suite passes with the module on core 1 in the trial, and it is the test that binds the module to the kernel"
+    predicted_answer: null
+    predicted_outcome: "none"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:34Z"
+    thoughts: null
+    evidence: "evidence/01-controller-on-core-v1"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q10"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q6"
+    replaces: null
+    asked: "2026-12-13T16:26:34Z"
+    question: "Test seam of the cascade task and its pin reports: where do their tests go?"
+    options:
+      a: "Through the commands task -x deps:cascade and task -x deps:cascade:module and the two pin report scripts, run by the repo's cascade suite"
+      b: "Through the shell functions of the scripts"
+    cons:
+      b: "A caller knows the commands and the rows, and the functions may change"
+    recommended: "a"
+    reason: "The suite exists and its offline set passed in the trial with the planned files"
+    predicted_answer: null
+    predicted_outcome: "none"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:34Z"
+    thoughts: null
+    evidence: "evidence/01-controller-on-core-v1"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q11"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q6"
+    replaces: null
+    asked: "2026-12-13T16:26:34Z"
+    question: "Test seam of the docs: where do their tests go?"
+    options:
+      a: "Not proven by a test: the docs build check runs, and verify reads the docs list"
+      b: "A test that searches the docs for the old core path"
+    cons:
+      b: "The sentence on the beta line names the old path on purpose, so the search would need a list of exceptions"
+    recommended: "a"
+    reason: "The change alters a readme and comments, and no doc of the site names a core version"
+    predicted_answer: null
+    predicted_outcome: "none"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:34Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q12"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q6"
+    replaces: null
+    asked: "2026-12-13T16:26:35Z"
+    question: "Test seam of the record of the move: how is the equality with the render before the move proven?"
+    options:
+      a: "Not proven by a lasting test: one comparison of five modules, kept in the change as the record and made again on the built branch"
+      b: "A lasting test with the rendered objects as files in the repo"
+    cons:
+      b: "The files change with every catalog release, and the suite of the install module and the specs of the example modules already hold the shape of the render"
+    recommended: "a"
+    reason: "The question is asked once, at the move. The trial gave one sha256 for each of the five modules, equal before and after"
+    predicted_answer: null
+    predicted_outcome: "none"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:35Z"
+    thoughts: null
+    evidence: "evidence/01-controller-on-core-v1"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q13"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "replaced"
+    opened_by: "q9"
+    replaces: null
+    asked: "2026-12-13T16:26:35Z"
+    question: "Gap: no seam proves that the pinned cli renders the install module after the move. How is the gap closed?"
+    options:
+      a: "It stays open until the cli pin moves: the check Install manifest on a fresh cluster is red on each pull request that touches the module, and its first green run after the pin proves the render"
+      b: "Render the manifest with the controller's own kernel in the two workflows"
+      c: "Hold the whole change until a cli on core 1 is released"
+    cons:
+      b: "It is a second front end for the render: new code in the release path, which this urgent change must not carry"
+      c: "A cli on core 1 needs an install module on core 1 in the registry first, so the change would never start"
+    recommended: "a"
+    reason: "The trial showed that every released cli fails to build a module that holds only core 1, and the suite with the controller's kernel proves the same render"
+    predicted_answer: null
+    predicted_outcome: "One check that the branch rules do not require is red on this pull request and on the next pull requests of the install module"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:35Z"
+    thoughts: null
+    evidence: "evidence/01-controller-on-core-v1"
+    leads_to: "none"
+    doubt: "A red check on the pull request is against the bar that every check is green before a merge, so the owner must accept this one by name, or the order changes."
+    observed: null
+  - id: "q14"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q3"
+    replaces: null
+    asked: "2026-12-13T16:26:35Z"
+    question: "How does each pin move, and in which order?"
+    options:
+      a: "Text first (the cascade key and the import lines), then the cue module commands in each module directory, the install module included, then the repo's cascade task with the hold removed, then the backup catalog's version and its claim, then the consumers through the seeded registry"
+      b: "Teach the cascade task to cross a core major, as library did"
+    cons:
+      b: "Every module file of this repo resolves with cue, so the task needs no new code for one crossing"
+    recommended: "a"
+    reason: "The trial ran the order up to the consumers: the task exits 0 with no warning, a second run finds nothing, and the task of the install module finds nothing to move"
+    predicted_answer: null
+    predicted_outcome: "The install module crosses with the cue module commands once, though its pins move only through its own task by the repo rule"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:35Z"
+    thoughts: null
+    evidence: "evidence/01-controller-on-core-v1"
+    leads_to: "none"
+    doubt: "The last step of the order, the crossing of the four modulepackage files through the seeded local registry, did not run in the plan; a stand-in by hand took its place in the trial."
+    observed: null
+  - id: "q15"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q14"
+    replaces: null
+    asked: "2026-12-13T16:26:35Z"
+    question: "Which bytes do the cascade files get?"
+    options:
+      a: "Only the core key changes: in cascade.sh, pins.sh, module-pins.sh, the suite and its two data files; lib.sh and the two class files keep their bytes"
+      b: "Two core keys: major 1 for the repo and major 2 for the install module"
+    cons:
+      b: "It is needed only if the install module stays on core 2, and then the hold cannot end"
+    recommended: "a"
+    reason: "The task has one core key for both scopes, and the offline set of the suite passed with this edit"
+    predicted_answer: null
+    predicted_outcome: "The org workflow repo records new checksums for pins.sh and cascade.sh in a partner change that merges first"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:35Z"
+    thoughts: null
+    evidence: "evidence/01-controller-on-core-v1"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q16"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q14"
+    replaces: null
+    asked: "2026-12-13T16:26:36Z"
+    question: "Which values does the build need from outside, and what does it do without them?"
+    options:
+      a: "Two values from the parent session: the released library version for the first slice, and the commit of the org workflow repo that holds the partner change for the last slice; a slice stops without its value"
+      b: "Build the first slice on a replace line to the local library branch"
+    cons:
+      b: "A replace line names a folder of one machine and fails the release-pin gate, so the slice would not be what merges"
+    recommended: "a"
+    reason: "Library's move is built but not released, and the parent session owns both releases"
+    predicted_answer: null
+    predicted_outcome: "No slice can end green before library is released, because every test with a fixture on core 1 needs the kernel on core 1"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:36Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q17"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q14"
+    replaces: null
+    asked: "2026-12-13T16:26:36Z"
+    question: "What do the hold file and the frozen-pins file hold after the change?"
+    options:
+      a: "The hold file goes. The frozen-pins file keeps the two test files, now with catalog 4.9.0 as their literal, and gains the test module of the release gate, whose pins stay as text on core 2"
+      b: "Move the test module of the release gate to core 1 too"
+    cons:
+      b: "Nothing imports its deps, so cue mod tidy deletes them, and no pin is edited by hand"
+    recommended: "a"
+    reason: "The resolver accepted the planned file in the trial, and the offline test of the release gate passes with the test module as it is"
+    predicted_answer: null
+    predicted_outcome: "One tracked module file still names core 2 after the change, with its reason in the frozen-pins file"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:36Z"
+    thoughts: null
+    evidence: "evidence/01-controller-on-core-v1"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q18"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q2"
+    replaces: null
+    asked: "2026-12-13T16:26:36Z"
+    question: "Which versions does the change release as, and what happens to the open pull requests?"
+    options:
+      a: "One title, feat!: the controller releases as 1.0.0-beta.11 through its open release pull request, and the install module as 0.2.0 through its own, because a break raises the minor of a 0.x module; the change edits no file of either"
+      b: "Keep the install module at a patch release"
+    cons:
+      b: "An install module on core 1 needs a tool on core 1, which is a break for someone who takes it with an older tool"
+    recommended: "a"
+    reason: "The squash commit carries one title for both units, and the bot pull request for the cli pin is already merged"
+    predicted_answer: null
+    predicted_outcome: "The release bot rebuilds both open release pull requests after the merge"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:36Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q19"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "replaced"
+    opened_by: "q3"
+    replaces: null
+    asked: "2026-12-13T16:26:36Z"
+    question: "In which order do the pull requests and the releases of the controller, its install module and the cli go?"
+    options:
+      a: "The partner change, the library release, this change, the controller release, the image pull request of the install module, the release of the install module (published to the registry, its manifest step fails and its release stays a draft), the move and the release of the cli, the cli pin in the controller, then a small workflow fix that lets a recovery run take the cli pin of main, and that run finishes the draft"
+      b: "The same order with no workflow fix: that module version stays a draft, and the next module version is the first complete one"
+      c: "First change the two render steps of the workflows to the controller's own kernel, so that the install module releases with no wait"
+    cons:
+      b: "One module version stays without a public release and without its install manifest for good"
+      c: "It is new render code in the release path, larger than this change may be"
+    recommended: "a"
+    reason: "The cli on core 1 needs the install module on core 1 in the registry, and the manifest step of the install module needs a cli on core 1. The publish step works with the released cli, so the registry can hold the module before the cli moves"
+    predicted_answer: null
+    predicted_outcome: "Every main stays green; one release run of the install module is red until the recovery run"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:36Z"
+    thoughts: null
+    evidence: "evidence/01-controller-on-core-v1"
+    leads_to: "none"
+    doubt: "The order rests on two things that the plan could not run: a real publish of the install module on core 1 by the released cli (only its dry run passed), and the render path of a cli on core 1, which does not exist yet."
+    observed: null
+  - id: "q20"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q14"
+    replaces: null
+    asked: "2026-12-13T16:26:37Z"
+    question: "Which libraries change their version?"
+    options:
+      a: "The Go module of library moves to the release that the parent session names, and golang.org/x/mod moves from v0.41.0 to v0.42.0 because that library release requires it; neither gets a sheet"
+      b: "Hold golang.org/x/mod at v0.41.0"
+    cons:
+      b: "Go picks the highest version that any module requires, so a lower pin cannot stand"
+    recommended: "a"
+    reason: "Library is OPM's own module, and the move of x/mod showed in the trial against the library branch"
+    predicted_answer: null
+    predicted_outcome: "none"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:37Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q21"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q15"
+    replaces: null
+    asked: "2026-12-13T16:26:37Z"
+    question: "The spec says that the commit of the org workflows moves only through its own pull request. How does this change move it?"
+    options:
+      a: "In this change, in the same squash commit as the cascade files, and the requirement gains that case"
+      b: "A pull request of its own, before this change"
+      c: "A pull request of its own, after this change"
+    cons:
+      b: "Main would then pin a commit that records cascade files which main does not hold yet, and the bot refuses to publish"
+      c: "Main would hold cascade files that the pinned commit does not record, with the same refusal"
+    recommended: "a"
+    reason: "The org workflow repo checks the recorded checksums against main, so the files and the pin are true only together, as in library's move"
+    predicted_answer: null
+    predicted_outcome: "The requirement on the seven references gets a delta"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:37Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q22"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q4"
+    replaces: null
+    asked: "2026-12-13T16:26:37Z"
+    question: "The spec says that a missing prerequisite fails under the force flag of the registry tests. How do the specs that wait for a newer catalog skip?"
+    options:
+      a: "They skip with the reason also under the flag, and the requirement gains that case: a published build that does not exist yet is no missing prerequisite of the machine"
+      b: "They fail under the flag until a newer catalog is released"
+    cons:
+      b: "The pull request tests would be red until the next catalog release"
+    recommended: "a"
+    reason: "The force flag guards against a registry that is not there, and here the registry is there and holds no older build"
+    predicted_answer: null
+    predicted_outcome: "The requirement on skips gets a delta"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:37Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q23"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q10"
+    replaces: null
+    asked: "2026-12-13T16:26:37Z"
+    question: "Which docs change?"
+    options:
+      a: "The readme of the fixtures (the backup catalog and its old-core test), the comment of the module tasks, and the reasons in the frozen-pins file; the sentence on the beta line keeps the old core path, because that line is still a prerelease line"
+      b: "Also a page of the docs site on the upgrade"
+    cons:
+      b: "The repo rule puts the migration note in the pull request body, and a site page names no core or catalog version"
+    recommended: "a"
+    reason: "A search of the live docs found the old core path only in those places"
+    predicted_answer: null
+    predicted_outcome: "none"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:37Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q24"
+    type: "decision"
+    phase: "idea"
+    scope: "slices"
+    kind: "choice"
+    status: "replaced"
+    opened_by: "q14"
+    replaces: null
+    asked: "2026-12-13T16:26:38Z"
+    question: "How is the change cut into slices?"
+    options:
+      a: "Three slices: the controller builds on core 1 (the tracer: the library release, the cascade key, every fixture and the install module, the tests, the record made again); the docs; the pin of the org workflows with the full cascade suite"
+      b: "One slice"
+      c: "The fixtures first, the kernel second"
+    cons:
+      b: "The docs and the pin of the org workflows wait for other things than the tracer"
+      c: "A fixture on core 1 fails with the kernel on core 2, so no smaller first slice ends green"
+    recommended: "a"
+    reason: "The kernel, the fixtures and the install module are true only together, and the last slice waits for a value of its own"
+    predicted_answer: null
+    predicted_outcome: "The first slice is large and starts only when library is released"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:26:38Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q25"
+    type: "decision"
+    phase: "idea"
+    scope: "slices"
+    kind: "question"
+    status: "settled"
+    opened_by: "q14"
+    replaces: "q24"
+    asked: "2026-12-13T16:31:02Z"
+    question: "How is the change cut into slices?"
+    background: "A slice makes at least one scenario true and leaves the tests green. The docs of this change hold no scenario of their own, so they cannot be a slice."
+    options:
+      a: "Two slices: the controller builds on core 1 (the tracer: the library release, the cascade key, every fixture and the install module, the tests, the record made again, and the docs); the pin of the org workflows with the full cascade suite"
+      b: "One slice"
+      c: "The fixtures first, the kernel second"
+    pros:
+      a: "Each slice waits for one value from the parent session and ends green"
+      b: "One commit holds everything"
+      c: "A smaller first slice"
+    cons:
+      a: "The first slice is large"
+      b: "The pin of the org workflows waits for another value than the tracer"
+      c: "A fixture on core 1 fails with the kernel on core 2, so no smaller first slice ends green"
+    recommended: "a"
+    reason: "The kernel, the fixtures and the install module are true only together, and the last slice waits for a value of its own"
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "a"
+    predicted_outcome: "The first slice is large and starts only when library is released"
+    answer:
+      choice: "a"
+      text: null
+      why: "The kernel, the fixtures and the install module are true only together; the docs hold no scenario, so they go with the tracer; the last slice waits for the commit of the org workflow repo"
+      by: "agent"
+      rule: null
+      at: "2026-12-13T16:31:02Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null
+  - id: "q26"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "question"
+    status: "settled"
+    opened_by: "q9"
+    replaces: "q13"
+    asked: "2026-12-14T07:22:02Z"
+    question: "Gap: no seam proved that the install manifest still renders after the move. How is the gap closed?"
+    background: "The first plan left one check red, because the check and the release rendered the install module with the pinned cli, which is on core 2. Since then the repo renders the install manifest with a renderer of its own, on the kernel that go.mod pins."
+    options:
+      a: "It stays open until the cli pin moves: one check is red on each pull request that touches the module"
+      b: "The renderer of the tree closes it: the check Install manifest on a fresh cluster and the manifest job of the release render with the kernel that go.mod pins, so the check is green on this change and no release waits for a cli"
+    pros:
+      a: "No new fact is needed"
+      b: "Every check is green before the merge, and the trial gave the bytes of the released manifest"
+    cons:
+      a: "No cli renders the manifest in this repo any more, so the reason for the red check is gone"
+      b: "The cluster half of the check runs only on the pull request"
+    recommended: "b"
+    reason: "The renderer is on main, and a trial with the kernel on core 1 rendered the moved install module to the same bytes as the released manifest"
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "b"
+    predicted_outcome: "No check is red on the pull request of the move"
+    answer:
+      choice: "b"
+      text: null
+      why: "A small change first: the controller renders its install manifest with its own kernel, not with the pinned cli. Then no check is red and no release is a draft"
+      by: "owner"
+      rule: null
+      at: "2026-12-14T07:22:02Z"
+    thoughts: null
+    evidence: "evidence/02-renderer-on-core-v1"
+    leads_to: "none"
+    doubt: null
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null
+  - id: "q27"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "question"
+    status: "settled"
+    opened_by: "q3"
+    replaces: "q19"
+    asked: "2026-12-14T07:22:23Z"
+    question: "In which order do the pull requests and the releases of the controller, its install module and the cli go?"
+    background: "The first plan held a cycle: the install module's release needed a cli on core 1 for its manifest, and the cli needed that install module. The repo now renders the manifest with its own kernel, so the cycle is gone."
+    options:
+      a: "The partner change, the library release, this change, the controller release, the image pull request of the install module, then the release of the install module, complete with its install manifest; the cli moves after it"
+      b: "The order of the first plan: the install module's release stays a draft until a cli on core 1 is pinned and a workflow fix lets a recovery run finish it"
+      c: "The release of the install module right after this change, before the image pull request"
+    pros:
+      a: "No release is a draft and no workflow fix is needed"
+      b: "It was planned already"
+      c: "The install module is in the registry on core 1 one step earlier"
+    cons:
+      a: "The release of the install module waits for the controller release and its image pull request"
+      b: "No cli renders the manifest any more, so nothing waits for a cli, and the workflow fix has no use"
+      c: "That module version would install a controller on core 2 beside a catalog on core 1, the fault that the move ends"
+    recommended: "a"
+    reason: "The manifest job of the release renders with the kernel of the release tag, which is on core 1 after this change, and the publish step passed its dry run with the pinned cli. The install module is then in the registry on core 1 before the cli moves"
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "a"
+    predicted_outcome: "Every main stays green, no check is red, and no release stays a draft"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-14T07:22:23Z"
+    thoughts: null
+    evidence: "evidence/02-renderer-on-core-v1"
+    leads_to: "none"
+    doubt: "Two steps of the order ran only in part: the publish of the install module on core 1 by the pinned cli passed as a dry run, and the manifest job of the release renders from the registry for the first time at that release."
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null

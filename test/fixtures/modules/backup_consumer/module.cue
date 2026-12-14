@@ -9,7 +9,7 @@ package backup_consumer
 import (
 	"strings"
 
-	m "opmodel.dev/core@v2"
+	m "opmodel.dev/core@v1"
 
 	id "testing.opmodel.dev/modules/controller/backup_consumer/identity"
 )

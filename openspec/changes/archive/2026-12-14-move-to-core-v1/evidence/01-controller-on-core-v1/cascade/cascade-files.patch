@@ -1,0 +1,76 @@
+diff --git a/.tasks/cascade/cascade.sh b/.tasks/cascade/cascade.sh
+index 6b580278..a1f16fb5 100755
+--- a/.tasks/cascade/cascade.sh
++++ b/.tasks/cascade/cascade.sh
+@@ -45,7 +45,7 @@ cd "$(git rev-parse --show-toplevel)"
+ 
+ LIBKEY=github.com/open-platform-model/library
+ CATKEY=opmodel.dev/catalogs/opm@v4
+-COREKEY=opmodel.dev/core@v2
++COREKEY=opmodel.dev/core@v1
+ CLIKEY=github.com/open-platform-model/cli
+ SAMPLE_PLATFORM=config/samples/opmodel.dev_v1alpha1_platform.yaml
+ SAMPLE_MI=config/samples/opmodel.dev_v1alpha1_moduleinstance.yaml
+diff --git a/.tasks/cascade/module-pins.sh b/.tasks/cascade/module-pins.sh
+index 0af35a8a..edb38962 100755
+--- a/.tasks/cascade/module-pins.sh
++++ b/.tasks/cascade/module-pins.sh
+@@ -31,4 +31,4 @@ row() {
+   printf '%s\t%s\tshipped\t%s\t\n' "$1" "$2" "$3"
+ }
+ row opmodel.dev/catalogs/opm@v4 "the controller module's opm catalog" "$(cue_dep_v opmodel.dev/catalogs/opm@v4 <<<"$text")"
+-row opmodel.dev/core@v2 core "$(cue_dep_v opmodel.dev/core@v2 <<<"$text")"
++row opmodel.dev/core@v1 core "$(cue_dep_v opmodel.dev/core@v1 <<<"$text")"
+diff --git a/.tasks/cascade/pins.sh b/.tasks/cascade/pins.sh
+index 95e6b17a..f91e8afb 100755
+--- a/.tasks/cascade/pins.sh
++++ b/.tasks/cascade/pins.sh
+@@ -43,8 +43,8 @@ fi
+ 
+ f=test/fixtures/modules/hello/cue.mod/module.cue
+ if has "$f"; then
+-  v=$(show "$f" | cue_dep_v opmodel.dev/core@v2)
+-  row opmodel.dev/core@v2 core test "$f" "$v"
++  v=$(show "$f" | cue_dep_v opmodel.dev/core@v1)
++  row opmodel.dev/core@v1 core test "$f" "$v"
+ fi
+ 
+ f=.opm-cli-version
+diff --git a/.tasks/cascade/test.sh b/.tasks/cascade/test.sh
+index 559e58c5..f1e46383 100755
+--- a/.tasks/cascade/test.sh
++++ b/.tasks/cascade/test.sh
+@@ -18,7 +18,7 @@ S1_CALLS="$here/testdata/s1-calls.txt"
+ 
+ LIBKEY=github.com/open-platform-model/library
+ CATKEY=opmodel.dev/catalogs/opm@v4
+-COREKEY=opmodel.dev/core@v2
++COREKEY=opmodel.dev/core@v1
+ CLIKEY=github.com/open-platform-model/cli
+ SAMPLE_PLATFORM=config/samples/opmodel.dev_v1alpha1_platform.yaml
+ CATALOG_GO=test/fixtures/catalog.go
+diff --git a/.tasks/cascade/testdata/older.tsv b/.tasks/cascade/testdata/older.tsv
+index 4fe316e7..5414d2c2 100644
+--- a/.tasks/cascade/testdata/older.tsv
++++ b/.tasks/cascade/testdata/older.tsv
+@@ -1,5 +1,5 @@
+ github.com/open-platform-model/library	v1.0.0-alpha.36
+ opmodel.dev/catalogs/opm@v4	v4.4.2
+-opmodel.dev/core@v2	v2.0.0-alpha.12
++opmodel.dev/core@v1	v1.1.0
+ github.com/open-platform-model/cli	v1.0.0-beta.4
+-pin-of	opmodel.dev/catalogs/opm@v4	v4.4.2	opmodel.dev/core@v2	v2.0.0-alpha.12
++pin-of	opmodel.dev/catalogs/opm@v4	v4.4.2	opmodel.dev/core@v1	v1.1.0
+diff --git a/.tasks/cascade/testdata/s1-calls.txt b/.tasks/cascade/testdata/s1-calls.txt
+index ce30ace4..e26a7f01 100644
+--- a/.tasks/cascade/testdata/s1-calls.txt
++++ b/.tasks/cascade/testdata/s1-calls.txt
+@@ -1,6 +1,6 @@
+ check-files --repo-root .
+-hold opmodel.dev/core@v2 --repo-root .
++hold opmodel.dev/core@v1 --repo-root .
+ newest cue opmodel.dev/catalogs/opm@v4 --current V --repo-root .
+ newest go github.com/open-platform-model/library --current V --repo-root .
+ newest opm-cli --current V --repo-root .
+-pin-of opmodel.dev/catalogs/opm@v4 V opmodel.dev/core@v2
++pin-of opmodel.dev/catalogs/opm@v4 V opmodel.dev/core@v1

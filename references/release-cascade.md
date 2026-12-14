@@ -18,7 +18,7 @@ Covers how upstream pins move (`task -x deps:cascade`, `.opm-cli-version`), the 
 - **`task -x deps:cascade` moves the upstream pins** (workspace `RELEASING.md`): library (`go get` and `go mod tidy`); the opm catalog and core as a consistent set across `config/samples`, `test/fixtures/catalog.go`, the fixture modules and the provider catalog fixture, each changed fixture's version once per PR with its consumers; `.opm-cli-version` last.
 - It edits the working tree only. Exit 0: it changed something. Exit 3: nothing to do. Other: error. Always run it with `task -x`, or go-task turns 3 into 201.
 - Every version comes from the shared resolver in `open-platform-model/.github` (`CASCADE_RESOLVER`, or the checkout beside this repo).
-- `task -x deps:cascade:title` and `deps:cascade:body` print the cascade PR title and body. `task -x deps:cascade:test` tests the task against a stub resolver (`CASCADE_TEST_SET=offline` runs in the `Lint` job, the full set in `cascade-task.yml`). The scripts live in `.tasks/cascade/`.
+- `task -x deps:cascade:title` and `deps:cascade:body` print the cascade PR title and body. `task -x deps:cascade:test` tests the task against a stub resolver (`CASCADE_TEST_SET=offline` runs in the `Lint` job, the full set in `cascade-task.yml`). The full set also reads the pinned `.github` commit from the workflows, fetches the checksums that `.github` records there for this repo's cascade files, and fails when a file in the tree differs. The scripts live in `.tasks/cascade/`.
 - `task deps:cascade` never touches the controller module. The module has its own `task -x deps:cascade:module`.
 
 ## The three cascade workflows
@@ -36,8 +36,9 @@ The `publish` job publishes only when `CASCADE_DRY_RUN` is exactly `false` and t
 ## The key and the pin
 
 - **The key** is read only in the caller-owned `notify-downstream` or `publish` job. That job declares `environment: cascade` and passes `secrets.CASCADE_APP_PRIVATE_KEY` only as the `private-key` input of the SHA-pinned cascade action. It has no checkout or `run:` of its own, and no `env:`, `container:` or `services:` (the action checks out the repo but never runs it). No reusable call passes `secrets:` or `secrets: inherit`.
-- **The pin:** all six cascade references name one full `.github` `main` commit SHA with the comment `# .github main`. They are the `cascade-notify` and `cascade-publish` steps, the `cascade-receive.yml` and `cascade-gates.yml` calls, and the `ref:` of the resolver checkouts in `cascade-task.yml` and `module-deps.yml`.
-- A `.github` change reaches this repo only through a `ci(deps): pin the cascade to .github <sha7>` PR that moves all six (workspace `RELEASING.md`). Dependabot ignores them. `cascade-task.yml` fails when the pinned commit has no resolver. A bad pin is fixed by a pin PR.
+- **The pin:** all seven cascade references, in six workflow files, name one full `.github` `main` commit SHA with the comment `# .github main`. They are the `cascade-notify` and `cascade-publish` steps, the `cascade-receive.yml`, `cascade-gates.yml` and `cite-lint.yml` calls, and the `ref:` of the resolver checkouts in `cascade-task.yml` and `module-deps.yml`.
+- The commit also moves with a change of a cascade file that `.github` records for this repo (the scripts in `.tasks/cascade/` and their data). The same PR changes the file and the pin.
+- A `.github` change reaches this repo through a `ci(deps): pin the cascade to .github <sha7>` PR that moves all seven (workspace `RELEASING.md`), or in the one squash commit of a change to a cascade file, as the line above says. Dependabot ignores them. `cascade-task.yml` fails when the pinned commit has no resolver. A bad pin is fixed by a pin PR.
 
 ## The wiring check
 
@@ -78,7 +79,7 @@ Spec: `openspec/specs/workflow-hardening`.
 ## Pitfalls
 
 - Running `task deps:cascade` without `-x` turns exit 3 (nothing to do) into 201.
-- Moving fewer than all six cascade references leaves two SHAs; the wiring check refuses it.
+- Moving fewer than all seven cascade references leaves two SHAs; the wiring check refuses it.
 - A cache in a publishing workflow fails the wiring check.
 - A `.github` checkout without `persist-credentials: false` fails the wiring check.
 - A pin PR typed `fix` cuts a controller release; type it `ci(deps)`.

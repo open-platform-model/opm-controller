@@ -128,16 +128,8 @@ As in requirement "Each workload fleet module has a sibling modulepackage fixtur
 - **WHEN** the modulepackage fixtures are enumerated
 - **THEN** none is declared for `backup_provider` or `backup_consumer`
 
-### Requirement: The example test module fleet is the workload fleet and the backup fixture set
-The example test module fleet SHALL be the workload fleet `hello`, `hello_web`, `podinfo` and `redis`, plus the backup fixture set `backup_provider` and `backup_consumer`. Catalog imports SHALL stay on the versioned packages of `opmodel.dev/catalogs/opm@v4`. Each module's `moduleinstance.yaml` SHALL pin the module's current published `v`-prefixed version.
-
-#### Scenario: Fleet renders on the v2 line
-
-- **WHEN** each workload fleet member is loaded and rendered
-- **THEN** it renders against `opmodel.dev/core@v2` and the versioned catalog packages without error
-
 ### Requirement: Each fleet module carries an identity package that its metadata derives from
-As in requirement "The example test module fleet is the workload fleet and the backup fixture set": Each SHALL carry an `identity/identity.cue` package as the single source of its module path and version (core `#IdentityPackage`), and its `#Module.metadata` SHALL DERIVE from that package rather than restate it: `metadata.modulePath` is the identity package's `ModulePath`, `metadata.version` its `Version`, and `metadata.name` the path's leaf in snake case.
+As in requirement "The example test module fleet is the workload fleet and the backup fixture set, on core major 1": Each SHALL carry an `identity/identity.cue` package as the single source of its module path and version (core `#IdentityPackage`), and its `#Module.metadata` SHALL DERIVE from that package rather than restate it: `metadata.modulePath` is the identity package's `ModulePath`, `metadata.version` its `Version`, and `metadata.name` the path's leaf in snake case.
 
 #### Scenario: Metadata derives from identity
 
@@ -260,14 +252,6 @@ As in requirement "The repo carries a backup catalog fixture that implements onl
 - **WHEN** `opm catalog publish --dry-run test/fixtures/catalogs/backup` runs against GHCR
 - **THEN** the plan resolves with no refusals, checking one member through the member FQN gate
 
-### Requirement: The backup catalog fixture keeps a core pin older than ProvidesSince while the fold exists
-As in requirement "The repo carries a backup catalog fixture that implements only the backup trait": While the library keeps its deprecated provider-set fold, its core pin SHALL stay older than the library's `ProvidesSince`, since the controller's old-catalog acceptance spec relies on it.
-
-#### Scenario: The core pin stays older than ProvidesSince while the fold exists
-
-- **WHEN** the library keeps its deprecated provider-set fold
-- **THEN** the core pin of `test/fixtures/catalogs/backup` stays older than the library's `ProvidesSince`
-
 ### Requirement: backup_provider renders one TransformerRegistration
 `backup_provider` SHALL render exactly one `TransformerRegistration`, through opm's `transformer-registration` contract, that names the backup catalog fixture at the version its identity package declares and lists exactly the provider contracts that catalog implements.
 
@@ -318,3 +302,16 @@ As in requirements "backup_provider renders one TransformerRegistration" and "ba
 - **WHEN** both `moduleinstance.yaml` files are applied to a cluster whose controller resolves the published fixtures and accepts a bare SemVer in `spec.version`
 - **THEN** the claim `default.backup-provider` reports `accepted: true` and, once `backup-provider` is Ready, `active: true`
 - **AND** `backup-consumer` reaches Ready
+
+### Requirement: The example test module fleet is the workload fleet and the backup fixture set, on core major 1
+The example test module fleet SHALL be the workload fleet `hello`, `hello_web`, `podinfo` and `redis`, plus the backup fixture set `backup_provider` and `backup_consumer`. Each module SHALL import `opmodel.dev/core@v1`. Catalog imports SHALL stay on the versioned packages of `opmodel.dev/catalogs/opm@v4`, at a catalog release that is built on core 1. Each module's `moduleinstance.yaml` SHALL pin the module's current published `v`-prefixed version.
+
+#### Scenario: Fleet renders on core major 1
+
+- **WHEN** each workload fleet member is loaded and rendered
+- **THEN** it renders against `opmodel.dev/core@v1` and the versioned catalog packages without error
+
+#### Scenario: No fixture pins core 2
+
+- **WHEN** the tracked `cue.mod/module.cue` files under `test/fixtures` and `modules/opm_controller` are read
+- **THEN** each pins `opmodel.dev/core@v1` and none pins `opmodel.dev/core@v2`

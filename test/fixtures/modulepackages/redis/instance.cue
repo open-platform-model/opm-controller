@@ -1,4 +1,4 @@
-// redis instance — core-v2 (opmodel.dev/core@v2) authored #ModuleInstance that
+// redis instance — core-v1 (opmodel.dev/core@v1) authored #ModuleInstance that
 // imports the published redis test module and embeds it via #module. Exercises the
 // ModulePackage CR render path (LoadInstancePackage → Compile) against an imported
 // #Module. Values live in the package (values.cue), matching the ModulePackage CR
@@ -6,7 +6,7 @@
 package redis
 
 import (
-	core "opmodel.dev/core@v2"
+	core "opmodel.dev/core@v1"
 	redis "testing.opmodel.dev/modules/controller/redis@v0"
 )
 

@@ -47,6 +47,14 @@ Workspace registry policy applies: reads of `opmodel.dev/*` resolve from GHCR. T
 - `provider`: the second, resolvable catalog that the registry-backed platform specs subscribe to or claim beside `opmodel.dev/catalogs/opm@v4`.
 - `backup`: the provider of opm's backup trait. The `backup_provider` module fixture claims it and `backup_consumer` demands it. It sits outside `task deps:cascade` because the claim names its build literally. That is a deliberate deviation from enhancement 0015 (every field of the claim is derived or stamped; the only authored fact is the module's catalog dependency version), which the fixture README explains.
 
+## Older builds for the skew specs
+
+The three skew specs (`test/integration/reconcile/skew_test.go`) and the generation-defect spec (`internal/controller/platform_controller_test.go`) pin the platform to a catalog build older than the fixtures' build. That older build is `4.9.0`, the first catalog on core 1.
+
+- While the fixtures' catalog is `4.9.0`, no older build exists. The specs skip with "no catalog build older than 4.9.0 exists to skew against", also under `OPM_TEST_REGISTRY_FORCE=1`. A plain skip is no missing prerequisite, so the force flag does not fail it.
+- They run once the fixtures' catalog is newer than `4.9.0`. `OPM_TEST_SKEWED_CATALOG_VERSION` overrides the older build of the three skew specs for a seeded registry. The generation-defect spec uses the constant `4.9.0` and ignores the variable.
+- The made error value in `internal/reconcile/resolution_test.go` proves meanwhile how a skew error becomes a status.
+
 ## Shared scripts
 
 The fixture script in `hack/` and the helper in `test/fixtures/` are byte-identical copies of the cli's. The workspace root `task fixtures:lint` checks that, so edit both.

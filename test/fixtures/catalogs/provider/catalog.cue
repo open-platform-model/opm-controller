@@ -8,7 +8,7 @@
 package provider
 
 import (
-	c "opmodel.dev/core@v2"
+	c "opmodel.dev/core@v1"
 	id "testing.opmodel.dev/catalogs/controller/provider/identity"
 	t "testing.opmodel.dev/catalogs/controller/provider/transformers"
 	res "testing.opmodel.dev/catalogs/controller/provider/resources/v1alpha1"

@@ -1,0 +1,20 @@
+{
+  "plan": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": ["assumption", "contract"],
+    "reason": "The change is breaking, and the plan rested on three choices that no answer of the owner had settled: one pull request for the kernel and the install module, the skip of four tests that need an older catalog, and a local registry for the test fixtures. The owner approved the plan in the Plannotator Inbox on 2026-12-14 with approve and build, gave no line comment, and answered each of the three as the plan had chosen.",
+    "result": "approve",
+    "comments": [],
+    "datetime": "2026-12-14T07:31:34Z"
+  },
+  "result": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": ["fix-round", "report", "open-finding"],
+    "reason": "Verify needed one fix round, and the second pass left two text lines that the session corrected with no further pass, by the owner's standing answer. The build report names a disputed test and a stop, and leads are still in it. The owner approved the result in the Plannotator Inbox on 2026-12-14 with no line comment, and answered that the four branch commits whose titles break a commit rule are kept.",
+    "result": "approve",
+    "comments": [],
+    "datetime": "2026-12-14T10:44:00Z"
+  }
+}

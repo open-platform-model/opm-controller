@@ -43,8 +43,8 @@ fi
 
 f=test/fixtures/modules/hello/cue.mod/module.cue
 if has "$f"; then
-  v=$(show "$f" | cue_dep_v opmodel.dev/core@v2)
-  row opmodel.dev/core@v2 core test "$f" "$v"
+  v=$(show "$f" | cue_dep_v opmodel.dev/core@v1)
+  row opmodel.dev/core@v1 core test "$f" "$v"
 fi
 
 f=.opm-cli-version

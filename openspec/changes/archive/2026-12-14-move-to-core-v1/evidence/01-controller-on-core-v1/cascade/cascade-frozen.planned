@@ -1,0 +1,14 @@
+# Test files that keep an OPM-owned version literal on purpose. Read by the
+# release-cascade tooling (workspace RELEASING.md, section "Cascade files"):
+# the bot never rewrites a version literal at a listed path. The current
+# catalog build is never a literal here; tests read fixtures.CatalogVersion().
+frozen:
+  - path: test/integration/reconcile/skew_test.go
+    pins: ["opmodel.dev/catalogs/opm@v4"]
+    reason: "skewedCatalogVersion() names catalog 4.9.0, the first build on core 1, as the published build older than the fixture's. The specs skip while the fixture's catalog is 4.9.0 and run when it is newer."
+  - path: internal/controller/platform_controller_test.go
+    pins: ["opmodel.dev/catalogs/opm@v4"]
+    reason: "The generation-defect spec names catalog 4.9.0, the first build on core 1, as the published build older than the fixture's, so the value is the point. The spec skips while the fixture's catalog is 4.9.0."
+  - path: hack/testdata/controller-module-release-check/module/cue.mod/module.cue
+    pins: ["opmodel.dev/catalogs/opm@v4", "opmodel.dev/core@v2"]
+    reason: "Offline data of the controller module's release gate. Nothing imports its deps and no tool resolves them, so cue mod tidy would delete them. The versions are text that the gate's cases edit."

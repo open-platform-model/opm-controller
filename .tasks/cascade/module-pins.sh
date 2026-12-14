@@ -31,4 +31,4 @@ row() {
   printf '%s\t%s\tshipped\t%s\t\n' "$1" "$2" "$3"
 }
 row opmodel.dev/catalogs/opm@v4 "the controller module's opm catalog" "$(cue_dep_v opmodel.dev/catalogs/opm@v4 <<<"$text")"
-row opmodel.dev/core@v2 core "$(cue_dep_v opmodel.dev/core@v2 <<<"$text")"
+row opmodel.dev/core@v1 core "$(cue_dep_v opmodel.dev/core@v1 <<<"$text")"

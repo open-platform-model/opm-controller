@@ -11,7 +11,7 @@ package backup_provider
 import (
 	"strings"
 
-	m "opmodel.dev/core@v2"
+	m "opmodel.dev/core@v1"
 
 	id "testing.opmodel.dev/modules/controller/backup_provider/identity"
 )

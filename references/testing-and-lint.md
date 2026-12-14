@@ -27,6 +27,8 @@ Pick the lightest tier that proves the behaviour.
 - E2E needs Kind. It may install cert-manager unless `CERT_MANAGER_INSTALL_SKIP=true`. Say so in your report when you skipped e2e for lack of Kind or a cluster.
 - Style: Ginkgo v2 and Gomega. Give `Describe`, `Context` and `It` descriptive text so `-ginkgo.focus` works. Use `Eventually` for async Kubernetes behaviour, never sleeps. Assert errors with `Expect(err).NotTo(HaveOccurred())` or `Expect(...).To(Succeed())`. Put repeated assertions in package-local helpers.
 - `test/integration/controllermodule` renders the controller module (`modules/opm_controller`) against a platform generated from its own catalog pin. It needs core and the catalog from `CUE_REGISTRY` (GHCR under `task dev:test`), the `cue` CLI, mikefarah `yq` v4 and the kustomize binary that `task dev:test` passes as `KUSTOMIZE`. Without them its specs skip; under `OPM_TEST_REGISTRY_FORCE=1` (PR CI) they fail. Its minimum-controller-version spec needs none of them.
+- The skew specs and the generation-defect spec need a catalog build older than the fixtures' build, which is `4.9.0` (`references/fixtures.md`). While the fixtures' catalog is `4.9.0` they skip with the reason that no older build exists, also under `OPM_TEST_REGISTRY_FORCE=1`: a plain skip, not a failure.
+- `task -x deps:cascade:test` runs offline cases in the `Lint` job. Its full set (`CASCADE_TEST_SET=all`) adds the case that reads the pinned `.github` commit from the workflows and compares the checksums recorded there with this repo's cascade files. It needs `curl` and network access, and no GitHub token (`references/release-cascade.md`).
 - `test/integration/crdvalidation` proves that every sample in `config/samples` is admitted by the CRDs.
 
 ## Run one test

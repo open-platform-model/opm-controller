@@ -1,4 +1,4 @@
-// redis — stateful example module (opmodel.dev/core@v2). Renders a StatefulSet,
+// redis — stateful example module (opmodel.dev/core@v1). Renders a StatefulSet,
 // a headless governing Service (clusterIP: None) for stable per-pod network
 // identity, and a PersistentVolumeClaim for /data, with an exec readiness probe
 // (`redis-cli ping`). Exercises the catalog's stateful transformer path and the
@@ -9,7 +9,7 @@ package redis
 import (
 	"strings"
 
-	m "opmodel.dev/core@v2"
+	m "opmodel.dev/core@v1"
 	res "opmodel.dev/catalogs/opm/resources/v1beta1"
 
 	id "testing.opmodel.dev/modules/controller/redis/identity"

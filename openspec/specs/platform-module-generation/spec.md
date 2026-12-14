@@ -59,8 +59,8 @@ The controller SHALL carry no core-pin constant of its own.
 
 #### Scenario: Core pin follows the library
 
-- **WHEN** the controller is built against a library release whose default schema module names core `v2.0.0-alpha.7`
-- **THEN** the generated `cue.mod` pins `opmodel.dev/core@v2` at `v2.0.0-alpha.7` with no controller-side constant involved, and a later library bump changes the pin without a controller code change
+- **WHEN** the controller is built against a library release whose default schema module names core `v1.2.0`
+- **THEN** the generated `cue.mod` pins `opmodel.dev/core@v1` at `v1.2.0` with no controller-side constant involved, and a later library bump changes the pin without a controller code change
 
 ### Requirement: The registry has one entry per authored subscription
 The registry SHALL be resolved from BOTH of the two paths transformers take to a platform (enhancement 0015, "A transformer registration is a cluster-scoped CR, gated by the RBAC the operator already enforces" and "The platform package regenerates edge-triggered and level-computed, keyed by generation plus the active-claim set; blast radius accepted"): one entry per subscription the CR's `spec.registry` authored, with the pin taken verbatim from `spec.registry[path].version`.

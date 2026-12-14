@@ -1,4 +1,4 @@
-// hello_web — minimal container workload (opmodel.dev/core@v2). Renders a
+// hello_web — minimal container workload (opmodel.dev/core@v1). Renders a
 // single Deployment via the catalog's deployment-transformer. Renamed from
 // hello-web at the core-v2 crossing: a hyphen violates #SnakeNameType and the
 // leaf-equals-name assertion, so name and module path moved together.
@@ -7,7 +7,7 @@ package hello_web
 import (
 	"strings"
 
-	m "opmodel.dev/core@v2"
+	m "opmodel.dev/core@v1"
 	res "opmodel.dev/catalogs/opm/resources/v1beta1"
 
 	id "testing.opmodel.dev/modules/controller/hello_web/identity"
