@@ -7,5 +7,19 @@
     "result": "approve",
     "comments": [],
     "datetime": "2026-12-14T18:13:52Z"
+  },
+  "result": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": ["open-finding"],
+    "reason": "Verify left two points on the new test and no fix round ran. The session settled one in the spec text, the failure on an empty source folder, and the owner decided the other, the test style. Leads stand in the verify report.",
+    "result": "approve-with-changes",
+    "comments": [
+      {
+        "comment": "Keep plain `testing`, and the guide says that Ginkgo is the style of the suites.",
+        "change": "references/testing-and-lint.md: the style line names the suites and allows the standard `testing` package for a test that needs no cluster."
+      }
+    ],
+    "datetime": "2026-12-14T19:13:40Z"
   }
 }
