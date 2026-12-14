@@ -24,7 +24,12 @@ Command, in the moved copy: `go run ./hack/controller-module/manifest/cmd --dir 
 
 - Exit 1, no output: `manifest: synthesizing the instance: Kernel.SynthesizeInstance: instance synthesis: loading instance package ... (./opm-synth-instance): import failed`.
 
-A kernel on core 1 does not render the install module on core 2. The check starts on a change of `go.mod`, `go.sum` or `modules/opm_controller/**`, so a pull request that moves only the kernel, or only the module, is red in it. Both move in one pull request.
+The reverse, on `main` at `377f3a22` (the kernel on core 2): `go run ./hack/controller-module/manifest/cmd --dir <the moved copy>/modules/opm_controller`.
+
+- Exit 1, no output, with the same `import failed` error.
+- The same command with no `--dir`, on the install module of `main`, exits 0 with the sha256 `7bc95d6d4657d5beb2957c8f45d5e1636b1c4cce606b88be2514c46c8363a12d`.
+
+A kernel on core 1 does not render the install module on core 2, and a kernel on core 2 does not render the install module on core 1. The check starts on a change of `go.mod`, `go.sum` or `modules/opm_controller/**`, so a pull request that moves only the kernel, or only the module, is red in it. Both move in one pull request.
 
 ## 3. The suite of the install module, with the renderer's specs
 
