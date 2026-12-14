@@ -75,7 +75,7 @@ Every version decision of `task deps:cascade` SHALL come from the shared cascade
 - **THEN** the file keeps its catalog and is not lowered
 
 ### Requirement: deps:cascade moves core to the core its catalog pins
-`task deps:cascade` SHALL move core in the four `test/fixtures/modules/*/cue.mod/module.cue` files and in `test/fixtures/catalogs/provider/cue.mod/module.cue` to the version that the file's catalog after the move pins (the higher of the file's catalog and the target catalog `K`; `K` for the provider fixture), and only when that is greater than the file's own core. Core SHALL never come from the newest published core directly.
+`task deps:cascade` SHALL move core, under the key `opmodel.dev/core@v1`, in the four `test/fixtures/modules/*/cue.mod/module.cue` files and in `test/fixtures/catalogs/provider/cue.mod/module.cue` to the version that the file's catalog after the move pins (the higher of the file's catalog and the target catalog `K`; `K` for the provider fixture), and only when that is greater than the file's own core. Core SHALL never come from the newest published core directly.
 
 #### Scenario: Catalog and core move as a consistent set
 - **WHEN** the newest published catalog is newer than the sample's, and that catalog pins a core newer than the fixtures'
@@ -86,8 +86,8 @@ Every version decision of `task deps:cascade` SHALL come from the shared cascade
 - **THEN** that fixture's core is left as it is and a warning names both versions
 
 #### Scenario: Newer core published but not pinned by the catalog
-- **WHEN** core `v2.0.0-beta.2` is published and the newest catalog pins core `v2.0.0-beta.1`
-- **THEN** the fixtures' core stays at `v2.0.0-beta.1`
+- **WHEN** core `v1.2.1` is published and the newest catalog pins core `v1.2.0`
+- **THEN** the fixtures' core stays at `v1.2.0`
 
 ### Requirement: deps:cascade writes the opm CLI pin last
 `task deps:cascade` SHALL move the opm CLI pin, `.opm-cli-version`, and SHALL write it last.
@@ -133,7 +133,7 @@ Before editing a version literal in a file, or naming a key in `cue mod get` for
 - **THEN** the task exits 1 and names the module file and the frozen key
 
 ### Requirement: deps:cascade honours a hold on core
-In `task deps:cascade`, a hold on `opmodel.dev/core@v2` whose `max` is below the core the target catalog pins SHALL keep both the catalog and core at their current versions, with a warning.
+In `task deps:cascade`, a hold on `opmodel.dev/core@v1` whose `max` is below the core the target catalog pins SHALL keep both the catalog and core at their current versions, with a warning.
 
 #### Scenario: Core hold holds the catalog
 - **WHEN** an in-date hold caps core below the core the newest catalog pins
@@ -263,14 +263,14 @@ The full set of `task deps:cascade:test` SHALL run in a separate, non-required w
 - **THEN** `pins.sh WORKTREE` and `pins.sh HEAD` print the same rows
 
 ### Requirement: deps:cascade:module moves the module's catalog and core
-`task deps:cascade:module` SHALL move the controller module's pins in `modules/opm_controller/cue.mod/module.cue` and nothing else, with the rules `deps:cascade` applies to a fixture module: the opm catalog `opmodel.dev/catalogs/opm@v4` to the newest published catalog `K` when it is below `K`, and core `opmodel.dev/core@v2` to the core the module's catalog pins after the move when that is greater. The module's pins are shipped pins: every user who installs the module receives them.
+`task deps:cascade:module` SHALL move the controller module's pins in `modules/opm_controller/cue.mod/module.cue` and nothing else, with the rules `deps:cascade` applies to a fixture module: the opm catalog `opmodel.dev/catalogs/opm@v4` to the newest published catalog `K` when it is below `K`, and core `opmodel.dev/core@v1` to the core the module's catalog pins after the move when that is greater. The module's pins are shipped pins: every user who installs the module receives them.
 
 #### Scenario: Module pins move, image and version stay
 - **WHEN** the newest published catalog is newer than the controller module's
 - **THEN** the module's `cue.mod/module.cue` names the new catalog and the core it pins, `git diff --name-only` names only that file and the module's `cue.mod` files `tidy` writes, and the module's image reference, `identity.Version`, generated files, `CHANGELOG.md` and `RELEASE` are unchanged
 
 ### Requirement: deps:cascade:module honours holds and frozen paths
-`task deps:cascade:module` SHALL apply holds and frozen paths under the same pin keys, `opmodel.dev/catalogs/opm@v4` and `opmodel.dev/core@v2`, so a hold on either holds the module too, and a `.cascade-frozen` entry for `modules/opm_controller` freezes only the module.
+`task deps:cascade:module` SHALL apply holds and frozen paths under the same pin keys, `opmodel.dev/catalogs/opm@v4` and `opmodel.dev/core@v1`, so a hold on either holds the module too, and a `.cascade-frozen` entry for `modules/opm_controller` freezes only the module.
 
 #### Scenario: Catalog hold holds the module
 - **WHEN** an in-date hold on `opmodel.dev/catalogs/opm@v4` caps the catalog below the newest
@@ -316,7 +316,7 @@ While the branch `module/deps` carries only bot commits, a later run of `module-
 - **THEN** the run adds its own commit and does not rewrite the branch
 
 ### Requirement: The module pull request title and body come from the resolver
-The title and body of the `module-deps.yml` pull request SHALL come from the resolver's `title` and `body` with `.tasks/cascade/module-classes`, which classifies every path under `modules/opm_controller/` as shipped, and `.tasks/cascade/module-pins.sh`, which prints two rows keyed `opmodel.dev/catalogs/opm@v4` and `opmodel.dev/core@v2`, displayed as the controller module's opm catalog and core. Because that report is its own, each key appears once.
+The title and body of the `module-deps.yml` pull request SHALL come from the resolver's `title` and `body` with `.tasks/cascade/module-classes`, which classifies every path under `modules/opm_controller/` as shipped, and `.tasks/cascade/module-pins.sh`, which prints two rows keyed `opmodel.dev/catalogs/opm@v4` and `opmodel.dev/core@v1`, displayed as the controller module's opm catalog and core. Because that report is its own, each key appears once.
 
 #### Scenario: Pin report keys are unique
 - **WHEN** the resolver reads `.tasks/cascade/module-pins.sh WORKTREE`
@@ -335,3 +335,21 @@ While the repository variable `CASCADE_DRY_RUN` is not exactly `false`, a run of
 #### Scenario: Dry run
 - **WHEN** `CASCADE_DRY_RUN` is unset
 - **THEN** the run writes the diff to the job summary and `module/deps` is not created or moved
+
+### Requirement: A move across a core major is made with the cue module commands
+When the kernel moves to another core major, each module file that `cue` resolves, the controller module's included, SHALL cross to the new core key with `cue mod get` and `cue mod tidy` in its own directory, in the change that moves the kernel. No pin SHALL be edited by hand. After the crossing, both tasks and both pin reports SHALL name core under the new key only.
+
+#### Scenario: The pin reports name core at major 1
+- **WHEN** `.tasks/cascade/pins.sh WORKTREE` and `.tasks/cascade/module-pins.sh WORKTREE` run on the tree after the move
+- **THEN** each prints one core row with the key `opmodel.dev/core@v1`, and none prints a row with the key `opmodel.dev/core@v2`
+
+#### Scenario: The tasks find nothing to move after the crossing
+- **WHEN** `task -x deps:cascade` and `task -x deps:cascade:module` run on the tree after the move, with the newest published versions equal to the tree's
+- **THEN** each exits 3 and changes no file
+
+### Requirement: A module file that no tool resolves stays on its core major
+As in requirement "A move across a core major is made with the cue module commands": A module file whose deps no tool resolves SHALL stay as it is, with an entry in `.cascade-frozen` that gives the reason.
+
+#### Scenario: The one module file on core 2 is frozen
+- **WHEN** the tracked `cue.mod/module.cue` files are searched for `opmodel.dev/core@v2`
+- **THEN** the only file found is the test module of the controller module's release gate, and `.cascade-frozen` lists it with its reason

@@ -245,53 +245,6 @@ As in requirement "A newer-build requirement is refused": The refusal SHALL happ
 - **WHEN** a claim is refused because its catalog requires a newer build than the platform resolves
 - **THEN** the refusal happens at acceptance, not at render, and its message states that the comparison is conservative and that lowering the requirement is the author's fix
 
-### Requirement: A claim gets the same verdict on both paths of the provider-set derivation
-Acceptance SHALL reach the same verdict for a claim whether the library derives the claimed catalog's provider set from the `provides` field core computes, which a catalog built against core `v2.0.0-beta.3` or later carries, or from the deprecated fold over `#transformers`, which answers a catalog built against an older core.
-
-#### Scenario: A claim on a catalog built against an older core is accepted through the fold
-
-- **WHEN** the claim rendered by `backup_provider` names the published `backup` catalog fixture, whose committed core pin predates `ProvidesSince`, and its provider instance's inventory owns the claim
-- **THEN** the catalog carries no `provides` field and its derived provider set is exactly `opmodel.dev/catalogs/opm/traits/backup@v1alpha1`
-- **AND** the reconciler records `accepted: true` and `Ready=True` with reason `Accepted`, so the exact-equality check did not refuse it
-
-#### Scenario: A claim on a catalog built against a newer core is accepted through the decoded field
-
-- **WHEN** the same claim is judged against the `backup` fixture tree with its core pin moved to exactly `ProvidesSince`
-- **THEN** the catalog carries a `provides` field equal to its derived provider set, which is exactly `opmodel.dev/catalogs/opm/traits/backup@v1alpha1`
-- **AND** the reconciler records `accepted: true` and `Ready=True` with reason `Accepted`
-
-### Requirement: A registry-backed integration spec runs the reconciler once with each kind of catalog
-As in requirement "A claim gets the same verdict on both paths of the provider-set derivation": A registry-backed integration spec SHALL run the `TransformerRegistrationReconciler` on the claim `backup_provider` renders, against a generated platform, once with each kind of catalog. Each time it SHALL assert that the claim is accepted and that the catalog's derived provider set is exactly opm's backup trait.
-
-#### Scenario: The integration spec runs the reconciler on the backup claim for each kind of catalog
-
-- **WHEN** the integration spec runs for one kind of catalog
-- **THEN** it runs the `TransformerRegistrationReconciler` on the claim `backup_provider` renders, against a generated platform, and asserts that the claim is accepted and that the catalog's derived provider set is exactly opm's backup trait
-
-### Requirement: The old catalog is the published backup fixture and the new catalog moves its core pin
-As in requirement "A claim gets the same verdict on both paths of the provider-set derivation": The old catalog SHALL be the published `backup` catalog fixture, acquired from the registry. The new catalog SHALL be the same fixture tree with its core pin moved to exactly the library's `ProvidesSince`, the first core that derives `provides`.
-
-#### Scenario: The two integration catalogs come from one fixture
-
-- **WHEN** the old-catalog spec and the new-catalog spec acquire their catalogs
-- **THEN** the old catalog is the published `backup` catalog fixture acquired from the registry, and the new catalog is the same fixture tree with its core pin moved to exactly the library's `ProvidesSince`
-
-### Requirement: Each integration spec asserts the facts that select its path
-As in requirement "A registry-backed integration spec runs the reconciler once with each kind of catalog": Each spec SHALL also assert the facts that select its path: the old catalog pins a core older than `ProvidesSince` and carries no `provides` field, and the new catalog pins exactly `ProvidesSince` and carries a `provides` field that equals the derived set. The specs cannot tell the fold from the field on the new catalog, because both give the same set there.
-
-#### Scenario: The old-catalog spec asserts the facts of the fold path
-
-- **WHEN** the old-catalog spec runs
-- **THEN** it asserts that the old catalog pins a core older than `ProvidesSince` and carries no `provides` field
-
-### Requirement: A broken premise fails the spec that relies on it
-As in requirement "Each integration spec asserts the facts that select its path": The old catalog SHALL be the published `backup` catalog fixture, acquired from the registry. A fixture or library move that breaks a premise then fails the spec that relies on it, and a library that stops folding a catalog without the field fails the old spec; one that picks its path by the field's presence, ignoring the pin, passes it, since the old catalog has no field.
-
-#### Scenario: The old-catalog case is not lost silently
-
-- **WHEN** the `backup` catalog fixture's core pin is moved to `ProvidesSince` or later, or the library's `ProvidesSince` names a core that does not derive `provides`
-- **THEN** the spec whose path premise no longer holds fails, naming that premise, instead of passing on the other path
-
 ### Requirement: A transient registry failure leaves an accepted claim's verdict as it was
 When the acquisition of the claimed catalog fails with a transient registry failure, a claim whose `status.accepted` is true and whose `status.observedGeneration` equals its `metadata.generation` SHALL keep its verdict: `status.accepted`, `status.active`, the `Active` condition and a `Ready` condition that reports the acceptance SHALL stay as they were.
 
@@ -409,3 +362,20 @@ As in requirement "A 5xx answer from the token endpoint is a transient registry 
 - **WHEN** the same acquisition fails because the token endpoint answers 429
 - **THEN** the failure is a typed fetch failure with status 429, which the library does not class as transient
 - **AND** an accepted claim keeps `status.accepted`, `status.active` and its `Ready` condition, reports `Reconciling=True` with reason `CatalogUnresolved`, and is retried on the backoff
+
+### Requirement: A claim is accepted through the provider set that core computes
+Acceptance SHALL accept a claim on a catalog whose provider set the library reads from the `provides` field that core computes, which a catalog built against core `1.2.0` or later carries.
+
+#### Scenario: A claim on a catalog built against a newer core is accepted through the decoded field
+
+- **WHEN** the claim rendered by `backup_provider` is judged against the `backup` fixture tree with its core pin at exactly `ProvidesSince`
+- **THEN** the catalog carries a `provides` field equal to its derived provider set, which is exactly `opmodel.dev/catalogs/opm/traits/backup@v1alpha1`
+- **AND** the reconciler records `accepted: true` and `Ready=True` with reason `Accepted`
+
+### Requirement: A registry-backed integration spec proves the acceptance on the backup claim
+As in requirement "A claim is accepted through the provider set that core computes": A registry-backed integration spec SHALL run the `TransformerRegistrationReconciler` on the claim that `backup_provider` renders, against a generated platform, with the `backup` fixture tree at a core pin of exactly the library's `ProvidesSince`. It SHALL assert that the pin is not older than `ProvidesSince` and that the `provides` field equals the derived provider set.
+
+#### Scenario: The spec fails when its premise breaks
+
+- **WHEN** the core pin of the `backup` fixture tree is older than `ProvidesSince`, or the catalog carries no `provides` field
+- **THEN** the spec fails and names that premise
