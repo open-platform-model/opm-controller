@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.13](https://github.com/open-platform-model/opm-controller/compare/v1.0.0-beta.12...v1.0.0-beta.13) (2026-12-16)
+
+
+### Bug Fixes
+
+* **deps:** bump library to v1.0.0-beta.14 and opm CLI to v1.0.0-beta.16 ([#367](https://github.com/open-platform-model/opm-controller/issues/367)) ([332feff](https://github.com/open-platform-model/opm-controller/commit/332feffa190cf713550ecdca08e7947382cd763c))
+
 ## [1.0.0-beta.12](https://github.com/open-platform-model/opm-controller/compare/v1.0.0-beta.11...v1.0.0-beta.12) (2026-12-14)
 
 
