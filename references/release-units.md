@@ -1,6 +1,6 @@
 # Release units, commit types and the beta line
 
-Covers which commit type releases the controller, the two release units (controller and controller module), the beta rule for breaking changes, the release gates, and controller versions on `docs/site/` pages. The cascade workflows and pins are not covered here.
+Covers which commit type releases the controller, the two release units (controller and controller module), the beta rule for breaking changes, the release gates, and versions on `docs/site/` pages. The cascade workflows and pins are not covered here.
 
 ## Contents
 
@@ -75,19 +75,18 @@ From its first beta, a prerelease line (`opmodel.dev/core@v2`, library, cli, opm
 
 ## Versions on site pages
 
-Each passage in `docs/site/` that names the controller version sits between `<!-- x-release-please-start-version -->` and `<!-- x-release-please-end -->`.
+A page in `docs/site/` names the version of an OPM project through a docs-kit placeholder, never as a number (`references/docs-bundles.md` has the form and the names).
 
-- Each marker is on its own line, outside code fences, at the content indentation of its block (three spaces inside an ordered-list item; a column-0 comment there ends the list).
-- The page is in `release-please-config.json` `extra-files`, so the release PR rewrites every version inside the blocks. A block names no other version.
-- A test in `internal/version/` enforces both for the install page under `docs/site/start/`.
-- A page names no core, catalog or cli version. It links to where the current one is (`/catalogs/opm/4/`, the releases page).
+- No site page is in `release-please-config.json` `extra-files`, and none holds a release-please block. The release PR rewrites no site page.
+- The site fills each placeholder from the bundle of the release, so a released bundle names its own release.
+- Tests in `test/docs/` and `internal/version/` enforce this for the install page under `docs/site/start/`.
 
 ## Pitfalls
 
 - A squash commit that touches `modules/` and anything else releases both units.
 - "Re-run all jobs" after a failed release strands the draft.
 - `hack/controller-module/**` committed as `fix` or `feat` cuts a controller release and no module release.
-- A site page that names the version outside the release-please markers goes stale at the next release.
+- A site page that names a version as a number goes stale at the next release. Use a placeholder.
 - A `Release-As:` footer is ignored; use a `release-as` key in a normal PR.
 
 ## Check before you finish
@@ -95,4 +94,4 @@ Each passage in `docs/site/` that names the controller version sits between `<!-
 - [ ] The commit type matches the table above for every path the PR touches.
 - [ ] A module PR changes only the module (or the forced `zz_generated_*` pair).
 - [ ] A breaking change has `!` in the PR title and a migration note in the body.
-- [ ] A site page that names the controller version has the release-please markers.
+- [ ] A site page that names a version does it through a placeholder, not a number.
