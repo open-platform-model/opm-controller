@@ -1,0 +1,134 @@
+diff --git a/.github/workflows/docs.yml b/.github/workflows/docs.yml
+index 54cab25d..1644b984 100644
+--- a/.github/workflows/docs.yml
++++ b/.github/workflows/docs.yml
+@@ -63,7 +63,7 @@ jobs:
+     permissions:
+       contents: read
+       packages: read
+-    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.7.1
++    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.12.0
+     with:
+       project: opm-controller
+       mode: check
+@@ -74,7 +74,7 @@ jobs:
+       contents: read
+       packages: write
+       id-token: write
+-    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.7.1
++    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.12.0
+     with:
+       project: opm-controller
+       mode: edge
+@@ -85,7 +85,7 @@ jobs:
+       contents: read
+       packages: write
+       id-token: write
+-    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.7.1
++    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.12.0
+     with:
+       project: opm-controller
+       mode: ${{ inputs.mode }}
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index c2a84dba..61cad030 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -449,7 +449,7 @@ jobs:
+       contents: read
+       packages: write
+       id-token: write
+-    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.7.1
++    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.12.0
+     with:
+       project: opm-controller
+       mode: release
+@@ -707,6 +707,8 @@ jobs:
+     permissions:
+       contents: write # gh release upload
+       packages: read # the renderer reads the module from GHCR
++    outputs:
++      controller_tag: ${{ steps.controller.outputs.tag }}
+     env:
+       MODULE_TAG: ${{ needs.module-target.outputs.tag }}
+       MODULE_VERSION: ${{ needs.module-target.outputs.version }}
+@@ -740,6 +742,15 @@ jobs:
+           git archive "${SCRIPTS_REF}" hack/controller-module .github/scripts | tar -x -C "${RUNNER_TEMP}/tools"
+           echo "TOOLS=${RUNNER_TEMP}/tools" >> "${GITHUB_ENV}"
+ 
++      # A docs matter never holds the module release: when the read fails, the
++      # job goes on, and module-docs-refresh stops on the empty tag.
++      - name: Name the controller release the module deploys
++        id: controller
++        continue-on-error: true
++        run: |
++          tag=$("${TOOLS}/hack/controller-module/controller-tag.sh")
++          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
++
+       - name: Setup Go
+         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+         with:
+@@ -802,6 +813,24 @@ jobs:
+         run: |
+           .github/scripts/release-guard.sh publish "${MODULE_TAG}"
+ 
++  # A docs revision of the controller release that the published module
++  # deploys, with the module version read from main's release manifest
++  # (docs-kit.cue units), so the install page of that release names it.
++  module-docs-refresh:
++    name: Refresh the module version in the controller docs bundle
++    needs: [module-manifest, module-publish-release]
++    if: ${{ !cancelled() && needs.module-publish-release.result == 'success' }}
++    permissions:
++      contents: read
++      packages: write
++      id-token: write
++    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.12.0
++    with:
++      project: opm-controller
++      mode: revision
++      tag: ${{ needs.module-manifest.outputs.controller_tag }}
++      refresh-units: true
++
+   # After every published controller release, starts a run of module-image.yml,
+   # which opens the PR that moves the controller module to it
+   # (controller-module-release, "A controller release opens one pull request on
+diff --git a/.opm-docs-version b/.opm-docs-version
+index 63f2359f..87a1cf59 100644
+--- a/.opm-docs-version
++++ b/.opm-docs-version
+@@ -1 +1 @@
+-v0.7.1
++v0.12.0
+diff --git a/docs-kit.cue b/docs-kit.cue
+index e34fbec0..0dc43834 100644
+--- a/docs-kit.cue
++++ b/docs-kit.cue
+@@ -3,6 +3,7 @@
+ bundles: "opm-controller": {
+ 	placement: {kind: "docs", root: "/docs/", owns: ["reference/controller/"]}
+ 	version: {from: "tag", prefix: "v"}
++	units: "opm-controller-module": key: "modules/opm_controller"
+ 	sources: [
+ 		// The authored pages ship in the same bundle (docs-kit DESIGN decision
+ 		// 20). docs/site/reference/controller/_index.md holds only front matter
+diff --git a/hack/controller-module/controller-tag.sh b/hack/controller-module/controller-tag.sh
+new file mode 100755
+index 00000000..0b7df795
+--- /dev/null
++++ b/hack/controller-module/controller-tag.sh
+@@ -0,0 +1,15 @@
++#!/usr/bin/env bash
++# controller-tag.sh [controller.cue]: print the tag of the controller release
++# that the controller module deploys, v<Version>, read from the module's
++# controller package (modules/opm_controller/controller/controller.cue by
++# default) without a render. The release run names the docs bundle of that
++# release with it.
++set -euo pipefail
++[ $# -le 1 ] || { echo "usage: $0 [controller.cue]" >&2; exit 2; }
++F=${1:-modules/opm_controller/controller/controller.cue}
++[ -f "$F" ] || { echo "$0: no $F" >&2; exit 2; }
++
++version=$(sed -nE 's/^[[:space:]]*Version:[[:space:]]*"([^"]+)".*/\1/p' "$F" | head -n1)
++[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
++  || { echo "$0: $F: Version is not a controller release version: '${version}'" >&2; exit 1; }
++echo "v${version}"

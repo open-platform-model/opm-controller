@@ -1,0 +1,1201 @@
+idea: "The controller's install page names its versions through the docs version placeholders, is worded for a stable release, says what a wrong pair of controller and catalog really shows, gains three sentences for a cluster that comes from the core 2 line and a step for a private registry, and loses the release tool blocks; the docs tool pin moves to the release with the placeholders, the docs config records the install module, and the registry login change is archived."
+idea_history: []
+claims:
+  - id: "c1"
+    claim: "The docs tool release that holds the placeholders lets the docs config name a second release unit, the install module, whose version it reads from the release manifest"
+    mark: true
+    source: "evidence/01-docs-tool-trial"
+    read_at: "4d6a063a"
+  - id: "c2"
+    claim: "The shared publish workflow of the docs tool release that holds the placeholders can publish a docs revision that carries a new version of a release unit, without a new controller release"
+    mark: true
+    source: "evidence/01-docs-tool-trial"
+    read_at: "4d6a063a"
+  - id: "c3"
+    claim: "A release of the install module publishes no docs bundle today"
+    mark: true
+    source: ".github/workflows/release.yml:447"
+    read_at: "4d6a063a"
+  - id: "c4"
+    claim: "The spec deltas of the registry login change are not yet in the main specs"
+    mark: true
+    source: "openspec/changes/add-registry-auth/specs/controller-registry-credentials/spec.md:1"
+    read_at: "4d6a063a"
+  - id: "c5"
+    claim: "A published release of the install module carries the registry login value, and the newest cli release pins such a release"
+    mark: true
+    source: "modules/opm_controller/CHANGELOG.md:38"
+    read_at: "4d6a063a"
+  - id: "c6"
+    claim: "The docs tool release that holds the placeholders lints and builds the install page with the three placeholders in it"
+    mark: true
+    source: "evidence/01-docs-tool-trial"
+    read_at: "4d6a063a"
+  - id: "c7"
+    claim: "The test that holds the install page to the release version lives in the version package and reads the release tool blocks of the page"
+    mark: true
+    source: "internal/version/version_test.go:115"
+    read_at: "4d6a063a"
+  - id: "c8"
+    claim: "Two requirements of the release automation spec describe the release tool blocks of the install page"
+    mark: true
+    source: "openspec/specs/release-automation/spec.md:365"
+    read_at: "4d6a063a"
+  - id: "c9"
+    claim: "The site pins a docs tool release at least as new as the one this change pins, and fills a placeholder for every build it makes"
+    mark: false
+    source: "evidence/01-docs-tool-trial"
+    read_at: "4d6a063a"
+  - id: "c10"
+    claim: "The check command of the repo runs with the Go toolchain of the session's environment file"
+    mark: false
+    source: "go.mod:3"
+    read_at: "4d6a063a"
+  - id: "c11"
+    claim: "The install page holds two release tool blocks, and the release config lists the page among the extra files of the controller package"
+    mark: true
+    source: "release-please-config.json:17"
+    read_at: "4d6a063a"
+  - id: "c12"
+    claim: "The reference on release units has a section on versions on site pages, a pitfall line and a check line that all name the release tool blocks"
+    mark: true
+    source: "references/release-units.md:76"
+    read_at: "4d6a063a"
+  - id: "c13"
+    claim: "The reference on the docs bundle has a pitfall line that names the release tool blocks, and says that revisions are dispatched by hand"
+    mark: true
+    source: "references/docs-bundles.md:61"
+    read_at: "4d6a063a"
+  - id: "c14"
+    claim: "A comment in the cascade script says that the release tool blocks own the versions of the install page"
+    mark: true
+    source: ".tasks/cascade/cascade.sh:601"
+    read_at: "4d6a063a"
+  - id: "c15"
+    claim: "The install page says that an older catalog build gives BuildFailed or an output that is not concrete"
+    mark: true
+    source: "docs/site/start/install-the-controller.md:98"
+    read_at: "4d6a063a"
+  - id: "c16"
+    claim: "On a wrong pair of controller and catalog the Platform reports Generated and only the instances fail; controller first is the better order"
+    mark: true
+    source: "evidence/01-docs-tool-trial"
+    read_at: "4d6a063a"
+  - id: "c17"
+    claim: "A failed render returns before the plan, the apply and the prune of an instance"
+    mark: true
+    source: "internal/reconcile/moduleinstance.go:470"
+    read_at: "4d6a063a"
+  - id: "c18"
+    claim: "The controller builds on core major 1 from the release 1.0.0-beta.11 on"
+    mark: true
+    source: "CHANGELOG.md:21"
+    read_at: "4d6a063a"
+  - id: "c19"
+    claim: "The code, the tests and the README of the registry login change are on main; only its docs section is open, and the boxes of its sections 2 to 4 are not ticked"
+    mark: true
+    source: "openspec/changes/add-registry-auth/tasks.md:12"
+    read_at: "4d6a063a"
+  - id: "c20"
+    claim: "The archive of the registry login change adds six requirements to one spec and creates a second spec with four, whose Purpose the archive leaves as a placeholder that the strict check refuses"
+    mark: true
+    source: "evidence/01-docs-tool-trial"
+    read_at: "4d6a063a"
+  - id: "c21"
+    claim: "The docs bundle spec says that a release of the controller module alone does not run the job that publishes the bundle of a release"
+    mark: true
+    source: "openspec/specs/docs-bundle/spec.md:10"
+    read_at: "4d6a063a"
+  - id: "c22"
+    claim: "The docs tool pin stands in one file and in four workflow refs, and a task refuses a mismatch"
+    mark: true
+    source: "openspec/specs/docs-bundle/spec.md:43"
+    read_at: "4d6a063a"
+  - id: "c23"
+    claim: "The controller module names the controller release that it deploys in a package of its own"
+    mark: true
+    source: "modules/opm_controller/controller/controller.cue:14"
+    read_at: "4d6a063a"
+  - id: "c24"
+    claim: "The job that attaches the install manifest checks out the tree of the module release tag"
+    mark: true
+    source: ".github/workflows/release.yml:719"
+    read_at: "4d6a063a"
+  - id: "c25"
+    claim: "The docs tool release that fills an edge build is not published; the newest published release is 0.12.0"
+    mark: true
+    source: "evidence/01-docs-tool-trial"
+    read_at: "4d6a063a"
+  - id: "c26"
+    claim: "The planned release workflow passes the wiring check, the workflow scan and the 37 cases of the scan test"
+    mark: true
+    source: "evidence/01-docs-tool-trial"
+    read_at: "4d6a063a"
+  - id: "c27"
+    claim: "The install page names no module major: it names the module path without one"
+    mark: true
+    source: "docs/site/start/install-the-controller.md:10"
+    read_at: "4d6a063a"
+  - id: "c28"
+    claim: "The requirement on the version constant of the release automation spec holds one scenario, and says that the release config lists the version file among the extra files"
+    mark: true
+    source: "openspec/specs/release-automation/spec.md:9"
+    read_at: "4d6a063a"
+critical:
+  - behaviour: "The docs bundle records the version of the controller module"
+    criterion: "public-contract"
+    why: "The site fills the module version of the install page from this record, and its build stops on the page when no bundle holds it."
+    by: "agent"
+    at: "2026-12-17T14:51:52Z"
+    dropped_by: null
+    dropped_why: null
+    dropped_at: null
+  - behaviour: "A release of the controller module refreshes its version in the docs bundle"
+    criterion: "security"
+    why: "The job may push and sign a docs bundle, so a wrong grant or a wrong start gives a publish right to a run that must not have it."
+    by: "agent"
+    at: "2026-12-17T14:51:53Z"
+    dropped_by: null
+    dropped_why: null
+    dropped_at: null
+entries:
+  - id: "q1"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "question"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:50:30Z"
+    question: "Do the controller docs get a page of their own for the move of a cluster from the core 2 line?"
+    background: "The first users of 1.0.0 run the betas. A cluster whose controller is built on core 2 must move its controller, its Platform and its instances, and no page says so. The move was rehearsed on a throwaway cluster."
+    options:
+      a: "Yes, a how-to page written from the rehearsed steps"
+      b: "No page; the install page gets three sentences and a link to the release notes"
+      c: "No; it is part of the owner's own rewrite of the docs"
+    pros:
+      a: "The reader gets every step and every trap"
+      b: "Small, and true on the day of the release"
+      c: "Nothing to write now"
+    cons:
+      a: "A page to keep true, for docs that go live some time after the release"
+      b: "The reader gets the order and no commands"
+      c: "The install page stays silent on the move"
+    recommended: "a"
+    reason: "The first users of 1.0.0 are users of the betas, and no state serves both generations."
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "a"
+    predicted_outcome: "One more page under docs/site and a link to it from the install page"
+    answer:
+      choice: "b"
+      text: null
+      why: "No page; the install page gets three sentences and a link to the release notes. The documentation will not go live until some time after the v1 release."
+      by: "owner"
+      rule: null
+      at: "2026-12-17T14:50:30Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null
+  - id: "q2"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "question"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:50:30Z"
+    question: "Does this change also bring the step for a private registry, and archive the change of the registry login?"
+    background: "The controller module has the value registryAuth.secretName since its release 0.1.2, and its README explains it. The install page does not. The change add-registry-auth is still active although its code and tests merged; only its docs section is open. A draft of the page that the owner reviewed holds the step."
+    options:
+      a: "Yes, the step now, in the same pull request, and the change folder of the feature is closed"
+      b: "No, the page changes only its versions; the step comes with the owner's rewrite"
+    pros:
+      a: "The page explains a released value, and no finished change stays active"
+      b: "A smaller change"
+    cons:
+      a: "One more part in the pull request, and ten requirements reach the main specs with it"
+      b: "A released value stays out of the install page, and the change folder stays open"
+    recommended: "a"
+    reason: "The approved design names the step as its last part, and the code is released."
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "a"
+    predicted_outcome: "The install page has a step that names registryAuth.secretName, and openspec/changes holds no add-registry-auth folder"
+    answer:
+      choice: "a"
+      text: null
+      why: "Yes, add the step now, in the same pull request, and close the feature's change folder."
+      by: "owner"
+      rule: null
+      at: "2026-12-17T14:50:31Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null
+  - id: "q3"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q2"
+    replaces: null
+    asked: "2026-12-17T14:50:31Z"
+    question: "How much of the reviewed draft of the page does this change take?"
+    options:
+      a: "Only the step for a private registry, in the words of the draft, less the conditions that held only while a cli release pinned a module without the value"
+      b: "The whole draft, which rewrites every step in a shorter form"
+    cons:
+      b: "The owner said that the rewrite of the docs is theirs, the draft is older than the move to core 1, and the owner's answer on this change names the step and not the page"
+    recommended: "a"
+    reason: "The answer of the owner asks for the step. Every opm release on core 1 pins a module that has the value, so the sentences on an older module are dropped."
+    predicted_answer: null
+    predicted_outcome: "The diff of the page adds one step and renumbers two; the other steps keep their sentences"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:50:31Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: "The owner reviewed the whole shorter page, and may have expected that page and not only its sixth step."
+    observed: null
+  - id: "q4"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q1"
+    replaces: null
+    asked: "2026-12-17T14:50:31Z"
+    question: "Where do the three sentences on a cluster from the core 2 line stand, and what do they say?"
+    options:
+      a: "In step 1, after the paragraph on an upgrade: the order (the controller, the Platform, each instance), that no pair renders both generations while the workloads keep running, and the link"
+      b: "A section of its own with a heading, after the steps"
+      c: "In step 3, beside the Platform"
+    cons:
+      b: "A heading makes it a part of the page of its own, which the owner turned down together with the page"
+      c: "The reader meets the order only after the upgrade of step 1 is done"
+    recommended: "a"
+    reason: "The paragraph on an upgrade is where a reader with a running cluster reads. The design file holds the three sentences word for word."
+    predicted_answer: null
+    predicted_outcome: "Step 1 of the page holds one new paragraph of three sentences with one link to the releases of the repository"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:50:31Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: "The second sentence names RenderFailed only for an instance that the controller manages, because an instance that the cli owns shows another status; a reader with only cli-owned instances gets no sign to look for."
+    observed: null
+  - id: "q5"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:50:32Z"
+    question: "What does the page say for a catalog on another core major than the controller?"
+    options:
+      a: "What was seen: the Platform still reports Ready and Generated, and each instance that the controller renders stops with RenderFailed"
+      b: "The same, with the two message texts quoted"
+    cons:
+      b: "The texts change with the library release, and one mix (the controller on core 1, an older catalog, a module on core 1) was read in the source and not seen on a cluster"
+    recommended: "a"
+    reason: "The reasons are stable names of the API. The messages are the library's and already differ between two betas."
+    predicted_answer: null
+    predicted_outcome: "Step 3 names Generated and RenderFailed, and the page no longer names BuildFailed as the result of an older catalog"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:50:32Z"
+    thoughts: null
+    evidence: "evidence/01-docs-tool-trial"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q6"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:50:32Z"
+    question: "Does this change close the public issue on the docs of the core 1 move, open-platform-model/opm-controller#382?"
+    options:
+      a: "No: it corrects the page, which is the first half; the note in the next release stays open, so the pull request refers to the issue and does not close it"
+      b: "Yes: the corrected page and the three sentences are the note"
+    cons:
+      b: "The issue asks for a note in the next release, and no release note comes from a change whose type is hidden"
+    recommended: "a"
+    reason: "The second half needs a visible entry in a release, which this change must not make."
+    predicted_answer: null
+    predicted_outcome: "The pull request body names the issue with no closing word, and the issue stays open after the merge"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:50:32Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: "The owner may count the corrected page as enough and want the issue closed; then the note in the next release has no issue that tracks it."
+    observed: null
+  - id: "q7"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q1"
+    replaces: null
+    asked: "2026-12-17T14:50:33Z"
+    question: "Which link is the link to the release notes?"
+    options:
+      a: "The list of releases of the repository"
+      b: "The page of the current release, through the placeholder of the controller version"
+      c: "The changelog file on the default branch"
+    cons:
+      b: "In a build of main the placeholder is the word edge, so the link would lead nowhere there, and the notes of one release do not hold the breaking change of an earlier one"
+      c: "The page links the list of releases already, and a second target for the same notes is one more link to keep true"
+    recommended: "a"
+    reason: "The list holds every release with its notes, the corrected one included once it exists."
+    predicted_answer: null
+    predicted_outcome: "The third sentence links to the releases page of open-platform-model/opm-controller"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:50:33Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q8"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:50:33Z"
+    question: "How does the page word the two places that are true only before a stable release?"
+    options:
+      a: "The warning on GitHub's Latest keeps its rule and loses the sentence on Pre-release; the forms of the version option are the generic ones of the cli help, X.Y.Z and vN"
+      b: "Remove the warning on Latest, and name the forms with the current module version and v1"
+    cons:
+      b: "Latest will name a controller release, which holds no install manifest, so the warning stays true; and v1 names a module major that is not released"
+    recommended: "a"
+    reason: "Both wordings are true today and after the stable release."
+    predicted_answer: null
+    predicted_outcome: "The page holds no word Pre-release and no form of module major 0"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:50:33Z"
+    thoughts: null
+    evidence: "evidence/01-docs-tool-trial"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q9"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:50:33Z"
+    question: "What stays out of this change?"
+    options:
+      a: "The README of the repo, the diagnostics page, both changelogs, and the sample outputs that only a run on a cluster can replace"
+      b: "Also correct the README and the sample outputs now"
+    cons:
+      b: "The README names no OPM version, and a sample output written without a run is a guess"
+    recommended: "a"
+    reason: "A released changelog entry is never rewritten, and the owner set a run on a throwaway cluster for later."
+    predicted_answer: null
+    predicted_outcome: "The diff touches no README, no changelog and no page under docs/site/diagnostics"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:50:33Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q10"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:50:33Z"
+    question: "Does the change remove the requirement of the cascade spec on install page drift?"
+    options:
+      a: "Yes: remove it, with the reason that the page names its versions through placeholders and the task does not read the page"
+      b: "No: leave the requirement and correct only the comment"
+    cons:
+      b: "The spec would keep a requirement that no code meets, beside a comment that this change rewrites"
+    recommended: "a"
+    reason: "The change removes the last reason that the comment gives, so it is the place to bring the spec in line."
+    predicted_answer: null
+    predicted_outcome: "The delta of deps-cascade removes one requirement, and task deps:cascade:test passes unchanged"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:50:33Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q11"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:53Z"
+    question: "Which release of the docs tool does the repo pin?"
+    options:
+      a: "0.12.0, the newest published release"
+      b: "0.13.0, when it is published"
+    cons:
+      b: "It is not published, and a pin never moves to a version that is not published; it changes nothing that this repo runs"
+    recommended: "a"
+    reason: "0.12.0 holds every part that this repo runs: the lint, the units and the refresh. The trial ran all three with it."
+    predicted_answer: null
+    predicted_outcome: "The pin file holds v0.12.0, the four refs name v0.12.0, and task docs:pins:check passes"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:53Z"
+    thoughts: null
+    evidence: "evidence/01-docs-tool-trial"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q12"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:53Z"
+    question: "How does a release of the controller module reach the docs bundle?"
+    options:
+      a: "A job of the release run, after the module release is public, calls the shared publish workflow for a docs revision that refreshes the units"
+      b: "The release run starts the docs workflow by dispatch, and that workflow gets a new input"
+      c: "By hand, after each module release"
+    cons:
+      b: "One more workflow run to find when it fails, and a new input on the docs workflow for a call that the release run can make itself"
+      c: "A missed hand step leaves the page with an older module release"
+    recommended: "a"
+    reason: "The release run already calls the shared workflow for the bundle of a controller release. The trial built such a revision from a published release."
+    predicted_answer: null
+    predicted_outcome: "release.yml holds one new job that calls publish.yml in the mode revision with refresh-units true"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:53Z"
+    thoughts: null
+    evidence: "evidence/01-docs-tool-trial"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q13"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q12"
+    replaces: null
+    asked: "2026-12-17T14:51:53Z"
+    question: "Which controller release does the refresh revise?"
+    options:
+      a: "The release that the released module deploys, read from the module's own tree at its tag"
+      b: "The newest controller release that the release manifest on main names"
+    cons:
+      b: "While a controller release is out and the module that deploys it is not, a module release would write its version into the bundle of a controller that it does not deploy"
+    recommended: "a"
+    reason: "Only the module knows which controller it deploys, and it says so in a package of its own."
+    predicted_answer: null
+    predicted_outcome: "The job passes the tag v<version> of the module's controller package as the input tag"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:53Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: "No run of the job was seen on GitHub: the choice rests on a read of how the site picks the controller bundle, and the first module release after the merge is the first real run."
+    observed: null
+  - id: "q14"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q12"
+    replaces: null
+    asked: "2026-12-17T14:51:54Z"
+    question: "How is a refresh that failed recovered?"
+    options:
+      a: "By a re-run of the failed job of the release run; the docs workflow gets no new input"
+      b: "A new input of the docs workflow, for a refresh by hand"
+    cons:
+      b: "One more input and a changed requirement of the docs workflow, for a case that a re-run of the job covers"
+    recommended: "a"
+    reason: "A re-run of one failed job keeps the outputs of the jobs before it, and the repo recovers its release runs that way already."
+    predicted_answer: null
+    predicted_outcome: "docs.yml changes only in its three refs"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:54Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q15"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:54Z"
+    question: "What takes the place of the test that held the page to the release version?"
+    options:
+      a: "Text tests: the page names its three versions through placeholders, no site page holds a release tool block, and the release config rewrites no site page"
+      b: "Nothing: the docs tool and the site are enough"
+      c: "A test that refuses any version literal on the page"
+    cons:
+      b: "Nothing in this repo would notice a page that drops a placeholder for a number, and the build needs a failing test for each slice"
+      c: "The page must name some versions as facts, such as the first catalog build on core 1, so the test would need a list of exceptions"
+    recommended: "a"
+    reason: "The three tests fail on today's tree and pass on the planned one, and each guards one line of the design."
+    predicted_answer: null
+    predicted_outcome: "task dev:test runs three new tests of the page and the release config, and TestInstallPageNamesThisRelease is gone"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:54Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q16"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:54Z"
+    question: "Test seam of the docs config and the site pages: where do its tests go?"
+    options:
+      a: "Go tests in a package under test/ that read docs-kit.cue, the release manifest, the release config and the pages under docs/site as text"
+    cons: null
+    recommended: "a"
+    reason: "Catches: a unit that is dropped or whose key is no package of the release config, a page that drops a placeholder, a release tool block on a site page, a retired sentence that comes back, a part of the private registry step that is missing. Misses: that the docs tool writes the unit into the bundle, how the filled page reads, whether the prose is right. Outside systems: none."
+    predicted_answer: null
+    predicted_outcome: "The seam map of the design has the row the docs config and the site pages"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:54Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q17"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:54Z"
+    question: "Test seam of the docs bundle check: where do its tests go?"
+    options:
+      a: "task docs:bundle:check, which checks the pins and then builds and lints the bundle with the pinned docs tool"
+    cons: null
+    recommended: "a"
+    reason: "Catches: pins that disagree, an unknown placeholder name, a units entry that the tool cannot read, a page that breaks the page dialect or a link. Misses: the fill at the site, and what the text says. Outside systems: the docs tool, the real binary of the pinned release, checked against its checksums."
+    predicted_answer: null
+    predicted_outcome: "The seam map of the design has the row the docs bundle check"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:54Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q18"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:55Z"
+    question: "Test seam of the release config: where do its tests go?"
+    options:
+      a: "a Go test beside the test of the version constant, which reads release-please-config.json"
+    cons: null
+    recommended: "a"
+    reason: "Catches: a site page among the extra files of the controller package, and a missing version file. Misses: what the release tool does with the config. Outside systems: none."
+    predicted_answer: null
+    predicted_outcome: "The seam map of the design has the row the release config"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:55Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q19"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:55Z"
+    question: "Test seam of the release workflow file: where do its tests go?"
+    options:
+      a: "a Go test beside the workflow tests of the manifest renderer, which reads release.yml as YAML"
+    cons: null
+    recommended: "a"
+    reason: "Catches: a missing refresh job, another mode or input, another permission, a job that does not wait for the public module release, a tag that does not come from the manifest job. Misses: that GitHub runs the file as written. Outside systems: none."
+    predicted_answer: null
+    predicted_outcome: "The seam map of the design has the row the release workflow file"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:55Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q20"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:55Z"
+    question: "Test seam of the script that names the deployed controller release: where do its tests go?"
+    options:
+      a: "hack/controller-module/controller-tag.sh, run by a Go test on scratch files"
+    cons: null
+    recommended: "a"
+    reason: "Catches: a wrong tag, a version that is no release version and is still printed, a missing file that gives a tag. Misses: that the step of the job passes the output on. Outside systems: none."
+    predicted_answer: null
+    predicted_outcome: "The seam map of the design has the row the script that names the deployed controller release"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:55Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q21"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:55Z"
+    question: "Test seam of the main specs after the archive: where do its tests go?"
+    options:
+      a: "task openspec:check, the strict validation of every main spec and every change"
+    cons: null
+    recommended: "a"
+    reason: "Catches: a delta that does not apply, a new spec that still holds the placeholder Purpose, a requirement over the length limit. Misses: whether a requirement matches the code. Outside systems: none."
+    predicted_answer: null
+    predicted_outcome: "The seam map of the design has the row the main specs after the archive"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:55Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q22"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q12"
+    replaces: null
+    asked: "2026-12-17T14:51:56Z"
+    question: "Test seam of what GitHub and the site run: is it proven by a test?"
+    options:
+      a: "Not proven by a test"
+    cons: null
+    recommended: "a"
+    reason: "No test of the repo can start a workflow or build the site. Misses: a real run of the refresh job, the signature of its revision, the fill of the placeholders at the site, and the build of main with the word edge. The trial built the revision of a published release locally; the first module release after the merge shows the job, and the site shows the fill."
+    predicted_answer: null
+    predicted_outcome: "The seam map has a row that says Not proven by a test for what GitHub and the site run"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:56Z"
+    thoughts: null
+    evidence: "evidence/01-docs-tool-trial"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q23"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:56Z"
+    question: "Test seam of the commands of the page on a cluster: is it proven by a test?"
+    options:
+      a: "Not proven by a test"
+    cons: null
+    recommended: "a"
+    reason: "The plan runs no cluster, and no test of the repo walks a docs page. Misses: the sample outputs of the page, the private registry step end to end, and the instance reason for the one wrong pair that was not seen. The owner set a run on a throwaway kind cluster for later; it walks the page."
+    predicted_answer: null
+    predicted_outcome: "The seam map has a row that says Not proven by a test for the commands of the page"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:56Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q24"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q13"
+    replaces: null
+    asked: "2026-12-17T14:51:56Z"
+    question: "Where does the release run read the controller release that the module deploys?"
+    options:
+      a: "In a step of the job that attaches the install manifest, as an output of that job"
+      b: "In the job that resolves the module release, through the GitHub API"
+      c: "In a job of its own"
+    cons:
+      b: "A second way to read a file of the tag, beside a job that holds the tree"
+      c: "A runner and a checkout more, for one line"
+    recommended: "a"
+    reason: "The tree is there, and the output of a job that passed stays when a later job is run again."
+    predicted_answer: null
+    predicted_outcome: "The job module-manifest has the output controller_tag, and the new job needs it"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:56Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q25"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q13"
+    replaces: null
+    asked: "2026-12-17T14:51:56Z"
+    question: "Is the read a script or text in the workflow, and what does it answer on a bad input?"
+    options:
+      a: "A script, hack/controller-module/controller-tag.sh: it prints v<version>, exits 1 on a version that is no release version, and exits 2 on a missing file or a wrong call"
+      b: "Lines in the step of the workflow"
+    cons:
+      b: "No test of the repo runs the text of a step, and a recovery run could not take a corrected version from main"
+    recommended: "a"
+    reason: "A script has a test, and it follows the release scripts beside it."
+    predicted_answer: null
+    predicted_outcome: "A Go test runs the script on three scratch files and reads the three exit codes"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:56Z"
+    thoughts: null
+    evidence: "evidence/01-docs-tool-trial"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q26"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:57Z"
+    question: "Where do the new tests live?"
+    options:
+      a: "The page and docs config tests in a new package test/docs, the release config test beside the test of the version constant, the workflow and script tests beside the workflow tests of the manifest renderer"
+      b: "All of them in the version package, where the old page test stood"
+    cons:
+      b: "The version package would hold tests of pages and of the docs config that read nothing of the version"
+    recommended: "a"
+    reason: "Each test stands beside what it reads, and task dev:test runs every one of the three places."
+    predicted_answer: null
+    predicted_outcome: "Three new test files and one changed one, all matched by the test patterns of the repo"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:57Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q27"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:57Z"
+    question: "Does the move of the docs tool need a library sheet?"
+    options:
+      a: "No: it is the organisation's own tool, pinned by its release tag and checked against its checksums, and the trial ran it"
+    cons: null
+    recommended: "a"
+    reason: "The change adds no library of a package registry. The Libraries section names the tool and its two versions."
+    predicted_answer: null
+    predicted_outcome: "The Libraries section of the design holds one line for opm-docs and no sheet"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:57Z"
+    thoughts: null
+    evidence: "evidence/01-docs-tool-trial"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q28"
+    type: "decision"
+    phase: "idea"
+    scope: "slices"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:57Z"
+    question: "How is the change cut into slices?"
+    options:
+      a: "Four slices in one pull request: the page on placeholders with the pin, the unit and the removals; the refresh at a module release; the words for a stable release, a wrong pair and a cluster from the core 2 line; the step for a private registry with the archive of the registry login change"
+      b: "Two pull requests: the pin, the unit and the refresh first, the page after it"
+      c: "One slice"
+    cons:
+      b: "No consumer needs a published pin between the two parts, so the rule of the repo gives one pull request"
+      c: "The words of the page and the release workflow would share one tests commit and one review"
+    recommended: "a"
+    reason: "The first slice crosses the docs config, the docs tool, the bundle and the page. Each later slice adds one thing and leaves main as it can be released."
+    predicted_answer: null
+    predicted_outcome: "tasks.md has four sections, and the branch gets one pull request"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:57Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q29"
+    type: "decision"
+    phase: "idea"
+    scope: "slices"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:57Z"
+    question: "Which title and which commit types does the change take?"
+    options:
+      a: "One pull request with the title of a docs change of the site; the section commits take docs, ci and test"
+      b: "A title of the type ci"
+    cons:
+      b: "The page is what a reader gets, and the pin and the workflow serve it; both types are hidden, so the choice changes no release"
+    recommended: "a"
+    reason: "The type follows what ships, and nothing ships: the image and the module are untouched."
+    predicted_answer: null
+    predicted_outcome: "The release pull request of the controller does not change after the merge, and no file under modules/opm_controller changes"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:57Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q30"
+    type: "decision"
+    phase: "idea"
+    scope: "slices"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:58Z"
+    question: "What does the plan prove with no cluster, and what waits for the run on a cluster?"
+    options:
+      a: "Proven now: the tool trial (the pin, the unit, the lint, a local unit refresh of a published release), the checks of the workflow file, and a dry archive. Left for the cluster run: the sample outputs, the private registry step end to end, the one wrong pair that was not seen, and the page as the site fills it"
+      b: "Hold the plan until the cluster run is done"
+    cons:
+      b: "The owner set the cluster run for later, and no decision of the plan depends on its outputs"
+    recommended: "a"
+    reason: "Every part that the build writes has a check that runs with no cluster."
+    predicted_answer: null
+    predicted_outcome: "The seam map names the cluster run in a row that says Not proven by a test"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:58Z"
+    thoughts: null
+    evidence: "evidence/01-docs-tool-trial"
+    leads_to: "none"
+    doubt: "The step for a private registry is written from the reviewed draft and the tests of the feature; nobody has walked it on a cluster in this order with the current cli, so a command of it can still be wrong."
+    observed: null
+  - id: "q31"
+    type: "decision"
+    phase: "idea"
+    scope: "flow"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:58Z"
+    question: "Does the change deliver a task line of an enhancement entry?"
+    options:
+      a: "No: the proposal says None"
+    cons: null
+    recommended: "a"
+    reason: "The placeholder design is no entry of the enhancement store, and the brief of this run says None."
+    predicted_answer: null
+    predicted_outcome: "none"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:58Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q32"
+    type: "decision"
+    phase: "idea"
+    scope: "flow"
+    kind: "choice"
+    status: "settled"
+    opened_by: "idea"
+    replaces: null
+    asked: "2026-12-17T14:51:58Z"
+    question: "Which issue tracks the change?"
+    options:
+      a: "open-platform-model/.github#38, the tracker of the road to 1.0.0; the pull request also refers to open-platform-model/opm-controller#382"
+    cons: null
+    recommended: "a"
+    reason: "The brief of this run names the tracker."
+    predicted_answer: null
+    predicted_outcome: "none"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:51:58Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q33"
+    type: "decision"
+    phase: "idea"
+    scope: "program-design"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q13"
+    replaces: null
+    asked: "2026-12-17T14:58:06Z"
+    question: "What happens to the module release when the read of the controller release fails?"
+    options:
+      a: "The step may fail: the job still attaches the manifest, the output stays empty, and the refresh job then stops on the missing tag"
+      b: "The step fails the job, and the release of the module stays a draft"
+    cons:
+      b: "A docs matter would hold a release, against the rule that a docs failure never holds one"
+    recommended: "a"
+    reason: "The refresh is the only reader of the output, and the shared workflow refuses an empty tag with a clear message."
+    predicted_answer: null
+    predicted_outcome: "The step carries continue-on-error, and a Go test reads it"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T14:58:06Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
