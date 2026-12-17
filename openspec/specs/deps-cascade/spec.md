@@ -205,13 +205,6 @@ When an upstream's `language.version` is newer than the `CUE_VERSION` in `.githu
 - **WHEN** the target catalog's `language.version` is newer than `.github/workflows/test.yml`'s `CUE_VERSION`
 - **THEN** the task still moves the pin and writes a warning naming both versions
 
-### Requirement: deps:cascade warns about install page drift and leaves the page unchanged
-When the example output in `docs/site/start/install-the-controller.md` names a catalog other than the sample Platform's, or a core other than `test/fixtures/modules/hello`'s, `task deps:cascade` SHALL warn and SHALL NOT edit that page.
-
-#### Scenario: Install page example output drifted
-- **WHEN** `docs/site/start/install-the-controller.md` prints a catalog or core version the tree no longer pins
-- **THEN** the task writes a warning naming the page and both versions, and leaves the page unchanged
-
 ### Requirement: deps:cascade:test reports each scenario against a stub resolver
 `task deps:cascade:test` SHALL run `deps:cascade` in throwaway copies of the tree against the contract's stub resolver, and SHALL report `PASS` or `FAIL` per scenario. It SHALL exit 0 only when every scenario passes. It SHALL fail when the stub's `sha256sum` differs from the contract's checksum.
 
