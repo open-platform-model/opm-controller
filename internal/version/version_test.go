@@ -17,7 +17,7 @@ limitations under the License.
 package version
 
 import (
-	"fmt"
+	"encoding/json"
 	"os"
 	"regexp"
 	"runtime/debug"
@@ -64,68 +64,62 @@ func TestFullPrefixAndMetadata(t *testing.T) {
 	}
 }
 
-// installPage is the docs page whose controller versions release-please
-// rewrites through extra-files (keep-install-page-current).
-const installPage = "../../docs/site/start/install-the-controller.md"
+// releaseConfig is the config of the release tool, from this package.
+const releaseConfig = "../../release-please-config.json"
 
-// pageVersionRe matches a version as release-please's generic updater does.
-var pageVersionRe = regexp.MustCompile(`v?\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?`)
-
-// installPageBlockVersions returns the versions inside the page's
-// x-release-please-start-version ... x-release-please-end blocks, each with
-// its line number, and an error when the page has no block or a marker is
-// unbalanced.
-func installPageBlockVersions(src string) ([][2]string, error) {
-	var found [][2]string
-	blocks, open := 0, 0
-	for i, line := range strings.Split(src, "\n") {
-		n := i + 1
-		switch {
-		case strings.Contains(line, "x-release-please-start-version"):
-			if open != 0 {
-				return nil, fmt.Errorf("line %d: a start marker inside the block opened at line %d", n, open)
-			}
-			open = n
-		case strings.Contains(line, "x-release-please-end"):
-			if open == 0 {
-				return nil, fmt.Errorf("line %d: an end marker without a start marker", n)
-			}
-			open = 0
-			blocks++
-		case open != 0:
-			for _, v := range pageVersionRe.FindAllString(line, -1) {
-				found = append(found, [2]string{fmt.Sprint(n), strings.TrimRight(v, ".")})
-			}
+// TestReleaseConfigNamesNoSitePage holds the extra files of the controller
+// package (the package ".") to the version constant: the release tool
+// rewrites internal/version/version.go and no page under docs/site, because a
+// site page names its versions through docs-kit placeholders that the site
+// fills.
+func TestReleaseConfigNamesNoSitePage(t *testing.T) {
+	src, err := os.ReadFile(releaseConfig)
+	if err != nil {
+		t.Fatalf("reading %s: %v", releaseConfig, err)
+	}
+	var config struct {
+		Packages map[string]struct {
+			ExtraFiles []json.RawMessage `json:"extra-files"`
+		} `json:"packages"`
+	}
+	if err := json.Unmarshal(src, &config); err != nil {
+		t.Fatalf("%s: %v", releaseConfig, err)
+	}
+	root, ok := config.Packages["."]
+	if !ok {
+		t.Fatalf("%s has no package \".\"", releaseConfig)
+	}
+	versionFile := false
+	for _, raw := range root.ExtraFiles {
+		path := extraFilePath(t, raw)
+		if path == "internal/version/version.go" {
+			versionFile = true
+		}
+		if strings.HasPrefix(path, "docs/site/") {
+			t.Errorf("%s: the extra-files of the package \".\" hold the site page %s", releaseConfig, path)
 		}
 	}
-	if open != 0 {
-		return nil, fmt.Errorf("line %d: a start marker without an end marker", open)
+	if !versionFile {
+		t.Errorf("%s: the extra-files of the package \".\" do not hold internal/version/version.go", releaseConfig)
 	}
-	if blocks == 0 {
-		return nil, fmt.Errorf("no x-release-please-start-version block")
-	}
-	return found, nil
 }
 
-// TestInstallPageNamesThisRelease guards the install page's release-please
-// blocks: release-please rewrites every version inside them in the Release
-// PR, so they must exist, be balanced, and name only the controller's Version.
-// A core or catalog version inside a block would be rewritten to the
-// controller's version.
-func TestInstallPageNamesThisRelease(t *testing.T) {
-	src, err := os.ReadFile(installPage)
-	if err != nil {
-		t.Fatalf("reading %s: %v", installPage, err)
+// extraFilePath returns the path of one entry of extra-files, which is a path
+// or an object with a path.
+func extraFilePath(t *testing.T, raw json.RawMessage) string {
+	t.Helper()
+	var path string
+	if err := json.Unmarshal(raw, &path); err == nil {
+		return path
 	}
-	found, err := installPageBlockVersions(string(src))
-	if err != nil {
-		t.Fatalf("%s: %v", installPage, err)
+	var entry struct {
+		Path string `json:"path"`
 	}
-	for _, f := range found {
-		if strings.TrimPrefix(f[1], "v") != Version {
-			t.Errorf("%s:%s: version %s inside a release-please block, want %s (the controller's Version)", installPage, f[0], f[1], Version)
-		}
+	if err := json.Unmarshal(raw, &entry); err != nil {
+		t.Fatalf("%s: an extra-files entry %s is neither a path nor an object with a path: %v",
+			releaseConfig, raw, err)
 	}
+	return entry.Path
 }
 
 func TestLibraryVersion(t *testing.T) {
