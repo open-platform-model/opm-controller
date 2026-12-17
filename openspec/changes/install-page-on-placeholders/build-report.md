@@ -159,3 +159,46 @@ One code writer made every fix, and the round had no test writer: no finding nee
 ### Answers
 
 - Answer: past | 72f9c7f6fbf8352feda26ef2f0ba8a454373a651 | keep | commit has a body, owner's answer of 2026-12-17 on a past commit with a body | 2026-12-17T17:20Z
+
+## Fix round
+
+Base: main
+
+The second verify pass, after the fix round above, reported three findings, and each is about text only. The owner's standing answer on a second fix round for text-only findings ("Yes, in all seven changes", extended on 2026-12-13 to every V1 change) allows one more round without a question, once. This is that round. One fresh writer changed text only, and one more verify pass follows.
+
+### Findings
+
+- The reference text of this change said that a site page names a version through a placeholder, "never as a number". The install page and its spec write fixed thresholds as numbers (`4.9.0`, `v1.0.0-beta.11`). Route: Fix, in the reference text and never on the page. Outcome: `references/docs-bundles.md` and `references/release-units.md` limit the rule to the current version of a project, and say that a fixed version that stays true (a threshold, or a release of the past) is written as a number. The risk line and the docs line of the design say the same.
+- The first slice block of the design had five fields and no `May affect:` line, against the design rule of `openspec/config.yaml` (six fields). Route: Fix. Outcome: the block holds `May affect: none`.
+- The design held no RFC 2119 keyword, against the design rule of `openspec/config.yaml` and the constitution. Route: Fix. Outcome: the sentences of the design that were already normative carry a keyword (the pin, the docs config, the release workflow, the script, the page, the removals, the archive and the rollout). No requirement was added or removed, and no value, name or code block changed. The owner sees the rewordings in the result review: 111 archived designs of this repo hold no such keyword either, so a narrower rule may suit the repo better than an edit of each design.
+
+Suggestions of the same pass, fixed in the same commit:
+
+- The design said that `docs.yml` changes only in its three refs. It now also names the three comment lines of its header.
+- The proposal's list of files did not name `AGENTS.md`. It does now.
+- The design did not say that the tag script exits 2 on a call with more than one argument. The section on the script and the interface sheet say it now. The script, the spec and the tests did not change.
+
+Not fixed: the requirement on the move from the core 2 line also asks for the catalog build `4.9.0` and for the sentence that the workloads keep running, and no test asserts them. A fix needs a test, so it is no text finding. The page holds both. It stays a lead.
+
+### Findings about past commits that the owner's standing answers cover
+
+- `60f37942` docs: keep the cascade script as on main and name the docs tests: the commit has no scope. The standing answer on a branch commit with no scope keeps it.
+- `505dd9a0` docs(site): take the chosen install page text and archive registry auth: the scope `site` is not one that the repo guide lists. The standing answer on commit scopes on the branch keeps it.
+
+The commit of this round and the commits of the two reports carry scopes that the repo guide does not list either (`references`, `openspec`). A commit that records such answers cannot record itself.
+
+### Commits
+
+- `83af0aac` docs(references): limit the placeholder rule to the current version
+
+The round had no test writer. The test lock against `a2c22876` printed nothing. `task dev:test` passed (21 packages ok, none failed). `cmp` of the install page and the planned page found no difference, and `.tasks/cascade/cascade.sh` equals the file of `origin/main`.
+
+### Commands
+
+- Project rules: i2c.yaml repo.rules.commit, repo.rules.release, AGENTS.md ## Text rules
+- Check command: `task check:commit`, passed at the fix commit (`0 issues.`, `Totals: 62 passed, 0 failed (62 items)`)
+
+### Answers
+
+- Answer: past | 60f37942d60cd7c8a67e0f33048a0d0f43c0aed9 | keep | commit has no scope, owner's standing answer of 2026-12-12 on a branch commit with no scope | 2026-12-17T17:35Z
+- Answer: past | 505dd9a03218b9e90ec6287b7417e68eca4d0dfe | keep | scope site is not listed in the repo guide, owner's standing answer of 2026-12-12 on commit scopes on the branch | 2026-12-17T17:35Z
