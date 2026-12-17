@@ -362,27 +362,6 @@ As in requirement "Forced version via the release-as config key": A `Release-As:
 - **WHEN** a pull request body or a branch commit carries a `Release-As:` footer and the pull request is squash-merged
 - **THEN** the squash commit on `main` carries only the PR title (`squash_merge_commit_message: BLANK`), so the footer never reaches `main`
 
-### Requirement: The install page's controller version sits in release-please blocks
-`release-please-config.json` SHALL list `docs/site/start/install-the-controller.md` under the root package's `extra-files`, and every passage of that page that names the controller's version SHALL sit inside an `x-release-please-start-version` ... `x-release-please-end` block of HTML comment markers, each on its own line outside code fences and at the content indentation of its enclosing block (three spaces inside an ordered-list item), so the page renders as it would without them.
-
-#### Scenario: A Release PR moves the page with the constant
-
-- **WHEN** release-please opens the Release PR for `1.0.0-beta.6`
-- **THEN** the PR rewrites `Version` in `internal/version/version.go` and every version inside the install page's blocks to `1.0.0-beta.6`, and the release's docs bundle names `v1.0.0-beta.6` in its install commands
-
-### Requirement: The install page's version blocks are tested
-As in requirement "The install page's controller version sits in release-please blocks": A block SHALL name no version other than the controller's. A test in `internal/version` SHALL fail when the page has no block, when a block is not closed, or when a version inside a block differs from the `Version` constant.
-
-#### Scenario: Another project's version inside a block is refused
-
-- **WHEN** a commit puts a core or catalog version inside one of the install page's blocks
-- **THEN** `task dev:test` fails, naming the version and the expected controller version
-
-#### Scenario: A detached marker is refused
-
-- **WHEN** an edit removes every block from the install page, or leaves a start marker without its end
-- **THEN** `task dev:test` fails, naming the page
-
 ### Requirement: The notify-downstream job needs release-please and publish-release
 The release workflow SHALL contain a job `notify-downstream`, owned by this repo, that needs `release-please` and `publish-release`, runs on `ubuntu-latest`, declares `environment: cascade`, has a 20-minute timeout, grants `contents: read` and no other permission.
 It SHALL NOT wait for, or be skipped by, `publish-docs`.
@@ -498,3 +477,10 @@ As in requirement "Beta prerelease line": Changing `prerelease-type` alone SHALL
 #### Scenario: A label change needs a release-as value
 - **WHEN** the label of a version that already carries a suffix must change
 - **THEN** it needs a `release-as` value
+
+### Requirement: The release config rewrites no site page
+The `extra-files` of the root package in `release-please-config.json` SHALL NOT hold a page under `docs/site/`. A site page names a version through a docs-kit placeholder, which no release tool rewrites.
+
+#### Scenario: The release config names no site page
+- **WHEN** `release-please-config.json` is read
+- **THEN** the `extra-files` of the package `"."` hold `internal/version/version.go` and no path under `docs/site/`

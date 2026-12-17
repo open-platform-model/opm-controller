@@ -1,0 +1,262 @@
+---
+title: "Install the controller"
+description: "Install the OPM controller so the cluster reconciles instances on its own."
+type: how-to
+weight: 16
+---
+
+The OPM controller runs in `opm-system`. It renders and applies every ModuleInstance whose `spec.owner` is absent or `controller`, and every ModulePackage. A CLI-only cluster needs only the resource definitions: `opm controller install --crds-only`.
+
+The controller is the OPM module `opmodel.dev/modules/opm_controller`; each module version deploys one controller release. `opm controller install` deploys it as the ModuleInstance `opm-controller`, owned by the CLI and never reconciled by the controller. Re-run the install to repair it; if `spec.owner` is not `cli`, it refuses and prints the fixing `kubectl patch`. Without the CLI, apply a release's `install.yaml`.
+
+## Before you begin
+
+- `kubectl` with cluster-admin rights.
+- For `opm`: the CLI, configured with `opm config init` ([Install the CLI](/docs/start/install-the-cli/)), on a host that reaches `ghcr.io` and `registry.cue.works`.
+- Cluster access to `ghcr.io`, for the controller image, core, the catalogs and modules; the controller exits at startup when it cannot resolve core.
+- Air-gapped: a module mirror and an image mirror (step 5). Private registry: a login (step 6).
+- ModulePackages: Flux source-controller, installed before the controller, which looks for its resource definitions only at startup. ModuleInstances need no Flux.
+
+## Steps
+
+1. Install the controller.
+
+   ```sh
+   opm controller install
+   ```
+
+   Output:
+
+   ```text
+   INFO controller module opmodel.dev/modules/opm_controller {{opm:opm-controller-module.version}} (pinned; deploys opm-controller v{{opm:opm-controller.version}})
+   ...
+   ✔ opm-controller v{{opm:opm-controller.version}} installed from module {{opm:opm-controller-module.version}}
+   ```
+
+   `--version` takes a module version (`X.Y.Z` pins, `vN` floats to the newest of major N), not a controller tag. A refused install changes nothing: it refuses a controller with a higher major or minor than the CLI, an invalid value, and an existing object OPM does not manage. `--timeout` bounds all waits. `--crds-only` needs no registry and creates no instance or Platform.
+
+   To upgrade, run it again with a newer opm release or `--version`. It deletes objects the new version no longer renders, except resource definitions and the namespace.
+
+   A cluster whose controller was built on core 2, which is every release before `v1.0.0-beta.11`, moves in this order: upgrade the controller, then set the Platform to a build of the opm catalog at `4.9.0` or later (step 3), then move each instance to a release of its module that is built on core 1. No pair of controller and catalog renders both generations, so a controller-managed instance reports `RenderFailed` from the controller upgrade until its own move; a failed render applies nothing and deletes nothing, and the workloads keep running. The [controller release notes](https://github.com/open-platform-model/opm-controller/releases) name the breaking changes of each release.
+
+   Without the CLI, use the release `opm_controller-v{{opm:opm-controller-module.version}}` from the [releases](https://github.com/open-platform-model/opm-controller/releases):
+
+   ```sh
+   curl -fsSLO https://github.com/open-platform-model/opm-controller/releases/download/opm_controller-v{{opm:opm-controller-module.version}}/install.yaml
+   grep 'image:' install.yaml
+   ```
+
+   The image line reads `<repository>:v{{opm:opm-controller.version}}@sha256:<digest>`. Verify the signature with that digest, then apply:
+
+   ```sh
+   cosign verify ghcr.io/open-platform-model/opm-controller@sha256:<digest> \
+     --certificate-identity-regexp='^https://github.com/open-platform-model/opm-controller/\.github/workflows/release\.yml@refs/heads/main$' \
+     --certificate-oidc-issuer=https://token.actions.githubusercontent.com
+   kubectl apply --server-side -f install.yaml
+   ```
+
+   A kubectl install records no instance: `opm controller uninstall` refuses until you run `opm controller install`. Do not use `releases/latest/download/install.yaml`: no module release is ever marked Latest.
+
+2. Wait for the rollout (the CLI install does):
+
+   ```sh
+   kubectl -n opm-system rollout status deployment/opm-controller-manager --timeout=180s
+   ```
+
+3. Create the cluster Platform.
+
+   Until it exists, instances report `PlatformNotReady`. `opm controller install` creates the Platform `cluster` on the newest `opmodel.dev/catalogs/opm@v4`; it leaves an existing one alone, and `--skip-platform` creates none. Otherwise apply `platform.yaml`:
+
+   ```yaml
+   apiVersion: opmodel.dev/v1alpha1
+   kind: Platform
+   metadata:
+     name: cluster
+   spec:
+     type: kubernetes
+     registry:
+       opmodel.dev/catalogs/opm@v4:
+         version: "{{opm:catalog-opm.version}}"
+   ```
+
+   ```sh
+   kubectl apply -f platform.yaml
+   ```
+
+   `{{opm:catalog-opm.version}}` is the newest build of the opm catalog. Any published build from `4.9.0` on works, and the [opm catalog](/catalogs/opm/4/) page lists them. The controller builds on core 1, and an older build of the catalog is on core 2. With an older build the Platform still reports `READY` `True` with reason `Generated`, and each instance that the controller renders stops with reason `RenderFailed`.
+
+   `cluster` is the only valid name. See [Platforms and catalogs](/docs/concepts/platforms-and-catalogs/).
+
+4. Give the controller an identity to apply with.
+
+   The controller applies by impersonating a ServiceAccount in the instance's namespace; its own ClusterRole grants nothing on workload kinds. Without one, the instance reports `ApplyFailed`. Drift detection needs `get`, `create` and `patch` on every rendered kind, or `Drifted` is `Unknown` (`DriftCheckForbidden`).
+
+   In each namespace with instances, create a ServiceAccount, bind a role, and name it in `spec.serviceAccountName`:
+
+   ```yaml
+   apiVersion: v1
+   kind: ServiceAccount
+   metadata:
+     name: opm-applier
+     namespace: shop
+   ---
+   apiVersion: rbac.authorization.k8s.io/v1
+   kind: RoleBinding
+   metadata:
+     name: opm-applier
+     namespace: shop
+   roleRef:
+     apiGroup: rbac.authorization.k8s.io
+     kind: ClusterRole
+     name: edit
+   subjects:
+     - kind: ServiceAccount
+       name: opm-applier
+       namespace: shop
+   ```
+
+   Bind `cluster-admin` only on a test cluster. To default the name, set the module value `defaultServiceAccount` in `controller-values.cue`:
+
+   ```cue
+   values: defaultServiceAccount: "opm-applier"
+   ```
+
+   ```sh
+   opm controller install -f controller-values.cue
+   ```
+
+   The install keeps recorded values you do not change; `--reset-values` returns to the defaults. `spec.serviceAccountName` wins where set. A missing ServiceAccount stalls the instance (`ImpersonationFailed`).
+
+   All values: [module README](https://github.com/open-platform-model/opm-controller/tree/main/modules/opm_controller#values-config).
+
+5. Point the controller at your module registry.
+
+   By default `opmodel.dev` and `testing.opmodel.dev` map to `ghcr.io/open-platform-model`, and every other path to `registry.cue.works`. To change it, set `registry` in CUE registry syntax. The value replaces the default; keep the `opmodel.dev` entry:
+
+   ```cue
+   values: registry: "example.com=registry.example.com,opmodel.dev=ghcr.io/open-platform-model,registry.cue.works"
+   ```
+
+   Install with the file, as in step 4.
+
+   Air-gapped, three readers need a mirror:
+
+   - The CLI: `--registry`, `OPM_REGISTRY` or its config file.
+   - The controller: the `registry` value, as the cluster reaches the mirror.
+   - The nodes: mirror the image with its digest unchanged, then set `image.repository` or configure the runtime to pull `ghcr.io` through the mirror.
+
+6. Let the controller pull from a private registry.
+
+   Skip this step when every module is public. Set the value `registryAuth.secretName` in `registry-auth-values.cue`:
+
+   ```cue
+   values: registryAuth: secretName: "opm-registry-auth"
+   ```
+
+   Do not create `opm-system` first: the install refuses a namespace OPM does not manage.
+
+   ```sh
+   opm controller install -f registry-auth-values.cue
+   ```
+
+   The pod waits in `ContainerCreating` for the Secret. While the install waits, create it in a second terminal, with the token from your own store:
+
+   ```sh
+   kubectl -n opm-system create secret docker-registry opm-registry-auth \
+     --docker-server=ghcr.io \
+     --docker-username=<your GitHub user> \
+     --docker-password="$GHCR_TOKEN"
+   ```
+
+   For GHCR the token is a classic personal access token with scope `read:packages` only (authorize it for SSO if needed). `--docker-server` is the host the controller pulls from (the mirror's, if step 5 maps one). For several registries, create the Secret from a Docker `config.json`: `kubectl -n opm-system create secret generic opm-registry-auth --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson=<path>`.
+
+   The logins are shared by every instance: anyone who can create a ModuleInstance can pull what the token reaches. Grant it only packages your users may pull. The controller image pull uses `imagePullSecrets`, not this value. Only `opm controller install` sets values; `install.yaml` uses defaults.
+
+   A missing Secret, or one without the key `.dockerconfigjson`, keeps the pod waiting until the Secret exists. If the install timed out first, it exits with a rollout error and creates no Platform: create the Secret and run `opm controller install` again. To see the cause:
+
+   ```sh
+   kubectl -n opm-system get events --field-selector reason=FailedMount
+   ```
+
+   To rotate, update the Secret and restart:
+
+   ```sh
+   kubectl -n opm-system create secret docker-registry opm-registry-auth \
+     --docker-server=ghcr.io \
+     --docker-username=<your GitHub user> \
+     --docker-password="$NEW_GHCR_TOKEN" \
+     --dry-run=client -o yaml | kubectl apply -f -
+   kubectl -n opm-system rollout restart deployment/opm-controller-manager
+   ```
+
+   Without the restart, the controller reads the new file only after a refused pull fails once with reason `ResolutionFailed`. Revoke the old token after the restart.
+
+7. Grant users access to ModuleInstances.
+
+   Users need rights on ModuleInstances only. Bind one of these ClusterRoles:
+
+   - `opm-controller-moduleinstance-admin-role`: every verb
+   - `opm-controller-moduleinstance-editor-role`: create, delete, get, list, patch, update, watch
+   - `opm-controller-moduleinstance-viewer-role`: get, list, watch
+
+   ```sh
+   kubectl -n shop create rolebinding shop-team-instances \
+     --clusterrole=opm-controller-moduleinstance-editor-role --group=shop-team
+   ```
+
+   For CLI users, `opm controller install --rbac --user <name>` (or `--group <name>`) creates the ClusterRole `opm-cli-user` and binds it cluster-wide. It grants every verb on ModuleInstances, get, patch and update on their status, and get and list on Platforms. The role is not part of the controller's instance.
+
+8. Grant read-only access to the platform.
+
+   Each viewer ClusterRole grants get, list and watch, and get on status:
+
+   - `opm-controller-platform-viewer-role`: ClusterRoleBinding
+   - `opm-controller-modulepackage-viewer-role`: RoleBinding or ClusterRoleBinding
+   - `opm-controller-transformerregistration-viewer-role`: ClusterRoleBinding
+
+   ```sh
+   kubectl create clusterrolebinding platform-readers-platform \
+     --clusterrole=opm-controller-platform-viewer-role --group=platform-readers
+   kubectl create clusterrolebinding platform-readers-registrations \
+     --clusterrole=opm-controller-transformerregistration-viewer-role --group=platform-readers
+   ```
+
+   The install binds none of these; `view` grants no read of OPM kinds.
+
+## Check that it worked
+
+```sh
+kubectl get platform cluster
+```
+
+```text
+NAME      TYPE         READY   REASON      CONTROLLER
+cluster   kubernetes   True    Generated   v{{opm:opm-controller.version}}
+```
+
+`READY` `False` with `BuildFailed` usually means a catalog version did not resolve. See [Controller conditions](/docs/diagnostics/controller-conditions/).
+
+After an `opm` install, the CLI owns the controller's instance:
+
+```sh
+kubectl -n opm-system get moduleinstance opm-controller -o jsonpath='{.spec.owner}{"\n"}'
+```
+
+The output is `cli`. To read the log:
+
+```sh
+kubectl -n opm-system logs deploy/opm-controller-manager
+```
+
+The log starts with `Starting opm-controller`. Without Flux it also logs `Flux source CRDs not installed; ModulePackage source watches disabled`; after you install Flux, restart the controller:
+
+```sh
+kubectl -n opm-system rollout restart deployment/opm-controller-manager
+```
+
+## Related
+
+- [Controller Reference](/docs/reference/controller/)
+- [Platforms and catalogs](/docs/concepts/platforms-and-catalogs/)
+- [Who owns an instance](/docs/concepts/who-owns-an-instance/)
+- [Delete an instance safely](/docs/operating/delete-an-instance-safely/)

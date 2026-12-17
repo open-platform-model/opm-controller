@@ -6,6 +6,7 @@ Covers the `opm-controller` docs-kit bundle: what it holds, how it builds and pu
 
 - What the bundle holds
 - Build, publish and recover
+- Versions on a site page
 - Fix a released page
 - `reconciledBy`
 - The docs-kit pin
@@ -30,9 +31,17 @@ The reference is the section `reference/controller/`, one page per kind. The doc
 - Preview: `task docs:bundle` writes `out/opm-controller/`. `opm-docs serve` works once `.opm-docs-version` names a docs-kit release that has it.
 - Recover a release with no bundle, or backfill one cut before adoption (from `v1.0.0-beta.4`): `gh workflow run docs.yml --ref main -f mode=release -f tag=vX.Y.Z`.
 
+## Versions on a site page
+
+A site page names the current version of an OPM project (the release that the page tells the reader to install or that the site shows) through a placeholder, never as a number. A fixed version that stays true is written as a number: a threshold such as "from `4.9.0` on", or a release of the past. The form is `{{opm:<name>.version}}`. The name is one of six: `cli`, `core`, `library`, `opm-controller`, `opm-controller-module` and `catalog-opm`. The lint of `opm-docs` refuses any other name. The site fills each placeholder when it pulls the bundle. A local build (`task docs:bundle`, `opm-docs serve`) shows it as written.
+
+The bundle records the version of the controller module under `units` in `docs-kit.cue` (the unit `opm-controller-module`, read from `.release-please-manifest.json`). Every build records it. The site fills `opm-controller-module` from that record.
+
+A release of the module starts a docs revision. The job `module-docs-refresh` of `release.yml` runs after the module release is public. It refreshes the recorded module version in the bundle of the controller release that the module deploys. A failed refresh holds no release. "Re-run failed jobs" recovers it. A second refresh with the same values stops with "units already current".
+
 ## Fix a released page
 
-Use `mode=revision` with `fix=<40-hex sha>`. The commit must be Markdown-only or comment-only, on `main`. Revisions are dispatched by hand (opm-controller#188).
+Use `mode=revision` with `fix=<40-hex sha>`. The commit must be Markdown-only or comment-only, on `main`. You dispatch a revision for a page fix. A module release starts a revision on its own, to refresh the module version (see above).
 
 Once the site reads the bundle, an authored fix reaches a released version only by a release or a revision. A CRD description fix reaches it only by a release.
 
@@ -58,7 +67,8 @@ The docs-kit release is pinned twice: in `.opm-docs-version` and in every `publi
 - Pinning `publish.yml` to a SHA breaks docs-kit C5.
 - Expecting a CRD description fix to reach a released version through a revision: it needs a release.
 - Renaming a controller without updating `reconciledBy` fails `task dev:test`.
-- A controller version on a site page outside the release-please markers goes stale at the next release.
+- The current version written as a number on a site page goes stale at the next release. Use a placeholder. A fixed threshold or a past release stays true as a number.
+- A placeholder with a name outside the six fails the lint.
 
 ## Check before you finish
 

@@ -1,0 +1,33 @@
+{
+  "plan": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": ["assumption", "contract"],
+    "reason": "The plan rested on choices that no answer of the owner settled: how much of the owner's page text the page takes, the words of the added sentences, and whether the pull request closes the public issue on the docs of the core 1 move. It also touches two contracts: the record of the module version in the docs bundle, and a job of the release workflow that may publish a docs bundle. The owner answered the open choices in a first review, saw the changed plan with the whole planned page in a second review, and approved it. One question, which release of the docs tool the repo pins, was still open at the approval; the owner then chose 0.13.0, before the build started.",
+    "result": "approve-with-changes",
+    "comments": [
+      {
+        "comment": "The pull request refers to the issue on the docs of the core 1 move, which stays open for the release note.",
+        "change": "No change: the plan already referred to the issue. decisions.md records the choice as the owner's answer."
+      },
+      {
+        "comment": "The page takes the whole shorter text, every step in its rewritten words, plus what this change adds: it reads better.",
+        "change": "design.md, proposal.md, tasks.md and decisions.md: the page is the owner's text with fifteen replacements, held whole in evidence/02-owner-page; the section on versions goes, because the site fills them; the slices went from four to three."
+      },
+      {
+        "comment": "The repo pins the docs tool 0.13.0: the pin and the five workflow lines change in the plan, and the refresh trial runs again with it.",
+        "change": "design.md, proposal.md and tasks.md: the pin file and the five publish.yml refs name v0.13.0. The trial ran again with the released 0.13.0, with the same results; evidence/01-docs-tool-trial holds its record and the diff with the new refs. decisions.md records the choice as the owner's answer."
+      }
+    ],
+    "datetime": "2026-12-17T15:44:00Z"
+  },
+  "result": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": ["fix-round", "open-finding"],
+    "reason": "Verify needed two fix rounds: the first carried the owner's answers on the cascade comment and a past commit body, the second fixed three text findings under the owner's standing answer, and the third pass found nothing. Leads stay in the reports, among them a sentence of the page on the releases before the core 1 move that is broader than the changelog. The owner saw the result with the leads and approved it.",
+    "result": "approve",
+    "comments": [],
+    "datetime": "2026-12-17T18:03:00Z"
+  }
+}

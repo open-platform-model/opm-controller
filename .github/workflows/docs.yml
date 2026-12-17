@@ -20,6 +20,9 @@ name: Docs
 #                      only Markdown or only comments, to the release tree and
 #                      publishes <version>.<next> (docs-kit README, "Fixing a
 #                      release's docs"; docs/contracts.md, "Docs revisions").
+#                      A release of the controller module also starts a
+#                      revision, with no fix: release.yml's module-docs-refresh
+#                      job refreshes the module version that the bundle records.
 #                      Dispatch either on main; publish.yml refuses any other ref:
 #                      gh workflow run docs.yml --ref main -f mode=release -f tag=vX.Y.Z
 #                      gh workflow run docs.yml --ref main -f mode=revision -f tag=vX.Y.Z -f fix=<40-hex sha>
@@ -63,7 +66,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.7.1
+    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.13.0
     with:
       project: opm-controller
       mode: check
@@ -74,7 +77,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
-    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.7.1
+    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.13.0
     with:
       project: opm-controller
       mode: edge
@@ -85,7 +88,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
-    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.7.1
+    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.13.0
     with:
       project: opm-controller
       mode: ${{ inputs.mode }}

@@ -3,6 +3,10 @@
 bundles: "opm-controller": {
 	placement: {kind: "docs", root: "/docs/", owns: ["reference/controller/"]}
 	version: {from: "tag", prefix: "v"}
+	// Every build records the version of the controller module, read from the
+	// release manifest. The site fills the module version of the install page
+	// from this unit.
+	units: "opm-controller-module": key: "modules/opm_controller"
 	sources: [
 		// The authored pages ship in the same bundle (docs-kit DESIGN decision
 		// 20). docs/site/reference/controller/_index.md holds only front matter
