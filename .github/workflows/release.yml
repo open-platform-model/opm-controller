@@ -714,6 +714,10 @@ jobs:
       # opmodel.dev (the module, core and the catalogs) resolves to GHCR; the
       # renderer's kernel reads CUE_REGISTRY.
       CUE_REGISTRY: 'opmodel.dev=ghcr.io/open-platform-model,registry.cue.works'
+    # The tag of the controller release that the module deploys, for the docs
+    # refresh. Empty when the read failed.
+    outputs:
+      controller_tag: ${{ steps.controller.outputs.tag }}
     steps:
       - name: Checkout the module release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -739,6 +743,18 @@ jobs:
           mkdir -p "${RUNNER_TEMP}/tools"
           git archive "${SCRIPTS_REF}" hack/controller-module .github/scripts | tar -x -C "${RUNNER_TEMP}/tools"
           echo "TOOLS=${RUNNER_TEMP}/tools" >> "${GITHUB_ENV}"
+
+      # The script reads the module's controller package of the checked-out
+      # tag. The tag is assigned before it is written, so a failing script
+      # stops the step. The step may fail without failing the job: a docs
+      # matter never holds the module release. The output then stays empty and
+      # the docs refresh stops on the missing tag.
+      - name: Name the controller release the module deploys
+        id: controller
+        continue-on-error: true
+        run: |
+          tag=$("${TOOLS}/hack/controller-module/controller-tag.sh")
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
 
       - name: Setup Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -801,6 +817,30 @@ jobs:
           MODULE_TAG: ${{ needs.module-target.outputs.tag }}
         run: |
           .github/scripts/release-guard.sh publish "${MODULE_TAG}"
+
+  # Refreshes the module version that the controller docs bundle records
+  # (units in docs-kit.cue): a revision of the bundle of the controller release
+  # that the module deploys, built from the commit of main this run is on,
+  # whose release manifest holds the new module version. It runs on the
+  # recovery dispatch too, so the status check is explicit. No job needs it, so
+  # a failed refresh never holds a release; the bundle keeps its module version
+  # until "Re-run failed jobs" recovers the refresh (a second refresh with the
+  # same values stops with "units already current"). An empty tag, after a
+  # failed read in module-manifest, stops it in publish.yml.
+  module-docs-refresh:
+    name: Refresh the module version in the controller docs bundle
+    needs: [module-manifest, module-publish-release]
+    if: ${{ !cancelled() && needs.module-publish-release.result == 'success' }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.13.0
+    with:
+      project: opm-controller
+      mode: revision
+      tag: ${{ needs.module-manifest.outputs.controller_tag }}
+      refresh-units: true
 
   # After every published controller release, starts a run of module-image.yml,
   # which opens the PR that moves the controller module to it
