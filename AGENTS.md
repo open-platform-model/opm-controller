@@ -43,7 +43,7 @@ internal/       apply, controller, inventory, metrics, moduleacquire, platform, 
 modules/        opm_controller/, the controller's own OPM module (its own release unit)
 openspec/       OpenSpec config, specs, changes
 references/     detail files that CONTEXT.md routes to
-test/           e2e (build tag e2e), integration, fixtures, rbac, collector, utils
+test/           e2e (build tag e2e), integration, fixtures, rbac, collector, docs, utils
 .tasks/         Taskfile includes (dev, controller, controller-module, docker, kind, registry, flux, release, module, examples, deps, cascade, tools)
 .github/        workflows, scripts, CODEOWNERS
 .agents/        skills/ holds the generated OpenSpec skills, which are never edited because every update rewrites them, and .claude/skills/ links there

@@ -598,8 +598,8 @@ if [ -n "$CLI" ]; then
   printf '%s\n' "$CLI" >.opm-cli-version
 fi
 
-# The install page's versions are not checked here: the page names them through docs-kit
-# placeholders, which the site fills, so the page holds no version to check.
+# The install page's versions are not checked here: its release-please markers own them
+# (keep-install-page-current).
 
 # ===========================================================================================
 # Rule 13: the result.

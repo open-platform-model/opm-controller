@@ -286,8 +286,9 @@ and the controller report each case below with a message or a reason of their ow
 | "The install page's version blocks are tested" | The spec `release-automation` | Removed, with the three new scenarios in its place. |
 | The section "Versions on site pages", one pitfall line and one check line | `references/release-units.md` | They say the placeholder rule. |
 | One pitfall line | `references/docs-bundles.md` | It says the placeholder rule. |
-| The comment that the release-please markers own the page's versions | `.tasks/cascade/cascade.sh` | It says that the page names its versions through placeholders. The script does not change. |
 | "deps:cascade warns about install page drift and leaves the page unchanged" | The spec `deps-cascade` | Removed. No code changes: the task has had no such check since the sample versions left the page. |
+
+The comment in `.tasks/cascade/cascade.sh` that says that release-please markers own the page's versions stays. The org repo records a checksum of the script for this repo, so a change of the script must move the cascade pin in the same pull request. The comment is corrected with the next move of the pin (open-platform-model/opm-controller#384).
 
 ### The archive of add-registry-auth
 

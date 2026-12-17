@@ -64,7 +64,11 @@ Out of this change: the README of the repo (it names no OPM version), the diagno
 other page of the docs, both changelogs (a released entry is never rewritten), and the sample
 outputs of the page, which a later run on a throwaway cluster replaces. The pull request refers to
 open-platform-model/opm-controller#382 and does not close it: the issue also asks for a note in
-the next release, and this change makes no release note.
+the next release, and this change makes no release note. The comment of the cascade script
+`.tasks/cascade/cascade.sh` also stays: it still says that release-please markers own the page's
+versions. The org repo records a checksum of the script for this repo, so a change of the script
+must move the cascade pin in the same pull request. The comment is corrected with the next move of
+the pin (open-platform-model/opm-controller#384).
 
 ## Capabilities
 
@@ -88,10 +92,10 @@ of `add-registry-auth`, with the requirements of that change.
   under `modules/opm_controller/`.
 - Files: `.opm-docs-version`, `.github/workflows/docs.yml`, `.github/workflows/release.yml`,
   `docs-kit.cue`, `release-please-config.json`, `docs/site/start/install-the-controller.md`, a new
-  script `hack/controller-module/controller-tag.sh`, a comment in `.tasks/cascade/cascade.sh`, the
+  script `hack/controller-module/controller-tag.sh`, the
   two reference files on the docs bundle and the release units, and the main specs that the
   archive of `add-registry-auth` writes.
-- Tests: one test file changes and three are new.
+- Tests: one test file changes and five are new.
 - Release class: none. The change ships no image and no module. After GA it would be no release
   either: every commit type of it is hidden. The title of the pull request is
   `docs(site): name versions through placeholders on the install page`, and the page reaches
