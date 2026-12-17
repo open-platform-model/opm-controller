@@ -101,13 +101,13 @@ None. Source, render, apply, prune and status do not change.
 
 ### The pin
 
-`.opm-docs-version` holds `v0.13.0`. The three refs of `.github/workflows/docs.yml` and the ref of
-the job `publish-docs` in `.github/workflows/release.yml` name `publish.yml@v0.13.0`. The new job
-below names the same ref. `task docs:pins:check` refuses a mismatch, as before.
+`.opm-docs-version` MUST hold `v0.13.0`. The three refs of `.github/workflows/docs.yml` and the ref of
+the job `publish-docs` in `.github/workflows/release.yml` MUST name `publish.yml@v0.13.0`. The new job
+below MUST name the same ref. `task docs:pins:check` refuses a mismatch, as before.
 
 ### The docs config
 
-`docs-kit.cue` gains one line in the bundle `opm-controller`, with a comment that says what reads
+`docs-kit.cue` MUST gain one line in the bundle `opm-controller`, with a comment that says what reads
 it:
 
 ```cue
@@ -120,7 +120,7 @@ tree.
 
 ### The release workflow
 
-The job `module-manifest` gains an output and one step, after the step that resolves the release
+The job `module-manifest` MUST gain an output and one step, after the step that resolves the release
 scripts:
 
 ```yaml
@@ -136,13 +136,13 @@ scripts:
           echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
 ```
 
-The step assigns what the script prints before it writes the output, so a script that fails stops
-the step: a failure inside the argument of `echo` would not. The step carries
+The step MUST assign what the script prints before it writes the output, so a script that fails stops
+the step: a failure inside the argument of `echo` would not. The step MUST carry
 `continue-on-error`, because the job that makes the module release public needs this job, and a
 docs matter never holds a release. When the read fails, the manifest is still attached, the output
 stays empty, and the new job below stops in `publish.yml` on the missing tag.
 
-A new job follows `module-publish-release`:
+A new job MUST follow `module-publish-release`:
 
 ```yaml
   module-docs-refresh:
@@ -164,26 +164,26 @@ A new job follows `module-publish-release`:
 The explicit status check has the form of the module jobs before it: on the recovery dispatch the
 skipped `release-please` job would otherwise skip the job. `publish.yml` reads the units from the
 commit of `main` that the run is on. On a push that is the merge of the module's release pull
-request, whose release manifest holds the new module version. No job needs the new job, so a
-failed refresh holds no release. The bundle then keeps the module version that it had, and a
+request, whose release manifest holds the new module version. The new job MUST NOT be a need of any job, so a failed refresh MUST NOT hold a release. The bundle then keeps the module version that it had, and a
 re-run of the failed job recovers it. A second refresh with the same values stops with "units
 already current".
 
-`.github/workflows/docs.yml` changes only in its three refs.
+`.github/workflows/docs.yml` MUST change only in its three refs and in three comment lines of its
+header, which name the revision that a module release starts.
 
 ### The script
 
-`hack/controller-module/controller-tag.sh [controller.cue]` reads the `Version` of the module's
+`hack/controller-module/controller-tag.sh [controller.cue]` MUST read the `Version` of the module's
 controller package, `modules/opm_controller/controller/controller.cue` by default, with the same
-line read as `manifest-image.sh`. It prints `v<Version>`. A value that is no release version exits
-1 with a message that names the file and the value. A missing file exits 2.
+line read as `manifest-image.sh`. It MUST print `v<Version>`. A value that is no release version MUST exit
+1 with a message that names the file and the value. A missing file, or a call with more than one argument, MUST exit 2.
 
 ### The page
 
-The planned page, whole, is `evidence/02-owner-page/install-the-controller.md`. The build writes
-`docs/site/start/install-the-controller.md` with exactly that text: `cmp` of the two files finds
+The planned page, whole, is `evidence/02-owner-page/install-the-controller.md`. The build MUST write
+`docs/site/start/install-the-controller.md` with exactly that text: `cmp` of the two files MUST find
 no difference. The planned page is the text that the owner chose, word for word, with the
-fifteen replacements below. It holds ten placeholders: four of the controller, four of the
+fifteen replacements below. It MUST hold ten placeholders: four of the controller, four of the
 controller module, two of the catalog.
 
 #### Versions: the site placeholders take the place of the versions that the reader filled in
@@ -288,17 +288,17 @@ and the controller report each case below with a message or a reason of their ow
 | One pitfall line | `references/docs-bundles.md` | It says the placeholder rule. |
 | "deps:cascade warns about install page drift and leaves the page unchanged" | The spec `deps-cascade` | Removed. No code changes: the task has had no such check since the sample versions left the page. |
 
-The comment in `.tasks/cascade/cascade.sh` that says that release-please markers own the page's versions stays. The org repo records a checksum of the script for this repo, so a change of the script must move the cascade pin in the same pull request. The comment is corrected with the next move of the pin (open-platform-model/opm-controller#384).
+The comment in `.tasks/cascade/cascade.sh` that says that release-please markers own the page's versions MUST stay. The org repo records a checksum of the script for this repo, so a change of the script MUST move the cascade pin in the same pull request. The comment is corrected with the next move of the pin (open-platform-model/opm-controller#384).
 
 ### The archive of add-registry-auth
 
 1. Step 6 of the planned page closes its docs section. That section also asks for the value in the
    page's sentence on the other module values. The planned page has no such sentence: it links
    the README of the module, which lists `registryAuth.secretName`.
-2. Every box of its `tasks.md` is ticked: the sections on the module value, the render tests and
+2. Every box of its `tasks.md` MUST be ticked: the sections on the module value, the render tests and
    the e2e test merged long ago, and their boxes were never ticked.
-3. `openspec archive add-registry-auth` brings its two deltas into the main specs.
-4. The Purpose of the new spec `controller-registry-credentials` is written by hand, in place of
+3. `openspec archive add-registry-auth` MUST bring its two deltas into the main specs.
+4. The Purpose of the new spec `controller-registry-credentials` MUST be written by hand, in place of
    the sentence that the archive leaves:
 
    ```markdown
@@ -309,16 +309,16 @@ The comment in `.tasks/cascade/cascade.sh` that says that release-please markers
 
 Before the merge:
 
-- The site pins `opm-docs` 0.13.0 or later, and its build of every `main` is green.
-- The e2e check of this repo is green on `main`.
+- The site MUST pin `opm-docs` 0.13.0 or later, and its build of every `main` MUST be green.
+- The e2e check of this repo MUST be green on `main`.
 
 Before the controller 1.0.0:
 
-- This change is on `main`.
-- A run on a throwaway kind cluster has walked the page; what it finds is a change of its own.
+- This change MUST be on `main`.
+- A run on a throwaway kind cluster MUST have walked the page; what it finds is a change of its own.
 
-After version 1 of the controller module is released: the job `module-docs-refresh` ran, and the
-bundle of the controller 1.0.0 records that version. The note that the public issue asks for
+After version 1 of the controller module is released: the job `module-docs-refresh` MUST have run, and the
+bundle of the controller 1.0.0 MUST record that version. The note that the public issue asks for
 rides a release, not this change.
 
 ## Risks / Trade-offs
@@ -327,7 +327,7 @@ rides a release, not this change.
 - [The first real run of the refresh is the first module release after the merge] → a failure leaves the page with the module release from before, not a broken page. A re-run of the failed job recovers it.
 - [The page of an `edge` build reads `vedge`] → accepted by the design of docs-kit: the build of every `main` is a check, not a published site.
 - [The module version of a page can be newer than the one that a cli release pins] → the sample output says that it looks similar, and every module release that a bundle names deploys that controller.
-- [Nothing refuses a version written as a number on the page] → the reference text states the rule, and the three text tests hold the placeholders that exist.
+- [Nothing refuses the current version written as a number on the page] → the reference text states the rule, and the three text tests hold the placeholders that exist. A fixed threshold such as `4.9.0` is a number by the same rule, because it never goes stale.
 - [The step for a private registry was not walked on a cluster in this order] → the later cluster run walks it.
 - [The owner's text is from October, and it was not checked sentence by sentence against the code of the cli] → it was compared with today's page, which states the same facts, and the later cluster run walks every command of it.
 - [The planned page drops facts that today's page states] → the owner chose the shorter text. The design lists each dropped fact, so a later change can bring one back.
@@ -382,7 +382,7 @@ Settled at Program design.
 
 - Names: `hack/controller-module/controller-tag.sh [controller.cue]`.
 - A caller must know: with no argument it reads `modules/opm_controller/controller/controller.cue` of the current directory. It prints one line, `v<Version>`, and exits 0.
-- Errors: exit 1 when `Version` is not a release version, with the file and the value on standard error and nothing on standard output. Exit 2 when the file does not exist.
+- Errors: exit 1 when `Version` is not a release version, with the file and the value on standard error and nothing on standard output. Exit 2 when the file does not exist or the call has more than one argument.
 - Hidden: how the line is read.
 
 ## Libraries
@@ -402,7 +402,7 @@ Settled at Slices and tests.
 
 ### Changed
 
-- A site page names the version of an OPM project through a placeholder, never as a number. Search `references/release-units.md` for "Versions on site pages", "release-please markers" and "A page names no core, catalog or cli version", and `references/docs-bundles.md` for "outside the release-please markers".
+- A site page names the current version of an OPM project through a placeholder, never as a number; a fixed version that stays true (a threshold such as `4.9.0`, or a release of the past) is a number. Search `references/release-units.md` for "Versions on site pages", "release-please markers" and "A page names no core, catalog or cli version", and `references/docs-bundles.md` for "outside the release-please markers".
 - A revision is no longer always dispatched by hand: a module release starts one. Search `references/docs-bundles.md` for "dispatched by hand".
 - The docs-kit pin is 0.13.0. Search the comments of `.github/workflows/docs.yml` and `.github/workflows/release.yml` for "revision" and add what the new job does.
 
@@ -422,6 +422,7 @@ none
 
 Delivers: A build records the unit; The unit names a package of the release config; A dropped unit is refused; The pinned release records units
 Seam: The docs config and the site pages; The docs bundle check
+May affect: none
 Depends on: none
 Done when: `task dev:test` passes with the new tests, `task docs:bundle:check` passes, and `task docs:bundle` writes the module version of the release manifest into `units` of `out/opm-controller/manifest.json`.
 Evidence: `evidence/01-docs-tool-trial/README.md` (outside tool: `opm-docs` 0.13.0 on the pin and the unit); `evidence/01-docs-tool-trial/pins-units-workflow.diff` (the pin and the unit)

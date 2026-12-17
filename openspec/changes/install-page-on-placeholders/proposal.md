@@ -93,8 +93,8 @@ of `add-registry-auth`, with the requirements of that change.
 - Files: `.opm-docs-version`, `.github/workflows/docs.yml`, `.github/workflows/release.yml`,
   `docs-kit.cue`, `release-please-config.json`, `docs/site/start/install-the-controller.md`, a new
   script `hack/controller-module/controller-tag.sh`, the
-  two reference files on the docs bundle and the release units, and the main specs that the
-  archive of `add-registry-auth` writes.
+  two reference files on the docs bundle and the release units, `AGENTS.md` (its Layout row names
+  the folder `test/docs`), and the main specs that the archive of `add-registry-auth` writes.
 - Tests: one test file changes and five are new.
 - Release class: none. The change ships no image and no module. After GA it would be no release
   either: every commit type of it is hidden. The title of the pull request is

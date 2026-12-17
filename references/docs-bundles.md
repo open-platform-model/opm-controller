@@ -33,7 +33,7 @@ The reference is the section `reference/controller/`, one page per kind. The doc
 
 ## Versions on a site page
 
-A site page names the version of an OPM project through a placeholder, never as a number. The form is `{{opm:<name>.version}}`. The name is one of six: `cli`, `core`, `library`, `opm-controller`, `opm-controller-module` and `catalog-opm`. The lint of `opm-docs` refuses any other name. The site fills each placeholder when it pulls the bundle. A local build (`task docs:bundle`, `opm-docs serve`) shows it as written.
+A site page names the current version of an OPM project (the release that the page tells the reader to install or that the site shows) through a placeholder, never as a number. A fixed version that stays true is written as a number: a threshold such as "from `4.9.0` on", or a release of the past. The form is `{{opm:<name>.version}}`. The name is one of six: `cli`, `core`, `library`, `opm-controller`, `opm-controller-module` and `catalog-opm`. The lint of `opm-docs` refuses any other name. The site fills each placeholder when it pulls the bundle. A local build (`task docs:bundle`, `opm-docs serve`) shows it as written.
 
 The bundle records the version of the controller module under `units` in `docs-kit.cue` (the unit `opm-controller-module`, read from `.release-please-manifest.json`). Every build records it. The site fills `opm-controller-module` from that record.
 
@@ -67,7 +67,7 @@ The docs-kit release is pinned twice: in `.opm-docs-version` and in every `publi
 - Pinning `publish.yml` to a SHA breaks docs-kit C5.
 - Expecting a CRD description fix to reach a released version through a revision: it needs a release.
 - Renaming a controller without updating `reconciledBy` fails `task dev:test`.
-- A version written as a number on a site page goes stale at the next release. Use a placeholder.
+- The current version written as a number on a site page goes stale at the next release. Use a placeholder. A fixed threshold or a past release stays true as a number.
 - A placeholder with a name outside the six fails the lint.
 
 ## Check before you finish

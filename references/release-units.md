@@ -75,7 +75,7 @@ From its first beta, a prerelease line (`opmodel.dev/core@v2`, library, cli, opm
 
 ## Versions on site pages
 
-A page in `docs/site/` names the version of an OPM project through a docs-kit placeholder, never as a number (`references/docs-bundles.md` has the form and the names).
+A page in `docs/site/` names the current version of an OPM project (the release that the page tells the reader to install or that the site shows) through a docs-kit placeholder, never as a number (`references/docs-bundles.md` has the form and the names). A fixed version that stays true is written as a number: a threshold such as "from `4.9.0` on", or a release of the past.
 
 - No site page is in `release-please-config.json` `extra-files`, and none holds a release-please block. The release PR rewrites no site page.
 - The site fills each placeholder from the bundle of the release, so a released bundle names its own release.
@@ -86,7 +86,7 @@ A page in `docs/site/` names the version of an OPM project through a docs-kit pl
 - A squash commit that touches `modules/` and anything else releases both units.
 - "Re-run all jobs" after a failed release strands the draft.
 - `hack/controller-module/**` committed as `fix` or `feat` cuts a controller release and no module release.
-- A site page that names a version as a number goes stale at the next release. Use a placeholder.
+- A site page that names the current version as a number goes stale at the next release. Use a placeholder. A fixed threshold or a past release stays true as a number.
 - A `Release-As:` footer is ignored; use a `release-as` key in a normal PR.
 
 ## Check before you finish
@@ -94,4 +94,4 @@ A page in `docs/site/` names the version of an OPM project through a docs-kit pl
 - [ ] The commit type matches the table above for every path the PR touches.
 - [ ] A module PR changes only the module (or the forced `zz_generated_*` pair).
 - [ ] A breaking change has `!` in the PR title and a migration note in the body.
-- [ ] A site page that names a version does it through a placeholder, not a number.
+- [ ] A site page that names the current version does it through a placeholder, not a number.
