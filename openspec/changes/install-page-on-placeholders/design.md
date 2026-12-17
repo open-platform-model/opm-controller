@@ -31,6 +31,7 @@ cli pins a module release, and that module deploys one controller release.
 - The install page names the controller release, the module release and the catalog build through
   placeholders, and no release tool rewrites a site page.
 - The bundle of a controller release names a module release that deploys that controller.
+- The page has the text that the owner chose: every step in shorter words.
 - The page is true on the day of the stable release: its wording, what a wrong pair of controller
   and catalog shows, and the order of a move from the core 2 line.
 - The page explains the released value `registryAuth.secretName`, and the change of that feature
@@ -39,7 +40,7 @@ cli pins a module release, and that module deploys one controller release.
 **Non-Goals:**
 
 - A page of its own for the move from the core 2 line. The owner turned it down.
-- A rewrite of the page. The owner keeps that for later.
+- New words for any other page. The owner keeps the rewrite of the other docs.
 - New sample outputs. They need a run on a cluster.
 - A note in a release. This change releases nothing.
 - Any change to the controller, its API types or the controller module.
@@ -48,10 +49,17 @@ cli pins a module release, and that module deploys one controller release.
 
 ### The docs-kit release
 
-**Context**: The placeholders, the units and the unit refresh came with docs-kit 0.12.0. A release 0.13.0 is in build.
-**Explored**: The tree of docs-kit at the tag `v0.12.0`, and a trial with the released binary on a clone of this repo. See `evidence/01-docs-tool-trial/README.md`.
+**Context**: The placeholders, the units and the unit refresh came with docs-kit 0.12.0. docs-kit released 0.13.0 on 2026-12-17, while this plan was written.
+**Explored**: The tree of docs-kit at the tag `v0.12.0`, and a trial with the released binary on a clone of this repo. See `evidence/01-docs-tool-trial/README.md`. The lint and the build of the planned page were run again with the released 0.13.0. See `evidence/02-owner-page/README.md`.
 **Decision**: Pin 0.12.0.
-**Rationale**: It holds every part that this repo runs, and the trial ran each: the lint of the names, the record of the unit and a unit refresh of a published release. 0.13.0 changes only the site's pull, and it is not published; a pin never moves to a version that is not published.
+**Rationale**: It holds every part that this repo runs, and the trial ran each: the lint of the names, the record of the unit and a unit refresh of a published release. The feature of 0.13.0 changes only the site's pull. 0.13.0 also carries a dependency fix that 0.12.0 lacks, and the unit refresh was not run with it; the owner is asked which release the repo pins. A move to 0.13.0 changes the pin file and the five refs, and nothing else of this plan.
+
+### The page text that the owner chose
+
+**Context**: The owner reviewed a shorter text of the whole install page in October 2026. It rewrites every step in fewer words and holds the step for a private registry. The first plan took only that step. On 2026-12-17 the owner chose the whole text, because it reads better.
+**Explored**: The text against today's page, the history of the page since the text was written, and a few points of the source. See `evidence/02-owner-page/README.md`. Since the text was written, the page on `main` changed only in its version numbers and in one sentence of step 3, on the catalog build that the controller needs.
+**Decision**: The page is the owner's text, word for word, with three kinds of change: the site placeholders in place of the versions that the text asked the reader to fill in, two corrected facts, and the parts that this change adds. Where the text only says less than today's page, it stays as the owner chose it.
+**Rationale**: The owner chose the text. A change to it needs a reason that the owner can check: a version that the site now fills, a fact that is no longer true, or a part that the owner asked for.
 
 ### The unit and its refresh
 
@@ -77,7 +85,7 @@ cli pins a module release, and that module deploys one controller release.
 ### What merges first
 
 **Context**: The site's `opm-docs` must never be older than that of a repo whose bundle it pulls: an older tool refuses a bundle that records `units`. The site pins 0.11.0 today. The site also builds every `main` together from the `edge` bundles, and `opm-docs` 0.12.0 stops that pull on a placeholder of a bundle name, because the version of an edge bundle is the word `edge`.
-**Explored**: docs-kit's order rule, the site's pin and pull config, and the plan of docs-kit 0.13.0, which fills such a placeholder with the word `edge`.
+**Explored**: docs-kit's order rule, the site's pin and pull config, and docs-kit 0.13.0, which fills such a placeholder with the word `edge`. It was released on 2026-12-17, and the site's move of its pin to it is an open pull request.
 **Decision**: This change merges only when the site pins `opm-docs` 0.13.0 or later and its build is green.
 **Rationale**: The merge publishes an `edge` bundle with `units` and placeholders at once.
 
@@ -172,26 +180,57 @@ line read as `manifest-image.sh`. It prints `v<Version>`. A value that is no rel
 
 ### The page
 
-Each edit of `docs/site/start/install-the-controller.md`, in the order of the page. The planned
-page as one diff is `evidence/01-docs-tool-trial/install-page.diff`.
+The planned page, whole, is `evidence/02-owner-page/install-the-controller.md`. The build writes
+`docs/site/start/install-the-controller.md` with exactly that text: `cmp` of the two files finds
+no difference. The planned page is the text that the owner chose, word for word, with the
+fifteen replacements below. It holds ten placeholders: four of the controller, four of the
+controller module, two of the catalog.
 
-| Place | Today | After |
+#### Versions: the site placeholders take the place of the versions that the reader filled in
+
+The owner's text has a section "Versions". It asks the reader to replace `<module version>`,
+`v<controller version>` and `<catalog version>` by hand, and to read `<digest>` from the install
+manifest. The site now fills the three versions, so the section goes. The digest is no version:
+the reader still reads it from the file, and the sentence of step 1 on the image line says so.
+
+| Place | The owner's text | The planned page |
 | --- | --- | --- |
-| Before you begin | Five bullets | One more bullet after the one on an air-gapped cluster: "For a registry that needs a login: a token that can read your modules. Step 6 gives it to the controller." |
-| Step 1, sample output | `0.Y.Z` and `v1.0.0-beta.N` | The module placeholder and `v` with the controller placeholder, in both lines |
-| Step 1, the version option | "`0.2.0` pins that release, and `v0` takes the newest release of major 0"; "such as `v1.0.0-beta.N`" | "an exact version, `X.Y.Z`, pins that release, and a major, `vN`, takes the newest release of that major"; "such as `v{{opm:opm-controller.version}}`" |
-| Step 1, after the paragraph on an upgrade | Nothing | The three sentences below |
-| Step 1, the kubectl path | "Pick a tag `opm_controller-vX.Y.Z` from the controller releases; this page uses `opm_controller-v0.1.0`", and that tag in the URL | "The tag of a module release has the form `opm_controller-vX.Y.Z`. The controller releases list them, and this page uses `opm_controller-v{{opm:opm-controller-module.version}}`.", and the placeholder in the URL |
-| Step 1, the image | `...:v1.0.0-beta.N@sha256:...` | `...:v{{opm:opm-controller.version}}@sha256:...` |
-| Step 1, the warning on Latest | "...the module's releases are never marked Latest. Every v1.0.0 controller release is marked Pre-release, which GitHub's Latest link skips, so that link serves a retired manifest." | "...the module's releases are never marked Latest, so that link never serves the manifest of a module release." |
-| Step 3, the sample Platform | `version: "4.Y.Z"` | `version: "{{opm:catalog-opm.version}}"` |
-| Step 3, the sentence after it | "Replace `4.Y.Z` with a published build of the opm catalog, `4.9.0` or later, such as the newest on the opm catalog page. The controller builds on core 1, and an older catalog build gives `BuildFailed` or `output is not concrete`." | The corrected sentences below |
-| Step 4, the other values | `registry` (step 5), `image.repository`, ... | `registry` (step 5), `registryAuth.secretName` (step 6), `image.repository`, ... |
-| After step 5 | Nothing | The new step 6 below. The steps on access become 7 and 8. No other page names them by number. |
-| Check that it worked, both samples | A release-please block around each, with `v1.0.0-beta.13` | No block; `v{{opm:opm-controller.version}}` |
+| The section "Versions", between "Before you begin" and "Steps" | Four bullets | Gone |
+| Step 1, sample output, both lines | `<module version>` and `v<controller version>` | `{{opm:opm-controller-module.version}}` and `v{{opm:opm-controller.version}}` |
+| Step 1, the kubectl path | "use the `<module version>` release from the releases" | "use the release `opm_controller-v{{opm:opm-controller-module.version}}` from the releases" |
+| Step 1, the URL of `curl` | `opm_controller-v<module version>` | `opm_controller-v{{opm:opm-controller-module.version}}` |
+| Step 1, the image line | "`<repository>:v<controller version>@sha256:<digest>`. Verify the signature, then apply:" | "`<repository>:v{{opm:opm-controller.version}}@sha256:<digest>`. Verify the signature with that digest, then apply:" |
+| Step 3, the sentence before the sample Platform | "Otherwise apply `platform.yaml`, with `<catalog version>` as in Versions:" | "Otherwise apply `platform.yaml`:" |
+| Step 3, the sample Platform | `version: "<catalog version>"` | `version: "{{opm:catalog-opm.version}}"` |
+| Check that it worked, the sample | `v<controller version>` | `v{{opm:opm-controller.version}}` |
 
-The planned page holds twelve placeholders: six of the controller, four of the module, two of the
-catalog.
+#### Facts: two corrections
+
+| Place | The owner's text | The planned page | Why |
+| --- | --- | --- | --- |
+| Step 1, the warning on GitHub's Latest link | "Do not use `releases/latest/download/install.yaml`: it is retired." | "Do not use `releases/latest/download/install.yaml`: no module release is ever marked Latest." | "Retired" is true only while Latest names the old release `v0.7.5`. A stable controller release can take the Latest mark, and a controller release attaches no `install.yaml`. The new reason is true before and after: a module release is published with `make_latest=false`. |
+| Step 6, the first paragraph | "The value `registryAuth.secretName` needs a module release that includes it (the latest does); add `--version <module version>` while your opm release pins an older one. Set it in `registry-auth-values.cue`:" | "Set the value `registryAuth.secretName` in `registry-auth-values.cue`:" | The value is in every module release from 0.1.2 on, and every opm release on core 1 pins a later one. |
+| Step 6, the install command | `opm controller install --version <module version> -f registry-auth-values.cue` | `opm controller install -f registry-auth-values.cue` | The same. |
+| Step 6, after a timed out install | "run `opm controller install --version <module version>` again. While your opm release pins a module without the value, every later install, `--rbac` included, takes `--version <module version>`." | "run `opm controller install` again." | The same. |
+
+Every other sentence of the owner's text stands as it is. The text was compared with today's
+page, with the history of the page and with the points of the source that
+`evidence/02-owner-page/README.md` lists. It was not checked sentence by sentence against the code
+of the cli.
+
+#### What this change adds, and where each part stands
+
+| Part | Place in the owner's text |
+| --- | --- |
+| The three sentences on a cluster from the core 2 line, with the link to the release notes | Step 1, a paragraph of its own after the paragraph "To upgrade, run it again ..." |
+| The corrected sentences on an older build of the catalog | Step 3, a paragraph of its own after the two code blocks and before "`cluster` is the only valid name." |
+| The line of "Before you begin" on a private registry | The text already holds it: "Private registry: a login (step 6)." Nothing is added. |
+| The stable wording | The text already has it: the forms `X.Y.Z` and `vN`, and no sentence on a Pre-release mark. Nothing is added. |
+| The step for a private registry | Step 6 of the text, less the three conditions of the table above |
+
+The first plan also named the value `registryAuth.secretName` in the sentence on the other module
+values. The owner's text has no such sentence: it links the README of the module, which lists
+every value.
 
 **The three sentences**, one paragraph in step 1, word for word:
 
@@ -205,66 +244,36 @@ A cluster whose controller was built on core 2, which is every release before `v
 `{{opm:catalog-opm.version}}` is the newest build of the opm catalog. Any published build from `4.9.0` on works, and the [opm catalog](/catalogs/opm/4/) page lists them. The controller builds on core 1, and an older build of the catalog is on core 2. With an older build the Platform still reports `READY` `True` with reason `Generated`, and each instance that the controller renders stops with reason `RenderFailed`.
 ```
 
-**The step for a private registry**, the new step 6, word for word. It is the step of the draft
-that the owner reviewed. Three things of the draft are gone, because every opm release on core 1
-pins a module that has the value: the sentence that the value needs a newer module release, the
-`--version` argument of the two install commands, and the sentence on later installs.
-
-````markdown
-6. Let the controller pull from a private registry.
-
-   Skip this step when every module, catalog and core build that the controller pulls is public. The controller takes its registry logins from a Secret that you create and that the module value `registryAuth.secretName` names. Write the value to a values file, `registry-auth-values.cue`:
-
-   ```cue
-   values: registryAuth: secretName: "opm-registry-auth"
-   ```
-
-   Do not create the namespace `opm-system` first: the install refuses a namespace that OPM does not manage. Install with the file:
-
-   ```sh
-   opm controller install -f registry-auth-values.cue
-   ```
-
-   The controller pod waits in `ContainerCreating` for the Secret. While the install waits, create the Secret in a second terminal, with the token from your own store:
-
-   ```sh
-   kubectl -n opm-system create secret docker-registry opm-registry-auth \
-     --docker-server=ghcr.io \
-     --docker-username=<your GitHub user> \
-     --docker-password="$GHCR_TOKEN"
-   ```
-
-   For GHCR the token is a classic personal access token with the scope `read:packages` only (authorize it for SSO if needed). `--docker-server` is the host the controller pulls from (the mirror's, if step 5 maps one). For several registries, create the Secret from a Docker `config.json`: `kubectl -n opm-system create secret generic opm-registry-auth --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson=<path>`.
-
-   The logins are shared by every instance: anyone who can create a ModuleInstance can make the controller pull what the token reaches. Grant the token only the packages that your users may pull. The controller's own image pull uses `imagePullSecrets`, not this value. Only `opm controller install` sets values; `install.yaml` uses the defaults.
-
-   A missing Secret, or one without the key `.dockerconfigjson`, keeps the pod waiting until the Secret exists. If the install timed out first, it exits with a rollout error and creates no Platform: create the Secret and run `opm controller install` again. To see the cause:
-
-   ```sh
-   kubectl -n opm-system get events --field-selector reason=FailedMount
-   ```
-
-   To rotate the login, update the Secret and restart the controller:
-
-   ```sh
-   kubectl -n opm-system create secret docker-registry opm-registry-auth \
-     --docker-server=ghcr.io \
-     --docker-username=<your GitHub user> \
-     --docker-password="$NEW_GHCR_TOKEN" \
-     --dry-run=client -o yaml | kubectl apply -f -
-   kubectl -n opm-system rollout restart deployment/opm-controller-manager
-   ```
-
-   Without the restart, the controller reads the new file only after a registry refuses a pull once, which the instance reports with reason `ResolutionFailed`. Revoke the old token after the restart.
-````
-
-What each sentence of the step rests on:
+**The step for a private registry** is step 6 of the planned page, in the owner's words. Read it
+in `evidence/02-owner-page/install-the-controller.md`. What each sentence of the step rests on:
 
 - The value, the mount and the wait in `ContainerCreating`: the module and its render tests, and the e2e test of the feature.
 - The refusal of a namespace that OPM does not manage, and the order "install, then create the Secret": the README of the module.
 - The rollout error with no Platform: the cli returns it before it creates the Platform.
 - The read after a refused pull, and the reason `ResolutionFailed`: the tests of the first section of `add-registry-auth` and its design.
-- The token for GHCR: the reviewed draft. It was not checked against GitHub's docs in this plan.
+- The token for GHCR: the owner's text. It was not checked against GitHub's docs in this plan.
+
+#### What today's page says and the planned page does not
+
+The owner's text is shorter than today's page. Each fact below stands on today's page and not on
+the planned page. None of them is kept: a kept fact needs harm to a reader as its reason (a wrong
+command, lost data, or a refused install that gives no hint), and none of them has it. The cli
+and the controller report each case below with a message or a reason of their own.
+
+| Place today | The fact that goes |
+| --- | --- |
+| The first two paragraphs | Examples of a controller-managed instance (kubectl, GitOps), and when to install the controller. That the module has a version train of its own. |
+| Before you begin | What the module renders, which is why cluster-admin is needed. Why the host of the cli must reach both registries. What the mirror of an air-gapped cluster must hold. The three Flux kinds that a ModulePackage loads from. |
+| Step 1, the install | That each opm release pins one module version, which the install uses by default. The order of the install's work: the resource definitions, the instance with its inventory, the rollout, the Platform last. The default of `--timeout`, five minutes. That the install first waits out objects of an earlier uninstall. That `--crds-only` applies the definitions that the binary carries, and refuses `--version`. |
+| Step 1, the upgrade | That a second run with the same version and values changes nothing. |
+| Step 1, the kubectl path | That the manifest is the module with its default values. Why the Latest link is wrong: two release trains. |
+| Step 2 | The sample output of the rollout. |
+| Step 3 | What a Platform is. That the controller's own instance does not depend on the Platform. What each field of the sample means, with `spec.skewPolicy`. The link to "Platforms and catalogs" stays. |
+| Step 4 | The name of the controller's ClusterRole. What the built-in `edit` role covers. That a module with cluster-scoped objects needs a ClusterRole with a ClusterRoleBinding. That the value becomes the argument `--default-service-account`. The list of the other module values, and that the install refuses and names an unknown value. The link to the README of the module stays. |
+| Step 5 | That a later values file is layered over the recorded values. The example `OPM_REGISTRY=mirror.example.com/cue opm controller install`. That the tag and the digest of the image are no values. |
+| The two steps on access | That the controller applies the workloads. That each role can read the status of a ModuleInstance. That `--user` and `--group` need `--rbac`, and that only one of them can be given. That a RoleBinding to a role of a cluster-scoped kind grants nothing. |
+| Check that it worked | What `Generated` and the column `CONTROLLER` mean. The two causes of a catalog version that does not resolve. The sample of the first log lines, with the line on the core version. |
+| Related | The paragraph on `opm controller uninstall`: what it deletes and keeps, that it refuses while an instance holds the controller's finalizer, and what `--remove-finalizers` leaves behind. |
 
 ### The removals
 
@@ -282,7 +291,9 @@ What each sentence of the step rests on:
 
 ### The archive of add-registry-auth
 
-1. The new step 6 and the values sentence close its docs section.
+1. Step 6 of the planned page closes its docs section. That section also asks for the value in the
+   page's sentence on the other module values. The planned page has no such sentence: it links
+   the README of the module, which lists `registryAuth.secretName`.
 2. Every box of its `tasks.md` is ticked: the sections on the module value, the render tests and
    the e2e test merged long ago, and their boxes were never ticked.
 3. `openspec archive add-registry-auth` brings its two deltas into the main specs.
@@ -317,6 +328,9 @@ rides a release, not this change.
 - [The module version of a page can be newer than the one that a cli release pins] → the sample output says that it looks similar, and every module release that a bundle names deploys that controller.
 - [Nothing refuses a version written as a number on the page] → the reference text states the rule, and the three text tests hold the placeholders that exist.
 - [The step for a private registry was not walked on a cluster in this order] → the later cluster run walks it.
+- [The owner's text is from October, and it was not checked sentence by sentence against the code of the cli] → it was compared with today's page, which states the same facts, and the later cluster run walks every command of it.
+- [The planned page drops facts that today's page states] → the owner chose the shorter text. The design lists each dropped fact, so a later change can bring one back.
+- [The kubectl path of the page changes: download, read the image line, verify, apply] → no test runs it; the image line of the released manifest was read, and the later cluster run walks the path.
 - [The warning on GitHub's Latest rests on what Latest will name after the stable release] → the sentence is true in both cases: Latest never names a module release.
 
 ## Seam map
@@ -332,7 +346,7 @@ Settled at Architecture design.
 | The controller tag script | `hack/controller-module/controller-tag.sh`, run by a Go test on scratch files | A wrong tag, a value that is no release version and is still printed, a missing file that gives a tag | That the step of the job passes the output on | None |
 | The main specs after the archive | `task openspec:check`, the strict validation of every main spec and every change | A delta that does not apply, a new spec that still holds the placeholder Purpose, a requirement over the length limit | Whether a requirement matches the code | None |
 | What GitHub and the site run | Not proven by a test | Nothing | A real run of the refresh job, the signature of its revision, the fill of the placeholders at the site, and the build of every `main` with the word `edge`. No test of the repo can start a workflow or build the site. The trial built the revision of a published release locally. The first module release after the merge shows the job, and the site shows the fill. | GitHub Actions and the site: the real things, seen only in a run |
-| The commands of the page on a cluster | Not proven by a test | Nothing | The sample outputs of the page, the private registry step end to end, and the instance reason for the one wrong pair that was not seen. The plan runs no cluster, and no test of the repo walks a docs page. A later run on a throwaway kind cluster walks the page. | A cluster: none in this change |
+| The commands of the page on a cluster | Not proven by a test | Nothing | The sample outputs of the page, the kubectl path of step 1 and the private registry step end to end, and the instance reason for the one wrong pair that was not seen. The plan runs no cluster, and no test of the repo walks a docs page. A later run on a throwaway kind cluster walks the page. | A cluster: none in this change |
 
 ## Interface sheet
 
@@ -403,14 +417,13 @@ none
 
 ## Slices
 
-### S1: The install page names its versions through placeholders
+### S1: The docs bundle records the version of the controller module
 
-Delivers: A build records the unit; The unit names a package of the release config; A dropped unit is refused; The pinned release records units; The install page names its three versions through placeholders; No site page holds a release tool block; The release config names no site page
-Seam: The docs config and the site pages; The docs bundle check; The release config
-May affect: internal/version/version_test.go
+Delivers: A build records the unit; The unit names a package of the release config; A dropped unit is refused; The pinned release records units
+Seam: The docs config and the site pages; The docs bundle check
 Depends on: none
 Done when: `task dev:test` passes with the new tests, `task docs:bundle:check` passes, and `task docs:bundle` writes the module version of the release manifest into `units` of `out/opm-controller/manifest.json`.
-Evidence: `evidence/01-docs-tool-trial/README.md` (outside tool: `opm-docs` 0.12.0 on the pin, the unit and the planned page; the old test fails on a page with no block); `evidence/01-docs-tool-trial/install-page.diff` (the planned page); `evidence/01-docs-tool-trial/pins-units-workflow.diff` (the pin and the unit)
+Evidence: `evidence/01-docs-tool-trial/README.md` (outside tool: `opm-docs` 0.12.0 on the pin and the unit); `evidence/01-docs-tool-trial/pins-units-workflow.diff` (the pin and the unit)
 
 ### S2: A module release refreshes its version in the docs bundle
 
@@ -421,20 +434,11 @@ Depends on: S1
 Done when: `task dev:test` passes with the new tests, and `task docs:pins:check`, `task cascade:wiring:check`, `task workflows:scan` and `task workflows:scan:test` pass.
 Evidence: `evidence/01-docs-tool-trial/README.md` (outside tool: a local unit refresh of a published release with `opm-docs` 0.12.0, and the wiring check and the workflow scan on the planned workflow); `evidence/01-docs-tool-trial/pins-units-workflow.diff` (the job, the step and the script)
 
-### S3: The page is true for a stable release and for a move from the core 2 line
+### S3: The install page takes the text that the owner chose, and add-registry-auth is archived
 
-Delivers: A catalog on another core major; A cluster from the core 2 line; A stable release
-Seam: The docs config and the site pages; The docs bundle check
-May affect: none
+Delivers: The install page names its three versions through placeholders; No site page holds a release tool block; The release config names no site page; A catalog on another core major; A cluster from the core 2 line; A stable release; The install page (the scenario of the requirement "The shared login is documented as shared" of the change `add-registry-auth`, which the archive brings into the main specs)
+Seam: The docs config and the site pages; The docs bundle check; The release config; The main specs after the archive
+May affect: internal/version/version_test.go
 Depends on: S1
-Done when: `task dev:test` passes with the new test, `task docs:bundle:check` passes, and the page holds the three sentences and the corrected sentences of this design word for word.
-Evidence: `evidence/01-docs-tool-trial/README.md` (the facts of the public issue and of the library source that the sentences rest on); `evidence/01-docs-tool-trial/install-page.diff` (the planned page)
-
-### S4: The step for a private registry, and the archive of add-registry-auth
-
-Delivers: The install page (the scenario of the requirement "The shared login is documented as shared" of the change `add-registry-auth`, which the archive brings into the main specs)
-Seam: The docs config and the site pages; The docs bundle check; The main specs after the archive
-May affect: none
-Depends on: S1
-Done when: `task dev:test` passes with the new test, `task docs:bundle:check`, `task cite-lint` and `task openspec:check` pass, and `openspec/changes/` holds no folder `add-registry-auth`.
-Evidence: `evidence/01-docs-tool-trial/README.md` (a dry archive of `add-registry-auth`, and the module release that first holds the value); `evidence/01-docs-tool-trial/install-page.diff` (the planned page)
+Done when: `task dev:test` passes with the new tests, `cmp` finds no difference between `docs/site/start/install-the-controller.md` and `evidence/02-owner-page/install-the-controller.md`, `task docs:bundle:check`, `task cite-lint` and `task openspec:check` pass, and `openspec/changes/` holds no folder `add-registry-auth`.
+Evidence: `evidence/02-owner-page/README.md` (the owner's text, the facts that the corrections rest on, and outside tool: `opm-docs` 0.12.0 and 0.13.0 on the planned page); `evidence/02-owner-page/install-the-controller.md` (the planned page); `evidence/01-docs-tool-trial/README.md` (the old test fails on a page with no block; the facts of the public issue and of the library source that the added sentences rest on; a dry archive of `add-registry-auth`, and the module release that first holds the value)

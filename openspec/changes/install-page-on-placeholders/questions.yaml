@@ -123,9 +123,9 @@ claims:
     read_at: "4d6a063a"
   - id: "c25"
     claim: "The docs tool release that fills an edge build is not published; the newest published release is 0.12.0"
-    mark: true
-    source: "evidence/01-docs-tool-trial"
-    read_at: "4d6a063a"
+    mark: false
+    source: "evidence/02-owner-page"
+    read_at: "71e2242c"
   - id: "c26"
     claim: "The planned release workflow passes the wiring check, the workflow scan and the 37 cases of the scan test"
     mark: true
@@ -141,6 +141,31 @@ claims:
     mark: true
     source: "openspec/specs/release-automation/spec.md:9"
     read_at: "4d6a063a"
+  - id: "c29"
+    claim: "The docs tool release that fills an edge build was published on 2026-12-17, as 0.13.0, and it also carries a dependency fix that no earlier release holds"
+    mark: true
+    source: "evidence/02-owner-page"
+    read_at: "71e2242c"
+  - id: "c30"
+    claim: "The page text that the owner chose rewrites the page of the release 1.0.0-beta.10, and since that release the page on main changed only in the versions of the release tool blocks and in one sentence of step 3"
+    mark: true
+    source: "evidence/02-owner-page"
+    read_at: "71e2242c"
+  - id: "c31"
+    claim: "A release of the controller module never takes the Latest mark of the repository, and a controller release attaches no install manifest"
+    mark: true
+    source: ".github/scripts/release-guard.sh:11"
+    read_at: "71e2242c"
+  - id: "c32"
+    claim: "The released docs tool, at 0.12.0 and at 0.13.0, lints the planned page with its ten placeholders and reports ten pages"
+    mark: true
+    source: "evidence/02-owner-page"
+    read_at: "71e2242c"
+  - id: "c33"
+    claim: "The install manifest of a module release holds one image line, with the tag and the digest of the controller image"
+    mark: true
+    source: "evidence/02-owner-page"
+    read_at: "71e2242c"
 critical:
   - behaviour: "The docs bundle records the version of the controller module"
     criterion: "public-contract"
@@ -253,7 +278,7 @@ entries:
     phase: "idea"
     scope: "product"
     kind: "choice"
-    status: "settled"
+    status: "replaced"
     opened_by: "q2"
     replaces: null
     asked: "2026-12-17T14:50:31Z"
@@ -348,7 +373,7 @@ entries:
     phase: "idea"
     scope: "product"
     kind: "choice"
-    status: "settled"
+    status: "replaced"
     opened_by: "idea"
     replaces: null
     asked: "2026-12-17T14:50:32Z"
@@ -505,7 +530,7 @@ entries:
     phase: "idea"
     scope: "architecture"
     kind: "choice"
-    status: "settled"
+    status: "replaced"
     opened_by: "idea"
     replaces: null
     asked: "2026-12-17T14:51:53Z"
@@ -1020,7 +1045,7 @@ entries:
     phase: "idea"
     scope: "slices"
     kind: "choice"
-    status: "settled"
+    status: "replaced"
     opened_by: "idea"
     replaces: null
     asked: "2026-12-17T14:51:57Z"
@@ -1199,3 +1224,300 @@ entries:
     leads_to: "none"
     doubt: null
     observed: null
+  - id: "q34"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "question"
+    status: "settled"
+    opened_by: "q2"
+    replaces: "q3"
+    asked: "2026-12-17T15:34:32Z"
+    question: "How much of the reviewed draft of the page does this change take?"
+    background: "The owner reviewed a shorter text of the whole install page in October. It rewrites every step in fewer words and holds the step for a private registry. The first plan took only that step."
+    options:
+      a: "Only the step for a private registry, in the words of the draft, less the conditions that held only while a cli release pinned a module without the value"
+      b: "The whole draft: every step in its rewritten, shorter words, plus what this change adds"
+    pros:
+      a: "The diff of the page stays small, and no sentence that is true today goes"
+      b: "One text for the whole page, the one that the owner reviewed"
+    cons:
+      a: "The page keeps its long form, and the reviewed text waits for a later change"
+      b: "The text is from October: it drops facts that today's page states, and its section on versions is replaced by the placeholders"
+    recommended: "a"
+    reason: "The draft is older than the move to core 1 and drops text that is still true."
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "a"
+    predicted_outcome: "The diff of the page adds one step and renumbers two; the other steps keep their sentences"
+    answer:
+      choice: "b"
+      text: null
+      why: "it reads better"
+      by: "owner"
+      rule: null
+      at: "2026-12-17T15:34:32Z"
+    thoughts: null
+    evidence: "evidence/02-owner-page"
+    leads_to: "none"
+    doubt: null
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null
+  - id: "q35"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "question"
+    status: "settled"
+    opened_by: "idea"
+    replaces: "q6"
+    asked: "2026-12-17T15:34:33Z"
+    question: "Does this change close the public issue on the docs of the core 1 move, open-platform-model/opm-controller#382?"
+    background: "The issue asks for two things: correct pages, and a note in the next release. This change corrects the page and makes no release note."
+    options:
+      a: "No: it corrects the page, which is the first half; the note in the next release stays open, so the pull request refers to the issue and does not close it"
+      b: "Yes: the corrected page and the three sentences are the note"
+    pros:
+      a: "The note in the next release keeps an issue that tracks it"
+      b: "One open issue less after the merge"
+    cons:
+      a: "The issue stays open after its first half is done"
+      b: "The issue asks for a note in the next release, and no release note comes from a change whose type is hidden"
+    recommended: "a"
+    reason: "The second half needs a visible entry in a release, which this change must not make."
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "a"
+    predicted_outcome: "The pull request body names the issue with no closing word, and the issue stays open after the merge"
+    answer:
+      choice: "a"
+      text: null
+      why: "recommendation: The second half needs a visible entry in a release, which this change must not make."
+      by: "owner"
+      rule: null
+      at: "2026-12-17T15:34:33Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null
+  - id: "q36"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q34"
+    replaces: null
+    asked: "2026-12-17T15:34:34Z"
+    question: "What becomes of the section Versions of the owner's text?"
+    options:
+      a: "It goes: the commands and the samples hold the three site placeholders, and the sentence of step 1 on the image line says where the digest is read"
+      b: "It stays, with only its line on the digest"
+    cons:
+      b: "A section of one line that repeats what step 1 says at the place where the reader needs it"
+    recommended: "a"
+    reason: "The site fills every version that the section asked the reader to look up, and the digest is no version: the reader reads it from the file in step 1."
+    predicted_answer: null
+    predicted_outcome: "The planned page holds ten placeholders and no version in angle brackets"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T15:34:34Z"
+    thoughts: null
+    evidence: "evidence/02-owner-page"
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q37"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q34"
+    replaces: null
+    asked: "2026-12-17T15:34:35Z"
+    question: "Which facts of the owner's text does this change correct?"
+    options:
+      a: "Two: the reason of the warning on GitHub's Latest link, and the three conditions of the step for a private registry that held only for an older module release"
+      b: "None: the text stands as it was reviewed"
+    cons:
+      b: "The text says that the Latest link is retired, which stops being true when a stable controller release takes the Latest mark; and no opm release on core 1 pins a module without the registry login value"
+    recommended: "a"
+    reason: "Both are facts that changed or will change at the stable release. Where the text only says less than today's page, it stays as the owner chose it."
+    predicted_answer: null
+    predicted_outcome: "The planned page differs from the owner's text in fifteen places, and each is a placeholder, one of these two corrections or a part that this change adds"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T15:34:35Z"
+    thoughts: null
+    evidence: "evidence/02-owner-page"
+    leads_to: "none"
+    doubt: "The text was compared with today's page and with a few points of the source, not sentence by sentence with the code of the cli, so a short sentence of it can still be wrong where today's longer page is right."
+    observed: null
+  - id: "q38"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q34"
+    replaces: null
+    asked: "2026-12-17T15:34:37Z"
+    question: "Which facts of today's page that the owner's text drops does the planned page keep?"
+    options:
+      a: "None: no dropped fact leaves a reader with a wrong command, with lost data or with a refused install that gives no hint"
+      b: "The paragraph on the uninstall and the list of the checks before an install"
+    cons:
+      b: "The cli refuses each of those cases with a message of its own, and the owner chose the shorter text"
+    recommended: "a"
+    reason: "A kept fact needs harm to a reader as its reason, and the design lists each dropped fact with none."
+    predicted_answer: null
+    predicted_outcome: "The design lists each dropped fact, and the planned page holds none of them"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T15:34:37Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: "The paragraph on the uninstall is the only place of the page that says what the option to remove finalizers leaves behind; a reader who looks for the uninstall on this page now finds only a link."
+    observed: null
+  - id: "q39"
+    type: "decision"
+    phase: "idea"
+    scope: "product"
+    kind: "choice"
+    status: "settled"
+    opened_by: "q34"
+    replaces: null
+    asked: "2026-12-17T15:34:38Z"
+    question: "Where do the parts that this change adds stand in the owner's text?"
+    options:
+      a: "The three sentences stand in step 1 after the paragraph on an upgrade; the sentences on an older catalog build stand in step 3 after the two code blocks; the line of Before you begin on a private registry is the one that the text already holds; no sentence lists the other module values, because the text links the README of the module for them"
+    cons: null
+    recommended: "a"
+    reason: "Each part stands where the first plan put it, and the owner's text has the same step order."
+    predicted_answer: null
+    predicted_outcome: "none"
+    answer:
+      choice: "a"
+      text: null
+      why: null
+      by: "agent"
+      rule: null
+      at: "2026-12-17T15:34:38Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+  - id: "q40"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "question"
+    status: "settled"
+    opened_by: "idea"
+    replaces: "q11"
+    asked: "2026-12-17T15:35:02Z"
+    question: "Which release of the docs tool does the repo pin?"
+    background: "The repo pins the docs tool in one file and four workflow refs. The placeholders, the units and the refresh came with 0.12.0. 0.13.0 was published on 2026-12-17, while this plan was written."
+    options:
+      a: "0.12.0, the first release that holds the placeholders, the units and the refresh"
+      b: "0.13.0, the newest published release"
+    pros:
+      a: "The trial of this plan ran the lint, the units and a unit refresh with this release"
+      b: "The newest release, the one that the site moves to, with a dependency fix that 0.12.0 lacks"
+    cons:
+      a: "It lacks the dependency fix of 0.13.0, and the repo and the site run two releases of the tool"
+      b: "It was published on 2026-12-17, after the trial of this plan ran every part with 0.12.0; its feature changes only the pull that the site runs"
+    recommended: "a"
+    reason: "0.12.0 holds every part that this repo runs: the lint, the units and the refresh. The trial ran all three with it."
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "a"
+    predicted_outcome: "The pin file holds v0.12.0, the four refs name v0.12.0, and task docs:pins:check passes"
+    answer:
+      choice: "a"
+      text: null
+      why: "The trial of the plan ran the lint, the units and a unit refresh with 0.12.0, and only the lint and the build were run again with 0.13.0."
+      by: "agent"
+      rule: null
+      at: "2026-12-17T15:35:02Z"
+    thoughts: null
+    evidence: "evidence/02-owner-page"
+    leads_to: "none"
+    doubt: "0.13.0 is published now and also carries a dependency fix that 0.12.0 lacks, so the newer release may be the better pin; the owner is asked."
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null
+  - id: "q41"
+    type: "decision"
+    phase: "idea"
+    scope: "slices"
+    kind: "question"
+    status: "settled"
+    opened_by: "idea"
+    replaces: "q28"
+    asked: "2026-12-17T15:35:12Z"
+    question: "How is the change cut into slices?"
+    background: "The first plan cut the page into three slices of words. The owner then chose one text for the whole page."
+    options:
+      a: "Three slices in one pull request: the pin and the unit; the refresh at a module release; the page in the owner's text with the archive of the registry login change"
+      b: "Four slices, with the words of the page in three of them, as the first plan had it"
+      c: "Two pull requests: the pin, the unit and the refresh first, the page after it"
+    pros:
+      a: "Every test of the page is red before the one slice that writes the page"
+      b: "Smaller slices of page words"
+      c: "The page lands apart from the workflow"
+    cons:
+      a: "The last slice holds the page and the archive, two kinds of work"
+      b: "The page is now written whole from one text, so a later slice of page words would have tests that pass before its code"
+      c: "No consumer needs a published pin between the two parts, so the rule of the repo gives one pull request"
+    recommended: "a"
+    reason: "The page is one text, so every test of the page goes red before the one slice that writes it. The archive has no scenario of its own and closes with the step that the page gains."
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "a"
+    predicted_outcome: "tasks.md has three sections, and the branch gets one pull request"
+    answer:
+      choice: "a"
+      text: null
+      why: "The page is written whole from one text, and the archive needs the step that this page gains."
+      by: "agent"
+      rule: null
+      at: "2026-12-17T15:35:12Z"
+    thoughts: null
+    evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null

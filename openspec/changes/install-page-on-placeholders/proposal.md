@@ -25,6 +25,12 @@ Three more faults of the page are fixed in the same pull request, by the owner's
   `add-registry-auth` is still active: its code, tests and README merged, and only its docs
   section is open.
 
+The owner also chose a new text for the whole page. It is the shorter text that the owner
+reviewed in October 2026: every step in fewer words, with the step for a private registry in it.
+The owner chose it on 2026-12-17, because it reads better. So the page is not edited sentence by
+sentence: it is written whole from that text, with the placeholders, two corrected facts and the
+parts above.
+
 ## What Changes
 
 - The docs-kit pin moves from 0.7.1 to 0.12.0, in `.opm-docs-version` and in the four
@@ -34,23 +40,29 @@ Three more faults of the page are fixed in the same pull request, by the owner's
 - A release of the controller module starts a docs revision that refreshes that record, for the
   controller release that the module deploys. A new job of `release.yml` calls docs-kit's
   `publish.yml` for it, and a small script names the controller release.
+- The install page takes the text that the owner chose. Every step says the same thing in fewer
+  words, and facts that only today's longer page states go. The design lists each of them.
 - The install page names the controller release, the module release and the catalog build through
-  the placeholders `opm-controller`, `opm-controller-module` and `catalog-opm`.
-- The page is worded for a stable release: no sentence on a Pre-release mark, and the generic
-  forms `X.Y.Z` and `vN` of the module version.
+  the placeholders `opm-controller`, `opm-controller-module` and `catalog-opm`. They take the
+  place of the versions that the owner's text asked the reader to fill in by hand.
+- The page is worded for a stable release: no sentence on a Pre-release mark, the generic forms
+  `X.Y.Z` and `vN` of the module version, and a warning on GitHub's Latest link whose reason
+  stays true after a stable release.
 - Step 3 says what a catalog on another core major really shows.
 - Step 1 gains three sentences for a cluster from the core 2 line, with a link to the releases.
-- The page gains a step for a private registry. The change `add-registry-auth` is archived, which
-  brings its ten requirements into the main specs.
+- The page gains a step for a private registry, step 6 of the owner's text. The change
+  `add-registry-auth` is archived, which brings its ten requirements into the main specs.
+- The kubectl path of step 1 changes with the text: download the manifest, read its image line,
+  verify the signature, apply the file.
 - Removed: the two release-please blocks of the page, the page's entry in
   `release-please-config.json`, the test `TestInstallPageNamesThisRelease`, the two requirements
   on the blocks, and the reference text on them. One more requirement goes: the cascade spec
   still says that `task deps:cascade` warns about version drift on the install page, and the task
   has had no such check since the sample versions left the page.
 
-Out of this change: the README of the repo (it names no OPM version), the diagnostics page, both
-changelogs (a released entry is never rewritten), and the sample outputs of the page, which a
-later run on a throwaway cluster replaces. The pull request refers to
+Out of this change: the README of the repo (it names no OPM version), the diagnostics page, every
+other page of the docs, both changelogs (a released entry is never rewritten), and the sample
+outputs of the page, which a later run on a throwaway cluster replaces. The pull request refers to
 open-platform-model/opm-controller#382 and does not close it: the issue also asks for a note in
 the next release, and this change makes no release note.
 
@@ -86,7 +98,8 @@ of `add-registry-auth`, with the requirements of that change.
   readers with the controller 1.0.0.
 - Other repositories: the site must pin `opm-docs` 0.13.0 or later before this change merges. A
   bundle that records `units` is refused by an older `opm-docs`, and only 0.13.0 fills a
-  placeholder in the build of every `main`. The design gives the order.
+  placeholder in the build of every `main`. docs-kit released 0.13.0 on 2026-12-17, and the
+  site's move of its pin is an open pull request. The design gives the order.
 - Tracker: open-platform-model/.github#38.
 
 ## Enhancement

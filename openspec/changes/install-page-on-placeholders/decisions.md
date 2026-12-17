@@ -4,23 +4,11 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 
 ## Least confident
 
-### How much of the reviewed draft of the page does this change take?
-
-> Only the step for a private registry, in the words of the draft, less the conditions that held only while a cli release pinned a module without the value
-
-**Doubt:** The owner reviewed the whole shorter page, and may have expected that page and not only its sixth step.
-
 ### Where do the three sentences on a cluster from the core 2 line stand, and what do they say?
 
 > In step 1, after the paragraph on an upgrade: the order (the controller, the Platform, each instance), that no pair renders both generations while the workloads keep running, and the link
 
 **Doubt:** The second sentence names RenderFailed only for an instance that the controller manages, because an instance that the cli owns shows another status; a reader with only cli-owned instances gets no sign to look for.
-
-### Does this change close the public issue on the docs of the core 1 move, open-platform-model/opm-controller#382?
-
-> No: it corrects the page, which is the first half; the note in the next release stays open, so the pull request refers to the issue and does not close it
-
-**Doubt:** The owner may count the corrected page as enough and want the issue closed; then the note in the next release has no issue that tracks it.
 
 ### Which controller release does the refresh revise?
 
@@ -34,20 +22,42 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 
 **Doubt:** The step for a private registry is written from the reviewed draft and the tests of the feature; nobody has walked it on a cluster in this order with the current cli, so a command of it can still be wrong.
 
+### Which facts of the owner's text does this change correct?
+
+> Two: the reason of the warning on GitHub's Latest link, and the three conditions of the step for a private registry that held only for an older module release
+
+**Doubt:** The text was compared with today's page and with a few points of the source, not sentence by sentence with the code of the cli, so a short sentence of it can still be wrong where today's longer page is right.
+
+### Which facts of today's page that the owner's text drops does the planned page keep?
+
+> None: no dropped fact leaves a reader with a wrong command, with lost data or with a refused install that gives no hint
+
+**Doubt:** The paragraph on the uninstall is the only place of the page that says what the option to remove finalizers leaves behind; a reader who looks for the uninstall on this page now finds only a link.
+
+### Which release of the docs tool does the repo pin?
+
+> 0.12.0, the first release that holds the placeholders, the units and the refresh
+
+**Doubt:** 0.13.0 is published now and also carries a dependency fix that 0.12.0 lacks, so the newer release may be the better pin; the owner is asked.
+
 ## Product design
 
 | Decision | Decided | By |
 | --- | --- | --- |
 | Do the controller docs get a page of their own for the move of a cluster from the core 2 line? | No page; the install page gets three sentences and a link to the release notes | owner |
 | Does this change also bring the step for a private registry, and archive the change of the registry login? | Yes, the step now, in the same pull request, and the change folder of the feature is closed | owner |
-| How much of the reviewed draft of the page does this change take? | Only the step for a private registry, in the words of the draft, less the conditions that held only while a cli release pinned a module without the value | agent |
 | Where do the three sentences on a cluster from the core 2 line stand, and what do they say? | In step 1, after the paragraph on an upgrade: the order (the controller, the Platform, each instance), that no pair renders both generations while the workloads keep running, and the link | agent |
 | What does the page say for a catalog on another core major than the controller? | What was seen: the Platform still reports Ready and Generated, and each instance that the controller renders stops with RenderFailed | agent |
-| Does this change close the public issue on the docs of the core 1 move, open-platform-model/opm-controller#382? | No: it corrects the page, which is the first half; the note in the next release stays open, so the pull request refers to the issue and does not close it | agent |
 | Which link is the link to the release notes? | The list of releases of the repository | agent |
 | How does the page word the two places that are true only before a stable release? | The warning on GitHub's Latest keeps its rule and loses the sentence on Pre-release; the forms of the version option are the generic ones of the cli help, X.Y.Z and vN | agent |
 | What stays out of this change? | The README of the repo, the diagnostics page, both changelogs, and the sample outputs that only a run on a cluster can replace | agent |
 | Does the change remove the requirement of the cascade spec on install page drift? | Yes: remove it, with the reason that the page names its versions through placeholders and the task does not read the page | agent |
+| How much of the reviewed draft of the page does this change take? | The whole draft: every step in its rewritten, shorter words, plus what this change adds | owner |
+| Does this change close the public issue on the docs of the core 1 move, open-platform-model/opm-controller#382? | No: it corrects the page, which is the first half; the note in the next release stays open, so the pull request refers to the issue and does not close it | owner |
+| What becomes of the section Versions of the owner's text? | It goes: the commands and the samples hold the three site placeholders, and the sentence of step 1 on the image line says where the digest is read | agent |
+| Which facts of the owner's text does this change correct? | Two: the reason of the warning on GitHub's Latest link, and the three conditions of the step for a private registry that held only for an older module release | agent |
+| Which facts of today's page that the owner's text drops does the planned page keep? | None: no dropped fact leaves a reader with a wrong command, with lost data or with a refused install that gives no hint | agent |
+| Where do the parts that this change adds stand in the owner's text? | The three sentences stand in step 1 after the paragraph on an upgrade; the sentences on an older catalog build stand in step 3 after the two code blocks; the line of Before you begin on a private registry is the one that the text already holds; no sentence lists the other module values, because the text links the README of the module for them | agent |
 
 ### Do the controller docs get a page of their own for the move of a cluster from the core 2 line?
 
@@ -74,18 +84,6 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 
 ---
 
-### How much of the reviewed draft of the page does this change take?
-
-> Only the step for a private registry, in the words of the draft, less the conditions that held only while a cli release pinned a module without the value
-
-**Why:** The answer of the owner asks for the step. Every opm release on core 1 pins a module that has the value, so the sentences on an older module are dropped.
-
-**Not chosen:**
-
-- The whole draft, which rewrites every step in a shorter form: The owner said that the rewrite of the docs is theirs, the draft is older than the move to core 1, and the owner's answer on this change names the step and not the page
-
----
-
 ### Where do the three sentences on a cluster from the core 2 line stand, and what do they say?
 
 > In step 1, after the paragraph on an upgrade: the order (the controller, the Platform, each instance), that no pair renders both generations while the workloads keep running, and the link
@@ -108,18 +106,6 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 **Not chosen:**
 
 - The same, with the two message texts quoted: The texts change with the library release, and one mix (the controller on core 1, an older catalog, a module on core 1) was read in the source and not seen on a cluster
-
----
-
-### Does this change close the public issue on the docs of the core 1 move, open-platform-model/opm-controller#382?
-
-> No: it corrects the page, which is the first half; the note in the next release stays open, so the pull request refers to the issue and does not close it
-
-**Why:** The second half needs a visible entry in a release, which this change must not make.
-
-**Not chosen:**
-
-- Yes: the corrected page and the three sentences are the note: The issue asks for a note in the next release, and no release note comes from a change whose type is hidden
 
 ---
 
@@ -172,6 +158,74 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 
 ---
 
+### How much of the reviewed draft of the page does this change take?
+
+> The whole draft: every step in its rewritten, shorter words, plus what this change adds
+
+**Why:** it reads better
+
+**Not chosen:**
+
+- Only the step for a private registry, in the words of the draft, less the conditions that held only while a cli release pinned a module without the value: The page keeps its long form, and the reviewed text waits for a later change
+
+---
+
+### Does this change close the public issue on the docs of the core 1 move, open-platform-model/opm-controller#382?
+
+> No: it corrects the page, which is the first half; the note in the next release stays open, so the pull request refers to the issue and does not close it
+
+**Why:** recommendation: The second half needs a visible entry in a release, which this change must not make.
+
+**Not chosen:**
+
+- Yes: the corrected page and the three sentences are the note: The issue asks for a note in the next release, and no release note comes from a change whose type is hidden
+
+---
+
+### What becomes of the section Versions of the owner's text?
+
+> It goes: the commands and the samples hold the three site placeholders, and the sentence of step 1 on the image line says where the digest is read
+
+**Why:** The site fills every version that the section asked the reader to look up, and the digest is no version: the reader reads it from the file in step 1.
+
+**Not chosen:**
+
+- It stays, with only its line on the digest: A section of one line that repeats what step 1 says at the place where the reader needs it
+
+---
+
+### Which facts of the owner's text does this change correct?
+
+> Two: the reason of the warning on GitHub's Latest link, and the three conditions of the step for a private registry that held only for an older module release
+
+**Why:** Both are facts that changed or will change at the stable release. Where the text only says less than today's page, it stays as the owner chose it.
+
+**Not chosen:**
+
+- None: the text stands as it was reviewed: The text says that the Latest link is retired, which stops being true when a stable controller release takes the Latest mark; and no opm release on core 1 pins a module without the registry login value
+
+---
+
+### Which facts of today's page that the owner's text drops does the planned page keep?
+
+> None: no dropped fact leaves a reader with a wrong command, with lost data or with a refused install that gives no hint
+
+**Why:** A kept fact needs harm to a reader as its reason, and the design lists each dropped fact with none.
+
+**Not chosen:**
+
+- The paragraph on the uninstall and the list of the checks before an install: The cli refuses each of those cases with a message of its own, and the owner chose the shorter text
+
+---
+
+### Where do the parts that this change adds stand in the owner's text?
+
+> The three sentences stand in step 1 after the paragraph on an upgrade; the sentences on an older catalog build stand in step 3 after the two code blocks; the line of Before you begin on a private registry is the one that the text already holds; no sentence lists the other module values, because the text links the README of the module for them
+
+**Why:** Each part stands where the first plan put it, and the owner's text has the same step order.
+
+---
+
 ### Critical behaviours
 
 | Behaviour | Criterion | Why | Marked by |
@@ -183,7 +237,6 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 
 | Decision | Decided | By |
 | --- | --- | --- |
-| Which release of the docs tool does the repo pin? | 0.12.0, the newest published release | agent |
 | How does a release of the controller module reach the docs bundle? | A job of the release run, after the module release is public, calls the shared publish workflow for a docs revision that refreshes the units | agent |
 | Which controller release does the refresh revise? | The release that the released module deploys, read from the module's own tree at its tag | agent |
 | How is a refresh that failed recovered? | By a re-run of the failed job of the release run; the docs workflow gets no new input | agent |
@@ -196,18 +249,7 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 | Test seam of the main specs after the archive: where do its tests go? | task openspec:check, the strict validation of every main spec and every change | agent |
 | Test seam of what GitHub and the site run: is it proven by a test? | Not proven by a test | agent |
 | Test seam of the commands of the page on a cluster: is it proven by a test? | Not proven by a test | agent |
-
-### Which release of the docs tool does the repo pin?
-
-> 0.12.0, the newest published release
-
-**Why:** 0.12.0 holds every part that this repo runs: the lint, the units and the refresh. The trial ran all three with it.
-
-**Not chosen:**
-
-- 0.13.0, when it is published: It is not published, and a pin never moves to a version that is not published; it changes nothing that this repo runs
-
----
+| Which release of the docs tool does the repo pin? | 0.12.0, the first release that holds the placeholders, the units and the refresh | agent |
 
 ### How does a release of the controller module reach the docs bundle?
 
@@ -321,6 +363,18 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 
 **Why:** The plan runs no cluster, and no test of the repo walks a docs page. Misses: the sample outputs of the page, the private registry step end to end, and the instance reason for the one wrong pair that was not seen. The owner set a run on a throwaway kind cluster for later; it walks the page.
 
+---
+
+### Which release of the docs tool does the repo pin?
+
+> 0.12.0, the first release that holds the placeholders, the units and the refresh
+
+**Why:** The trial of the plan ran the lint, the units and a unit refresh with 0.12.0, and only the lint and the build were run again with 0.13.0.
+
+**Not chosen:**
+
+- 0.13.0, the newest published release: It was published on 2026-12-17, after the trial of this plan ran every part with 0.12.0; its feature changes only the pull that the site runs
+
 ## Program design
 
 | Decision | Decided | By |
@@ -390,22 +444,9 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 
 | Decision | Decided | By |
 | --- | --- | --- |
-| How is the change cut into slices? | Four slices in one pull request: the page on placeholders with the pin, the unit and the removals; the refresh at a module release; the words for a stable release, a wrong pair and a cluster from the core 2 line; the step for a private registry with the archive of the registry login change | agent |
 | Which title and which commit types does the change take? | One pull request with the title of a docs change of the site; the section commits take docs, ci and test | agent |
 | What does the plan prove with no cluster, and what waits for the run on a cluster? | Proven now: the tool trial (the pin, the unit, the lint, a local unit refresh of a published release), the checks of the workflow file, and a dry archive. Left for the cluster run: the sample outputs, the private registry step end to end, the one wrong pair that was not seen, and the page as the site fills it | agent |
-
-### How is the change cut into slices?
-
-> Four slices in one pull request: the page on placeholders with the pin, the unit and the removals; the refresh at a module release; the words for a stable release, a wrong pair and a cluster from the core 2 line; the step for a private registry with the archive of the registry login change
-
-**Why:** The first slice crosses the docs config, the docs tool, the bundle and the page. Each later slice adds one thing and leaves main as it can be released.
-
-**Not chosen:**
-
-- Two pull requests: the pin, the unit and the refresh first, the page after it: No consumer needs a published pin between the two parts, so the rule of the repo gives one pull request
-- One slice: The words of the page and the release workflow would share one tests commit and one review
-
----
+| How is the change cut into slices? | Three slices in one pull request: the pin and the unit; the refresh at a module release; the page in the owner's text with the archive of the registry login change | agent |
 
 ### Which title and which commit types does the change take?
 
@@ -428,3 +469,16 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 **Not chosen:**
 
 - Hold the plan until the cluster run is done: The owner set the cluster run for later, and no decision of the plan depends on its outputs
+
+---
+
+### How is the change cut into slices?
+
+> Three slices in one pull request: the pin and the unit; the refresh at a module release; the page in the owner's text with the archive of the registry login change
+
+**Why:** The page is written whole from one text, and the archive needs the step that this page gains.
+
+**Not chosen:**
+
+- Four slices, with the words of the page in three of them, as the first plan had it: The page is now written whole from one text, so a later slice of page words would have tests that pass before its code
+- Two pull requests: the pin, the unit and the refresh first, the page after it: No consumer needs a published pin between the two parts, so the rule of the repo gives one pull request

@@ -2,11 +2,13 @@
 
 Run on 2026-12-17, on a scratch clone of this repository at `4d6a063a` (the tip of `main`), with
 no cluster and nothing published. The clone held the planned edits: the pin, `units`, the page and
-the new job. The two diffs beside this file are those edits.
+the new job.
 
-- `install-page.diff`: the planned page, as a diff of `docs/site/start/install-the-controller.md`.
 - `pins-units-workflow.diff`: the pin, the four workflow refs, `units` in `docs-kit.cue`, the new
   job and step of `release.yml`, and the small script that names the deployed controller release.
+- The page of this trial was today's page with twelve placeholders. The owner then chose another
+  text for the page. `../02-owner-page/` holds the planned page and the same lint on it; item 3
+  below is the record of the first page.
 
 ## The tool
 
@@ -100,7 +102,8 @@ the new job. The two diffs beside this file are those edits.
   the cli release as the anchor, pins `opm-controller` to what that cli release pins, and takes
   `catalog-opm-docs` at its major 4 (`site/bundles.cue`).
 - docs-kit: `v0.12.0` is the newest release. The change that fills an edge bundle with the word
-  `edge` is planned and in build; it will be 0.13.0. It changes only the pull.
+  `edge` is planned and in build; it will be 0.13.0. It changes only the pull. (It was released
+  later on the same day: see `../02-owner-page/README.md`.)
 - The cli `v1.0.0-beta.18` pins the controller module 0.2.2, which deploys the controller
   `v1.0.0-beta.13` (`internal/controller/pin.go`). Its help of `--version` reads
   `X.Y.Z pins, vN floats`. A rollout that times out returns an error before the Platform is made
