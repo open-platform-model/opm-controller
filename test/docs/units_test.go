@@ -74,9 +74,11 @@ func readModuleUnit(t *testing.T) (key, file string) {
 	if err := v.Err(); err != nil {
 		t.Fatalf("compile %s: %v", path, err)
 	}
-	unit := v.LookupPath(cue.MakePath(cue.Str("bundles"), cue.Str("opm-controller"), cue.Str("units"), cue.Str(moduleUnit)))
+	unit := v.LookupPath(cue.MakePath(
+		cue.Str("bundles"), cue.Str("opm-controller"), cue.Str("units"), cue.Str(moduleUnit)))
 	if !unit.Exists() {
-		t.Fatalf("%s: the bundle \"opm-controller\" declares no unit %q, so no build of the bundle records the version of the controller module; declare units: %q: key: %q",
+		t.Fatalf("%s: the bundle \"opm-controller\" declares no unit %q, so no build of the bundle records "+
+			"the version of the controller module; declare units: %q: key: %q",
 			path, moduleUnit, moduleUnit, moduleUnitKey)
 	}
 	key, err := unit.LookupPath(cue.ParsePath("key")).String()

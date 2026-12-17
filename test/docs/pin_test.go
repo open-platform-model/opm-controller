@@ -21,6 +21,7 @@ func TestPinnedDocsKitReleaseRecordsUnits(t *testing.T) {
 		t.Fatalf("%s holds %q, want one docs-kit release tag such as %s", path, pin, firstReleaseWithUnits)
 	}
 	if semver.Compare(pin, firstReleaseWithUnits) < 0 {
-		t.Errorf("%s pins docs-kit %s, want %s or a later release: an older release records no units", path, pin, firstReleaseWithUnits)
+		t.Errorf("%s pins docs-kit %s, want %s or a later release: an older release records no units",
+			path, pin, firstReleaseWithUnits)
 	}
 }
