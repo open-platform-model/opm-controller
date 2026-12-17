@@ -119,3 +119,43 @@ The owner's standing answers for the builds of the V1 road hold for this build: 
 
 - Project rules: i2c.yaml repo.rules.commit, repo.rules.release, AGENTS.md ## Text rules
 - Check command: `task check:commit`, passed at each code commit and at the docs commit (`0 issues.`, `Totals: 62 passed, 0 failed (62 items)`)
+
+## Fix round
+
+Base: main
+
+The first verify pass reported three findings and one suggestion. The owner answered two questions in the Inbox on 2026-12-17, and one fix round followed.
+
+### Findings
+
+- The comment edit in `.tasks/cascade/cascade.sh` broke the rule of `references/release-cascade.md` that a change of a cascade file moves the cascade pin in the same pull request: the org repo records a checksum of the script, and `cascade-task.yml` compares it on a pull request that touches `.tasks/cascade/`. Route: Owner, then Fix. The owner's answer: "Drop the comment edit from this change; I open an issue so the comment is corrected with the next pin move". Outcome: the two comment lines are back to the text of `origin/main` (`git diff --quiet origin/main -- .tasks/cascade/cascade.sh` exits 0), and task 3.5, the removals table of the design and the proposal say that the file does not change and why. The comment still says that release-please markers own the versions of the install page. It is corrected with the next move of the pin: open-platform-model/opm-controller#384.
+- The `test/` row of the Layout block in `AGENTS.md` did not name the new folder `test/docs/`. Route: Fix. Outcome: the row names `docs`.
+- The plan commit `72f9c7f6` has a body, against the repo's rule of no body. Route: Past commit. The owner's answer: "Keep it, here and for the same finding in the later V1 changes". Outcome: kept, with the record below.
+- Suggestion: the proposal said that three test files are new, and the diff adds five. Fixed with the findings: the proposal says five.
+
+### Questions put to the owner
+
+- The plan changes a two-line comment in the cascade script, which would turn a check of the pull request red: drop the edit, or keep it with a change in the org repo and a move of the seven pins? Answer: drop it.
+- One plan commit on the branch has a three-sentence body: keep it? Answer: keep it, here and for the same finding in the later V1 changes.
+
+The answer on the comment changed no entry of the ledger: no entry settled the comment edit, and the requirement of the cascade spec on install page drift is still removed.
+
+### Commits
+
+- `60f37942` docs: keep the cascade script as on main and name the docs tests
+
+One code writer made every fix, and the round had no test writer: no finding needed a test changed or added. The test lock against `4886a0bb` printed nothing. `task dev:test` passed (21 packages ok, none failed). `cmp` of the install page and the planned page found no difference.
+
+### Leads
+
+- The comment near the end of `.tasks/cascade/cascade.sh` is false until the next move of the cascade pin (open-platform-model/opm-controller#384).
+- The leads of the first verify pass stand: the scope `site` on a commit that also changes the release config and the main specs, the stub of the tag script in a tests commit, three small repeats in the new test code, the tier table of `references/testing-and-lint.md` that does not name `test/docs/`, the condition on `opm-docs serve` in `references/docs-bundles.md` that the pin now always meets, and the wording of the shared login in step 6 of the page, which is the owner's text.
+
+### Commands
+
+- Project rules: i2c.yaml repo.rules.commit, repo.rules.release, AGENTS.md ## Text rules
+- Check command: `task check:commit`, passed at the fix commit (`0 issues.`, `Totals: 62 passed, 0 failed (62 items)`)
+
+### Answers
+
+- Answer: past | 72f9c7f6fbf8352feda26ef2f0ba8a454373a651 | keep | commit has a body, owner's answer of 2026-12-17 on a past commit with a body | 2026-12-17T17:20Z
