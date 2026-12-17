@@ -1,0 +1,20 @@
+{
+  "plan": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": ["assumption", "contract"],
+    "reason": "The plan rested on choices that no answer of the owner settled: how much of the owner's page text the page takes, the words of the added sentences, and whether the pull request closes the public issue on the docs of the core 1 move. It also touches two contracts: the record of the module version in the docs bundle, and a job of the release workflow that may publish a docs bundle. The owner answered the open choices in a first review, saw the changed plan with the whole planned page in a second review, and approved it. One question, which release of the docs tool the repo pins, was still open at the approval; the build waits for its answer.",
+    "result": "approve-with-changes",
+    "comments": [
+      {
+        "comment": "The pull request refers to the issue on the docs of the core 1 move, which stays open for the release note.",
+        "change": "No change: the plan already referred to the issue. decisions.md records the choice as the owner's answer."
+      },
+      {
+        "comment": "The page takes the whole shorter text, every step in its rewritten words, plus what this change adds: it reads better.",
+        "change": "design.md, proposal.md, tasks.md and decisions.md: the page is the owner's text with fifteen replacements, held whole in evidence/02-owner-page; the section on versions goes, because the site fills them; the slices went from four to three."
+      }
+    ],
+    "datetime": "2026-12-17T15:44:00Z"
+  }
+}
