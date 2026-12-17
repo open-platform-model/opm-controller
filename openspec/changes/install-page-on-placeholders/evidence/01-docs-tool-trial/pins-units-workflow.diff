@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/docs.yml b/.github/workflows/docs.yml
-index 54cab25d..1644b984 100644
+index 54cab25d..3460888d 100644
 --- a/.github/workflows/docs.yml
 +++ b/.github/workflows/docs.yml
 @@ -63,7 +63,7 @@ jobs:
@@ -7,7 +7,7 @@ index 54cab25d..1644b984 100644
        contents: read
        packages: read
 -    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.7.1
-+    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.12.0
++    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.13.0
      with:
        project: opm-controller
        mode: check
@@ -16,7 +16,7 @@ index 54cab25d..1644b984 100644
        packages: write
        id-token: write
 -    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.7.1
-+    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.12.0
++    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.13.0
      with:
        project: opm-controller
        mode: edge
@@ -25,12 +25,12 @@ index 54cab25d..1644b984 100644
        packages: write
        id-token: write
 -    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.7.1
-+    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.12.0
++    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.13.0
      with:
        project: opm-controller
        mode: ${{ inputs.mode }}
 diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
-index c2a84dba..61cad030 100644
+index c2a84dba..ee93dcc1 100644
 --- a/.github/workflows/release.yml
 +++ b/.github/workflows/release.yml
 @@ -449,7 +449,7 @@ jobs:
@@ -38,7 +38,7 @@ index c2a84dba..61cad030 100644
        packages: write
        id-token: write
 -    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.7.1
-+    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.12.0
++    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.13.0
      with:
        project: opm-controller
        mode: release
@@ -82,7 +82,7 @@ index c2a84dba..61cad030 100644
 +      contents: read
 +      packages: write
 +      id-token: write
-+    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.12.0
++    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.13.0
 +    with:
 +      project: opm-controller
 +      mode: revision
@@ -93,12 +93,12 @@ index c2a84dba..61cad030 100644
    # which opens the PR that moves the controller module to it
    # (controller-module-release, "A controller release opens one pull request on
 diff --git a/.opm-docs-version b/.opm-docs-version
-index 63f2359f..87a1cf59 100644
+index 63f2359f..6345c216 100644
 --- a/.opm-docs-version
 +++ b/.opm-docs-version
 @@ -1 +1 @@
 -v0.7.1
-+v0.12.0
++v0.13.0
 diff --git a/docs-kit.cue b/docs-kit.cue
 index e34fbec0..0dc43834 100644
 --- a/docs-kit.cue

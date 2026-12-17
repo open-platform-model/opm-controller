@@ -33,7 +33,7 @@ parts above.
 
 ## What Changes
 
-- The docs-kit pin moves from 0.7.1 to 0.12.0, in `.opm-docs-version` and in the four
+- The docs-kit pin moves from 0.7.1 to 0.13.0, in `.opm-docs-version` and in the four
   `publish.yml@` refs.
 - `docs-kit.cue` declares the unit `opm-controller-module`, so each build of the bundle records
   the version of the controller module from the release manifest.

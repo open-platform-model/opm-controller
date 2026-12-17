@@ -1,22 +1,80 @@
-# Trial: the docs tool 0.12.0 on the planned tree
+# Trial: the docs tool on the planned tree
 
 Run on 2026-12-17, on a scratch clone of this repository at `4d6a063a` (the tip of `main`), with
 no cluster and nothing published. The clone held the planned edits: the pin, `units`, the page and
 the new job.
 
-- `pins-units-workflow.diff`: the pin, the four workflow refs, `units` in `docs-kit.cue`, the new
-  job and step of `release.yml`, and the small script that names the deployed controller release.
-- The page of this trial was today's page with twelve placeholders. The owner then chose another
-  text for the page. `../02-owner-page/` holds the planned page and the same lint on it; item 3
-  below is the record of the first page.
+The trial ran two times. The first run used `opm-docs` 0.12.0, the pin of the first plan. The
+owner then chose 0.13.0 as the pin, and the trial ran again with 0.13.0. The section below holds
+the second run, which is the one that the plan rests on. The sections after it are the record of
+the first run, kept as history.
 
-## The tool
+- `pins-units-workflow.diff`: the pin at `v0.13.0`, the four workflow refs, `units` in
+  `docs-kit.cue`, the new job and step of `release.yml`, and the small script that names the
+  deployed controller release. It is the diff of the clone of the second run. It differs from the
+  diff of the first run only in the version: the pin file and the five `publish.yml` refs.
+
+## The trial again with 0.13.0, the pin
+
+The tool: `opm-docs` 0.13.0, the linux amd64 archive of the docs-kit release `v0.13.0` (published
+on 2026-12-17, not a draft), checked against the `checksums.txt` of that release (sha256
+`92f4bf9b0a42f8e07c1edf291386babfc25f9040f36166753cc678af3f809e42`). `opm-docs version` printed
+`opm-docs 0.13.0`.
+
+What changed in docs-kit between the tags `v0.12.0` (`7f15c777`) and `v0.13.0` (`73012533`), read
+in a clone of docs-kit:
+
+- `.github/workflows/publish.yml`: no change. The inputs `mode`, `tag` and `refresh-units` that
+  the new job passes are the same.
+- `docs/contracts.md`: two rules change, both on the pull that the site runs. The value of a
+  placeholder is the bare version, or the word `edge` for an edge build; the pull fills a bundle
+  name of an edge build with that word and gives a warning, where 0.12.0 stopped.
+- `docs/orchestration.md`: one new sentence. The site's build of every `main` needs the release
+  with the fill at `edge` before a page on a `main` holds a placeholder.
+- Outside these three files: the code and the tests of the pull, the changelog, and `go.mod` and
+  `go.sum` with the dependency fix. Nothing that this repository calls changes.
+
+The clone: a copy of the clone of the first run, with `v0.13.0` in `.opm-docs-version` and in the
+five `publish.yml` refs, and with the planned page of `../02-owner-page/` (ten placeholders).
+
+1. `bash .tasks/opm-docs.sh pin-check`: `OK: every docs-kit publish.yml ref names v0.13.0.`, exit 0.
+2. `opm-docs check --project opm-controller`: `opm-docs check: opm-controller OK (10 pages)`, exit 0.
+3. `opm-docs build --project opm-controller --out <scratch>`: exit 0. `manifest.json` holds
+   `"tool": "0.13.0"` and `"units": {"opm-controller-module": "0.2.2"}`.
+4. With one more line on the page that holds `{{opm:nope.version}}`: `opm-docs check` exits 2 with
+   `placeholder "{{opm:nope.version}}": unknown name "nope"; known names: cli, core, library, opm-controller, opm-controller-module, catalog-opm`.
+5. A unit refresh of a real release, built locally and not pushed:
+   `GITHUB_REPOSITORY=open-platform-model/opm-controller opm-docs revise --project opm-controller --tag v1.0.0-beta.13 --refresh-units --out <scratch>`
+   printed `opm-docs revise: <scratch>/opm-controller 1.0.0-beta.13.1 (10 pages, 0 fix(es))`, exit 0.
+   Its `manifest.json` holds version `1.0.0-beta.13`, revision 1, `"tool": "0.13.0"`, source ref
+   `v1.0.0-beta.13` and `"units": {"opm-controller-module": "0.2.2"}`.
+6. The same command on a tree whose `docs-kit.cue` declares no `units`: exit 2,
+   `docs-kit.cue declares no units for opm-controller, so there is nothing to refresh; add units to the bundle on main`.
+7. The two docs jobs of `release.yml`, read back with `yq`: `publish-docs` and the new job both
+   name `publish.yml@v0.13.0`; the new job holds `needs: [module-manifest, module-publish-release]`,
+   the three permissions, `mode: revision`, `refresh-units: true`, and the tag from the output of
+   `module-manifest`.
+   - `task cascade:wiring:check`: `cascade wiring: ok`, exit 0.
+   - `task workflows:scan` with zizmor 1.33.1: `No findings to report.`, exit 0.
+   - `task workflows:scan:test`: `workflows-scan test: 37 passed`, exit 0.
+
+Every result equals that of the first run. Not run again, because none of them uses the docs
+tool: the test of the version package, the script that names the controller release, and the dry
+archive (items 4, 8 and 9 of the first run).
+
+## The first run, with 0.12.0 (history)
+
+The page of the first run was today's page with twelve placeholders. The owner then chose another
+text for the page. `../02-owner-page/` holds the planned page and the same lint on it; item 3
+below is the record of the first page. The refs of this run named `v0.12.0`.
+
+### The tool
 
 `opm-docs` 0.12.0, the linux amd64 archive of the docs-kit release `v0.12.0`, checked against the
 `checksums.txt` of that release (sha256 `f200239c878ac0c7cc821ec214c5df69c4569ef882a6d8a97186aed7f32b74c5`).
 `opm-docs version` printed `opm-docs 0.12.0`.
 
-## What docs-kit 0.12.0 defines (read in its tree at the tag `v0.12.0`)
+### What docs-kit 0.12.0 defines (read in its tree at the tag `v0.12.0`)
 
 - `docs/contracts.md`, the config schema: `units?: [#Unit]: {file: *".release-please-manifest.json" | #RepoPath, key: string & !=""}`.
   The one unit name is `opm-controller-module`; another name exits 1 and names the allowed ones.
@@ -43,7 +101,7 @@ the new job.
   it "adds `units` to its `docs-kit.cue` and, on a module release, dispatches `publish.yml` in
   revision mode with `refresh-units: true`".
 
-## What ran, and what it printed
+### What ran, and what it printed
 
 1. The pin alone (`.opm-docs-version` at `v0.12.0`, the four `publish.yml@v0.12.0` refs), on
    today's pages:

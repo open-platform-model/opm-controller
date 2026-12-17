@@ -166,6 +166,16 @@ claims:
     mark: true
     source: "evidence/02-owner-page"
     read_at: "71e2242c"
+  - id: "c34"
+    claim: "The released docs tool 0.13.0 passes on the planned tree what the trial ran with 0.12.0: the pin check, the lint, the build with the unit record, the refusal of an unknown placeholder name and a local unit refresh of a published release"
+    mark: true
+    source: "evidence/01-docs-tool-trial"
+    read_at: "61a302f2"
+  - id: "c35"
+    claim: "The shared publish workflow of the docs tool is the same file at its releases 0.12.0 and 0.13.0, and between the two its contract text changes only in what the pull of the site writes for an edge build"
+    mark: true
+    source: "evidence/01-docs-tool-trial"
+    read_at: "61a302f2"
 critical:
   - behaviour: "The docs bundle records the version of the controller module"
     criterion: "public-contract"
@@ -1437,7 +1447,7 @@ entries:
     phase: "idea"
     scope: "architecture"
     kind: "question"
-    status: "settled"
+    status: "replaced"
     opened_by: "idea"
     replaces: "q11"
     asked: "2026-12-17T15:35:02Z"
@@ -1514,6 +1524,49 @@ entries:
       at: "2026-12-17T15:35:12Z"
     thoughts: null
     evidence: null
+    leads_to: "none"
+    doubt: null
+    observed: null
+    asked_in:
+      via: "chat"
+      message: null
+      key: null
+  - id: "q42"
+    type: "decision"
+    phase: "idea"
+    scope: "architecture"
+    kind: "question"
+    status: "settled"
+    opened_by: "idea"
+    replaces: "q40"
+    asked: "2026-12-17T15:48:40Z"
+    question: "Which release of the docs tool does the repo pin?"
+    background: "The repo pins the docs tool in one file and four workflow refs, and the new job adds a fifth ref. The placeholders, the units and the refresh came with 0.12.0, and the first trial of this plan ran with it. 0.13.0 came out on 2026-12-17. Its feature changes only the pull that the site runs, and it also carries a fix of a known fault in a dependency."
+    options:
+      a: "0.12.0, the first release that holds the placeholders, the units and the refresh"
+      b: "0.13.0, the newest published release, with the trial run again with it"
+    pros:
+      a: "The first trial ran every part with it"
+      b: "The newest release, the one that the site moves to, with a dependency fix that 0.12.0 lacks"
+    cons:
+      a: "It lacks the dependency fix of 0.13.0, and the repo and the site run two releases of the tool"
+      b: "The plan changes after its review, in the pin file and the five refs, and the trial runs once more"
+    recommended: "b"
+    reason: "It is the newest release, it holds the dependency fix, and the site moves to the same release."
+    stakes: null
+    stopped: null
+    holds_up: null
+    predicted_answer: "b"
+    predicted_outcome: "The pin file holds v0.13.0, the five refs name v0.13.0, and task docs:pins:check passes"
+    answer:
+      choice: "b"
+      text: null
+      why: "recommendation: It is the newest release, it holds the dependency fix, and the site moves to the same release."
+      by: "owner"
+      rule: null
+      at: "2026-12-17T15:48:40Z"
+    thoughts: null
+    evidence: "evidence/01-docs-tool-trial"
     leads_to: "none"
     doubt: null
     observed: null

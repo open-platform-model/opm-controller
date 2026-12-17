@@ -50,9 +50,9 @@ cli pins a module release, and that module deploys one controller release.
 ### The docs-kit release
 
 **Context**: The placeholders, the units and the unit refresh came with docs-kit 0.12.0. docs-kit released 0.13.0 on 2026-12-17, while this plan was written.
-**Explored**: The tree of docs-kit at the tag `v0.12.0`, and a trial with the released binary on a clone of this repo. See `evidence/01-docs-tool-trial/README.md`. The lint and the build of the planned page were run again with the released 0.13.0. See `evidence/02-owner-page/README.md`.
-**Decision**: Pin 0.12.0.
-**Rationale**: It holds every part that this repo runs, and the trial ran each: the lint of the names, the record of the unit and a unit refresh of a published release. The feature of 0.13.0 changes only the site's pull. 0.13.0 also carries a dependency fix that 0.12.0 lacks, and the unit refresh was not run with it; the owner is asked which release the repo pins. A move to 0.13.0 changes the pin file and the five refs, and nothing else of this plan.
+**Explored**: The tree of docs-kit at the tags `v0.12.0` and `v0.13.0`, and a trial with each released binary on a clone of this repo. The first trial ran with 0.12.0. After the owner's answer, the trial ran again with 0.13.0: the pin check, the lint, the build with the unit record, the refusal of an unknown placeholder name, a unit refresh of a published release, the wiring check and the workflow scan. Every result equals that of 0.12.0. `publish.yml` is the same file at both tags. See `evidence/01-docs-tool-trial/README.md`.
+**Decision**: Pin 0.13.0. The owner chose it on 2026-12-17.
+**Rationale**: It is the newest release, and the site moves to the same release. It holds every part that this repo runs: the lint of the names, the record of the unit and a unit refresh of a published release. Its feature changes only the site's pull. It also carries a dependency fix that 0.12.0 lacks.
 
 ### The page text that the owner chose
 
@@ -64,7 +64,7 @@ cli pins a module release, and that module deploys one controller release.
 ### The unit and its refresh
 
 **Context**: A bundle records the unit when it is built. The module that deploys a controller release is released after that controller, so the bundle of a controller release first records the module release before it.
-**Explored**: docs-kit's `publish.yml` at `v0.12.0` has the input `refresh-units` for the mode `revision`: it builds the next revision of a release with the units read from `main` and nothing else changed. The trial built such a revision locally for `v1.0.0-beta.13`: version `1.0.0-beta.13`, revision 1, the unit at `0.2.2`, the page of the tag unchanged.
+**Explored**: docs-kit's `publish.yml`, the same file at `v0.12.0` and `v0.13.0`, has the input `refresh-units` for the mode `revision`: it builds the next revision of a release with the units read from `main` and nothing else changed. The trial built such a revision locally for `v1.0.0-beta.13`, with each of the two releases of the tool: version `1.0.0-beta.13`, revision 1, the unit at `0.2.2`, the page of the tag unchanged.
 **Decision**: A job of the release run calls `publish.yml` in that mode after the module release is public, for the controller release that the module deploys.
 **Rationale**: The page shows the controller version and the module version side by side, so the module version of a bundle must be one that deploys that controller. Only the module says which controller it deploys, in its controller package.
 
@@ -101,8 +101,8 @@ None. Source, render, apply, prune and status do not change.
 
 ### The pin
 
-`.opm-docs-version` holds `v0.12.0`. The three refs of `.github/workflows/docs.yml` and the ref of
-the job `publish-docs` in `.github/workflows/release.yml` name `publish.yml@v0.12.0`. The new job
+`.opm-docs-version` holds `v0.13.0`. The three refs of `.github/workflows/docs.yml` and the ref of
+the job `publish-docs` in `.github/workflows/release.yml` name `publish.yml@v0.13.0`. The new job
 below names the same ref. `task docs:pins:check` refuses a mismatch, as before.
 
 ### The docs config
@@ -153,7 +153,7 @@ A new job follows `module-publish-release`:
       contents: read
       packages: write
       id-token: write
-    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.12.0
+    uses: open-platform-model/docs-kit/.github/workflows/publish.yml@v0.13.0
     with:
       project: opm-controller
       mode: revision
@@ -388,7 +388,7 @@ Settled at Program design.
 
 Settled at Program design.
 
-- GitHub release of docs-kit, `opm-docs`, 0.7.1 to 0.12.0, known. Not a library of a package registry and not checked with a library sheet: it is the organisation's own tool, pinned by its release tag and checked against the checksums of the release. The trial in `evidence/01-docs-tool-trial/README.md` ran it.
+- GitHub release of docs-kit, `opm-docs`, 0.7.1 to 0.13.0, known. Not a library of a package registry and not checked with a library sheet: it is the organisation's own tool, pinned by its release tag and checked against the checksums of the release. The trial in `evidence/01-docs-tool-trial/README.md` ran it.
 
 ## Docs
 
@@ -403,7 +403,7 @@ Settled at Slices and tests.
 
 - A site page names the version of an OPM project through a placeholder, never as a number. Search `references/release-units.md` for "Versions on site pages", "release-please markers" and "A page names no core, catalog or cli version", and `references/docs-bundles.md` for "outside the release-please markers".
 - A revision is no longer always dispatched by hand: a module release starts one. Search `references/docs-bundles.md` for "dispatched by hand".
-- The docs-kit pin is 0.12.0. Search the comments of `.github/workflows/docs.yml` and `.github/workflows/release.yml` for "revision" and add what the new job does.
+- The docs-kit pin is 0.13.0. Search the comments of `.github/workflows/docs.yml` and `.github/workflows/release.yml` for "revision" and add what the new job does.
 
 ### Retired
 
@@ -423,7 +423,7 @@ Delivers: A build records the unit; The unit names a package of the release conf
 Seam: The docs config and the site pages; The docs bundle check
 Depends on: none
 Done when: `task dev:test` passes with the new tests, `task docs:bundle:check` passes, and `task docs:bundle` writes the module version of the release manifest into `units` of `out/opm-controller/manifest.json`.
-Evidence: `evidence/01-docs-tool-trial/README.md` (outside tool: `opm-docs` 0.12.0 on the pin and the unit); `evidence/01-docs-tool-trial/pins-units-workflow.diff` (the pin and the unit)
+Evidence: `evidence/01-docs-tool-trial/README.md` (outside tool: `opm-docs` 0.13.0 on the pin and the unit); `evidence/01-docs-tool-trial/pins-units-workflow.diff` (the pin and the unit)
 
 ### S2: A module release refreshes its version in the docs bundle
 
@@ -432,7 +432,7 @@ Seam: The release workflow file; The controller tag script
 May affect: hack/controller-module/manifest/workflows_test.go
 Depends on: S1
 Done when: `task dev:test` passes with the new tests, and `task docs:pins:check`, `task cascade:wiring:check`, `task workflows:scan` and `task workflows:scan:test` pass.
-Evidence: `evidence/01-docs-tool-trial/README.md` (outside tool: a local unit refresh of a published release with `opm-docs` 0.12.0, and the wiring check and the workflow scan on the planned workflow); `evidence/01-docs-tool-trial/pins-units-workflow.diff` (the job, the step and the script)
+Evidence: `evidence/01-docs-tool-trial/README.md` (outside tool: a local unit refresh of a published release with `opm-docs` 0.13.0, and the wiring check and the workflow scan on the planned workflow); `evidence/01-docs-tool-trial/pins-units-workflow.diff` (the job, the step and the script)
 
 ### S3: The install page takes the text that the owner chose, and add-registry-auth is archived
 

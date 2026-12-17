@@ -71,7 +71,9 @@ page of that trial:
   - `opm-docs check --project opm-controller`: `opm-docs check: opm-controller OK (10 pages)`, exit 0.
   - `opm-docs build --project opm-controller --out <scratch>`: exit 0, and `manifest.json` holds
     `"units": {"opm-controller-module": "0.2.2"}`.
-  - Not run with 0.13.0: `opm-docs revise --refresh-units`.
+  - The unit refresh, `opm-docs revise --refresh-units`, was not part of this run. It ran with
+    0.13.0 later, when the owner chose 0.13.0 as the pin: see the second run in
+    `../01-docs-tool-trial/README.md`.
 
 ## Facts of other repositories, read on 2026-12-17
 

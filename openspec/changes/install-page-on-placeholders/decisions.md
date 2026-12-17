@@ -34,12 +34,6 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 
 **Doubt:** The paragraph on the uninstall is the only place of the page that says what the option to remove finalizers leaves behind; a reader who looks for the uninstall on this page now finds only a link.
 
-### Which release of the docs tool does the repo pin?
-
-> 0.12.0, the first release that holds the placeholders, the units and the refresh
-
-**Doubt:** 0.13.0 is published now and also carries a dependency fix that 0.12.0 lacks, so the newer release may be the better pin; the owner is asked.
-
 ## Product design
 
 | Decision | Decided | By |
@@ -249,7 +243,7 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 | Test seam of the main specs after the archive: where do its tests go? | task openspec:check, the strict validation of every main spec and every change | agent |
 | Test seam of what GitHub and the site run: is it proven by a test? | Not proven by a test | agent |
 | Test seam of the commands of the page on a cluster: is it proven by a test? | Not proven by a test | agent |
-| Which release of the docs tool does the repo pin? | 0.12.0, the first release that holds the placeholders, the units and the refresh | agent |
+| Which release of the docs tool does the repo pin? | 0.13.0, the newest published release, with the trial run again with it | owner |
 
 ### How does a release of the controller module reach the docs bundle?
 
@@ -367,13 +361,13 @@ The ledger tool printed this file from questions.yaml. Do not edit it: the next 
 
 ### Which release of the docs tool does the repo pin?
 
-> 0.12.0, the first release that holds the placeholders, the units and the refresh
+> 0.13.0, the newest published release, with the trial run again with it
 
-**Why:** The trial of the plan ran the lint, the units and a unit refresh with 0.12.0, and only the lint and the build were run again with 0.13.0.
+**Why:** recommendation: It is the newest release, it holds the dependency fix, and the site moves to the same release.
 
 **Not chosen:**
 
-- 0.13.0, the newest published release: It was published on 2026-12-17, after the trial of this plan ran every part with 0.12.0; its feature changes only the pull that the site runs
+- 0.12.0, the first release that holds the placeholders, the units and the refresh: It lacks the dependency fix of 0.13.0, and the repo and the site run two releases of the tool
 
 ## Program design
 
