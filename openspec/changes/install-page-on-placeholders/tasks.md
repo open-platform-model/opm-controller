@@ -2,11 +2,11 @@
 
 ## 1. The docs bundle records the version of the controller module
 
-- [ ] 1.1 Tests in a new package `test/docs`: one test reads `docs-kit.cue`, `.release-please-manifest.json` and `release-please-config.json` and covers the scenarios "The unit names a package of the release config" and "A dropped unit is refused" (its failure names the unit `opm-controller-module`). One test reads `.opm-docs-version` and covers "The pinned release records units".
-- [ ] 1.2 The pin: `.opm-docs-version` holds `v0.13.0`, and the three refs of `.github/workflows/docs.yml` and the ref of the job `publish-docs` in `.github/workflows/release.yml` name `publish.yml@v0.13.0`. `task docs:pins:check` passes.
-- [ ] 1.3 `docs-kit.cue`: the bundle `opm-controller` declares `units: "opm-controller-module": key: "modules/opm_controller"`, with a comment that says that the site fills the module version of the install page from it. Change nothing else in the file.
-- [ ] 1.4 The scenario "A build records the unit" is checked with the pinned tool, not with a Go test: run `task docs:bundle` and read `out/opm-controller/manifest.json`: `units` holds `opm-controller-module` with the value that `.release-please-manifest.json` holds for `modules/opm_controller`.
-- [ ] 1.5 Gates: `task dev:fmt dev:vet dev:lint dev:test` and `task docs:bundle:check` pass. `git status` names no file under `modules/opm_controller/` and no file under `docs/site/`.
+- [x] 1.1 Tests in a new package `test/docs`: one test reads `docs-kit.cue`, `.release-please-manifest.json` and `release-please-config.json` and covers the scenarios "The unit names a package of the release config" and "A dropped unit is refused" (its failure names the unit `opm-controller-module`). One test reads `.opm-docs-version` and covers "The pinned release records units".
+- [x] 1.2 The pin: `.opm-docs-version` holds `v0.13.0`, and the three refs of `.github/workflows/docs.yml` and the ref of the job `publish-docs` in `.github/workflows/release.yml` name `publish.yml@v0.13.0`. `task docs:pins:check` passes.
+- [x] 1.3 `docs-kit.cue`: the bundle `opm-controller` declares `units: "opm-controller-module": key: "modules/opm_controller"`, with a comment that says that the site fills the module version of the install page from it. Change nothing else in the file.
+- [x] 1.4 The scenario "A build records the unit" is checked with the pinned tool, not with a Go test: run `task docs:bundle` and read `out/opm-controller/manifest.json`: `units` holds `opm-controller-module` with the value that `.release-please-manifest.json` holds for `modules/opm_controller`.
+- [x] 1.5 Gates: `task dev:fmt dev:vet dev:lint dev:test` and `task docs:bundle:check` pass. `git status` names no file under `modules/opm_controller/` and no file under `docs/site/`.
 
 ## 2. A module release refreshes its version in the docs bundle
 
