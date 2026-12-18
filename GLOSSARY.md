@@ -137,3 +137,7 @@ _Avoid_: soft failure, retryable error
 **Stalled failure**:
 A failure that repeating the reconcile cannot fix, such as invalid input or an unsupported artifact. The controller sets `Stalled=True`, waits for a spec or source change, and rechecks every 30 minutes.
 _Avoid_: permanent failure, hard failure, fatal
+
+**Core major mismatch**:
+A platform whose module or enabled catalog imports `opmodel.dev/core` at another major than the controller's kernel. The controller refuses it with reason `CoreMajorMismatch` and keeps the last good platform.
+_Avoid_: core skew, major skew, catalog incompatibility
