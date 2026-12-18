@@ -1,0 +1,11 @@
+{
+  "plan": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": ["contract", "assumption"],
+    "reason": "The change adds a reason to the Platform CRD, a public contract. Five choices of the agent (condition shape, message text, recheck, commit type) rest on no owner answer.",
+    "result": "approve",
+    "comments": [],
+    "datetime": "2026-12-18T20:49:06Z"
+  }
+}
