@@ -103,7 +103,7 @@ const (
 	// and builds the platform module).
 	GeneratedReason      = "Generated"      // Ready=True: the platform module was generated and built.
 	GenerateFailedReason = "GenerateFailed" // Ready=False: the module could not be written to disk.
-	BuildFailedReason    = "BuildFailed"    // Ready=False: a dependency did not resolve, the module did not build, or its contract inventory could not be read.
+	BuildFailedReason    = "BuildFailed"    // Ready=False: a dependency did not resolve, the module did not build for a reason other than a core major mismatch, or its contract inventory could not be read.
 	// CoreMajorMismatchReason: Ready=False, the kernel refused the platform because a module of it is built on another core major.
 	CoreMajorMismatchReason = "CoreMajorMismatch"
 

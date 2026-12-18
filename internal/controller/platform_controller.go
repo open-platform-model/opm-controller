@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/fluxcd/pkg/runtime/patch"
+	opmerrors "github.com/open-platform-model/library/opm/errors"
 	"github.com/open-platform-model/library/opm/helper/platformmodule"
 	"github.com/open-platform-model/library/opm/kernel"
 	corev1 "k8s.io/api/core/v1"
@@ -258,7 +259,8 @@ func (r *PlatformReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	// platform from (Kernel.Render requires Platform.Source).
 	p, err := r.Kernel.AcquirePlatformFromDir(ctx, dir)
 	if err != nil {
-		return r.failReconcile(ctx, patcher, &plat, status.BuildFailedReason, err, fmt.Sprintf("building platform module: %v", err))
+		reason, msg := platformBuildRefusal(err)
+		return r.failReconcile(ctx, patcher, &plat, reason, err, msg)
 	}
 
 	// The gate (enhancement 0015): the built platform's own contract
@@ -628,7 +630,14 @@ func claimContributionPredicate() predicate.Predicate {
 }
 
 // platformBuildRefusal maps a failed platform build to its Ready reason and
-// message. Compile-only stub: the code writer replaces the body.
+// message. A core major mismatch, which the kernel reports as a
+// *opmerrors.CoreMajorMismatchError, gets CoreMajorMismatch and the error's own
+// text, because that text names the modules and the cores. Any other build
+// failure gets BuildFailed and the generic build message.
 func platformBuildRefusal(err error) (reason string, message string) {
-	panic("not implemented")
+	var mismatch *opmerrors.CoreMajorMismatchError
+	if errors.As(err, &mismatch) {
+		return status.CoreMajorMismatchReason, mismatch.Error()
+	}
+	return status.BuildFailedReason, fmt.Sprintf("building platform module: %v", err)
 }
