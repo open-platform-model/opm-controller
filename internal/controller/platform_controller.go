@@ -626,3 +626,9 @@ func claimContributionPredicate() predicate.Predicate {
 		},
 	}
 }
+
+// platformBuildRefusal maps a failed platform build to its Ready reason and
+// message. Compile-only stub: the code writer replaces the body.
+func platformBuildRefusal(err error) (reason string, message string) {
+	panic("not implemented")
+}
