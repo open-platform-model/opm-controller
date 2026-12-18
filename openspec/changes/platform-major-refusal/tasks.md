@@ -10,7 +10,8 @@
 
 ## 2. Describe CoreMajorMismatch in the docs
 
-- [ ] 2.1 Rewrite the core major sentences of `docs/site/start/install-the-controller.md` (the Platform step and the move from the core 2 line) for `CoreMajorMismatch` and `PlatformNotReady`
-- [ ] 2.2 Add a `CoreMajorMismatch` row to `docs/site/diagnostics/controller-conditions.md`, and take the core major case out of the `BuildFailed` row
-- [ ] 2.3 Search all of `docs/` for other sentences that say a catalog on another core major gives `Generated`, `RenderFailed` or `BuildFailed`, and correct each
-- [ ] 2.4 Run `task docs:bundle:check` and the gates `task dev:fmt dev:vet dev:lint dev:test`
+- [ ] 2.1 Change the install page test in `test/docs/install_page_test.go` for the scenario "A catalog on another core major"
+- [ ] 2.2 Rewrite the core major sentences of `docs/site/start/install-the-controller.md` (the Platform step and the move from the core 2 line) for `CoreMajorMismatch` and `PlatformNotReady`
+- [ ] 2.3 Add a `CoreMajorMismatch` row to `docs/site/diagnostics/controller-conditions.md`, and take the core major case out of the `BuildFailed` row
+- [ ] 2.4 Search all of `docs/` for other sentences that say a catalog on another core major gives `Generated`, `RenderFailed` or `BuildFailed`, and correct each
+- [ ] 2.5 Run `task docs:bundle:check` and the gates `task dev:fmt dev:vet dev:lint dev:test`

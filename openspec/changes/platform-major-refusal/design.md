@@ -64,7 +64,8 @@ Settled at Architecture design.
 | The refusal in the Platform reconciler | Envtest specs of the Platform failure path in `internal/controller`, with a built `CoreMajorMismatchError` | The reason, the message without prefix, `Stalled=True`, the Warning event, the kept store record, `BuildFailed` for any other error | That the real kernel returns this error for a real catalog (the library tests cover it) | Kubernetes API: envtest. Kernel: not reached, the error is built |
 | The reason in the API list | Proven through The refusal in the Platform reconciler; `task controller-module:drift` checks the generated data | A stale CRD or stale module data | The words of the doc comment | none |
 | The specs | Not proven by a test | Checked by `openspec validate --strict` | Spec text has no runtime behaviour | none |
-| The docs pages | Not proven by a test | Checked by `task docs:bundle:check` | Site pages are text; the bundle check builds and lints them | none |
+| The install page | `test/docs/install_page_test.go`, run by `task dev:test` | The install page names `CoreMajorMismatch` for a catalog on another core major and no longer says `Generated`, `RenderFailed` or `BuildFailed` for it | The wording beyond the words the test reads | none |
+| The conditions page | Not proven by a test | Checked by `task docs:bundle:check` | No test reads the rows of the diagnostics page; the bundle check builds and lints it | none |
 
 ## Interface sheet
 
@@ -117,8 +118,8 @@ Evidence: none
 
 ### S2: Describe CoreMajorMismatch in the docs
 Delivers: A catalog on another core major
-Seam: The docs pages
-May affect: none
+Seam: The install page; The conditions page
+May affect: test/docs/install_page_test.go
 Depends on: S1
-Done when: `task docs:bundle:check` passes and the install page names `CoreMajorMismatch` for a catalog on another core major.
+Done when: the install page test holds the page to `CoreMajorMismatch` for a catalog on another core major, and `task docs:bundle:check` passes.
 Evidence: none

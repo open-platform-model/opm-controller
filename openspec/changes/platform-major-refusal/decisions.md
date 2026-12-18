@@ -150,12 +150,13 @@ The context tool printed this file from the log. Do not edit it: the next print 
 | Which parts does the change have? | Four parts: the refusal in the Platform reconciler, the reason in the status package and the API reason list, the specs, and the docs pages | agent |
 | Does the CRD and controller module data change? | Yes: the reason list in the Platform type doc comment regenerates the CRD and the module's generated CRD data in the same PR | agent |
 | Seam of the specs part | Not proven by a test: checked by openspec validate --strict | agent |
-| Seam of the docs part | Not proven by a test: checked by task docs:bundle:check | agent |
 | Seam of the reason in the API list | Proven through the reconciler seam and checked by task controller-module:drift | agent |
 | Test seam of the refusal: where do the tests of the CoreMajorMismatch refusal go? | Envtest specs on the failure path with a built error | owner |
 | Gap check of the seam map | No gap: the envtest seam catches the critical reason and each owner answer that says what the code does (reason name, message only, last good kept) | agent |
 | Which architecture answers of this run get a decision record? | None of these | owner |
 | Which new terms go into the glossary? | Core major mismatch | owner |
+| Design flaw in S2: where do the tests of the docs pages go, now that test/docs/install_page_test.go already tests the install page? | Through the existing install page test in test/docs | agent |
+| Seam of the docs part | The install page through test/docs/install_page_test.go; the conditions page not proven by a test, checked by task docs:bundle:check | agent |
 
 ### Which parts does the change have?
 
@@ -178,14 +179,6 @@ The context tool printed this file from the log. Do not edit it: the next print 
 > Not proven by a test: checked by openspec validate --strict
 
 **Why:** Spec text has no runtime behaviour.
-
----
-
-### Seam of the docs part
-
-> Not proven by a test: checked by task docs:bundle:check
-
-**Why:** Site pages are text; the bundle check builds and lints them.
 
 ---
 
@@ -234,6 +227,26 @@ The context tool printed this file from the log. Do not edit it: the next print 
 > Core major mismatch
 
 **Note:** The owner gave no note.
+
+---
+
+### Design flaw in S2: where do the tests of the docs pages go, now that test/docs/install_page_test.go already tests the install page?
+
+> Through the existing install page test in test/docs
+
+**Why:** The replaced seam was a choice of the agent; the existing test is the only seam that can hold the docs-bundle scenario.
+
+**Not chosen:**
+
+- Not proven by a test: Cannot be: the existing test fails on the new page
+
+---
+
+### Seam of the docs part
+
+> The install page through test/docs/install_page_test.go; the conditions page not proven by a test, checked by task docs:bundle:check
+
+**Why:** test/docs already holds the install page to the docs-bundle requirement; the conditions page has no such test.
 
 ## Program design
 
