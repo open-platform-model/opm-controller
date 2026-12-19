@@ -234,7 +234,7 @@ NAME      TYPE         READY   REASON      CONTROLLER
 cluster   kubernetes   True    Generated   v{{opm:opm-controller.version}}
 ```
 
-`READY` `False` with `BuildFailed` usually means a catalog version did not resolve. See [Controller conditions](/docs/diagnostics/controller-conditions/).
+`READY` `False` with `BuildFailed` usually means a catalog version did not resolve. `READY` `False` with `CoreMajorMismatch` means a catalog is built on another core major than the controller; set the Platform to a build on core 1 (step 3). See [Controller conditions](/docs/diagnostics/controller-conditions/).
 
 After an `opm` install, the CLI owns the controller's instance:
 

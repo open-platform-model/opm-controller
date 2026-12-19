@@ -494,11 +494,20 @@ it describes the package renders consume, alongside `status.registry`.
 A platform that builds but carries no readable inventory reports Ready=False
 with reason `BuildFailed`, and the message names the field the read failed on.
 
+A platform whose module or enabled catalog imports `opmodel.dev/core` at another
+major than the controller's kernel is refused with reason `CoreMajorMismatch`,
+not `BuildFailed`. The condition is stalled, a Warning event carries the
+reason, and the message is the library's error text, which names the module and
+both core majors. Like any failed build it keeps the last good package; a
+Platform that never built one holds none, so workloads wait at
+`PlatformNotReady`. The fix is to pin a build of the catalog on the controller's
+core major.
+
 ## Error reasons
 
 | Ready reason | Cause | Recovery |
 | --- | --- | --- |
-| `PlatformNotReady` | no platform module is recorded yet | automatic once the Platform is `Generated`; if the Platform's own Ready reason is `ContractCollisions`, `OverSubscribedContracts` or `ComparablePredicates`, its first generation was refused, so fix the platform per the contract gate above |
+| `PlatformNotReady` | no platform module is recorded yet | automatic once the Platform is `Generated`; if the Platform's own Ready reason is `ContractCollisions`, `OverSubscribedContracts` or `ComparablePredicates`, its first generation was refused, so fix the platform per the contract gate above; if it is `CoreMajorMismatch`, a catalog is on another core major than the controller, so pin a build of the catalog on the controller's core major |
 | `ResolutionFailed` | a module or package dependency that could not be acquired, a package that did not load, a registry fetch that failed in any phase of the render, a module identity mismatch, an unresolved platform demand, or a component no transformer matched | a registry fetch failure is automatic: it retries on the backoff (5 minute cap); an author defect in the package or an unclassified acquisition failure stalls until the input changes, as do an identity mismatch, a wrong kind, an invalid package and a missing required field; otherwise change the module or the platform's catalogs |
 | `SkewRefused` | catalog skew under `Refuse` | bump the platform pin or downgrade the module |
 | `DuplicateIdentities` | two rendered objects share one `apiVersion`, `kind`, `namespace` and `name`, so the last apply would silently overwrite the first | remove or rename one of the components the message names |
