@@ -106,7 +106,7 @@ The status package SHALL define the reason constants used on the Ready condition
 - **THEN** the reconciler marks `Ready=False` and `Reconciling=True` with reason `RenderTimedOut` and removes `Stalled`
 
 ### Requirement: The existing reason constants stay defined
-The status package SHALL define the reason constants used on the Ready condition beside the existing `ResolutionFailed`, `RenderFailed`, `PlatformNotReady` and the Platform reasons `Generated`, `BuildFailed`, `GenerateFailed`.
+The status package SHALL define the reason constants used on the Ready condition beside the existing `ResolutionFailed`, `RenderFailed`, `PlatformNotReady` and the Platform reasons `Generated`, `BuildFailed`, `CoreMajorMismatch`, `GenerateFailed`.
 
 #### Scenario: Reason constants available
 - **WHEN** code imports `internal/status`
