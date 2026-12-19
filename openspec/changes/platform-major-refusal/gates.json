@@ -15,5 +15,19 @@
       }
     ],
     "datetime": "2026-12-19T08:55:58Z"
+  },
+  "result": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": [
+      "fix-round",
+      "open-finding",
+      "changed-decision"
+    ],
+    "reason": "Verify needed three fix rounds, fourteen leads stay in the debt log, and the owner's answer on the restart sentence was replaced in verify by Correct it with the interval.",
+    "result": "approve",
+    "comments": [],
+    "commit": "8c1f816b1a6c7364945a45efaedaca018cddf5e1",
+    "datetime": "2026-12-19T18:31:46Z"
   }
 }
