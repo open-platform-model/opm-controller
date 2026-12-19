@@ -29,6 +29,53 @@ passes:
   - docs check ran, no lines, exit 0
   - docs check ran, no lines, exit 0
   - go.mod and go.sum unchanged; design Libraries section says none
+- number: 2
+  kind: full
+  base: main
+  rules: openspec/verify.md
+  from: 467822b08f9af72bff485ff12350b7672a26843b
+  to: 1659dd3f9f6a29b73fd34e3dd59f6bb1ab796bee
+  at: '2026-12-19T11:31:22Z'
+  ran:
+  - smell
+  - unasked
+  - code_review
+  - test
+  - check
+  - slice_check
+  - test_lock
+  - doc_examples
+  - retired_name
+  - removed_link
+  - scenario_line
+  - fails_when_line
+  - libraries
+  - past_commits
+  - decisions
+  - docs
+  - verify_rules
+  - openspec
+  notes:
+  - 'No CWE Top 25 weakness: the touched code reads fixed repo paths only; the two
+    docs pages change prose only.'
+  - Each code, API, glossary, docs and test behaviour of the diff maps to a requirement,
+    scenario, task or Docs line; RENDERING.md and the check step are answered
+  - 'Project rules: i2c.yaml repo.rules.commit, repo.rules.release, openspec/config.yaml
+    rules.design and rules.tasks, workspace STYLE.md and VOICE.md'
+  - i2c.yaml names no slice_check; not run
+  - i2c.yaml names no doc_examples; not run
+  - All decisions of decisions.md held by the diff; no Changed in the build section;
+    no decision contradicts the fix round answers
+  - Docs list items all present and true against the code except the restart sentence
+    (F30, F31); CHANGELOG.md and modules/opm_controller/CHANGELOG.md name BuildFailed
+    for an old catalog but are released history, left alone.
+  - 'Task hygiene: no delivery-operation task. Cleanliness: No dead code detected
+    (openspec-cleanup-change not loadable as a skill here; its repo SKILL.md was followed
+    in change-aware mode by hand, no sub-agent per the brief; platformBuildRefusal
+    replaces only an inline message, BuildFailedReason still in use, no stale core-major
+    text in docs/).'
+  - 10/10 tasks; 5 delta specs, 5 ADDED/MODIFIED requirements mapped to code and tests;
+    design followed; 1 warning
 findings:
 - id: F1
   pass: 1
@@ -209,4 +256,304 @@ findings:
   type: null
   route: test-first
   outcome: fixed
+  debt: null
+- id: F13
+  pass: 2
+  check: smell
+  kind: lead
+  cites: null
+  why: 'Possible Test Code Duplication: TestRestartCheckJudgesBothWordings copies
+    the table runner of TestCoreMajorCheckJudgesBothWordings line for line (`step
+    := pageStep{title: "Create the cluster Platform.", paragraphs: paragraphs(tc.text)}`
+    then the two `if tc.fails ...` branches), and only the check function differs,
+    so one helper that takes the check would hold both.'
+  where: test/docs/install_page_test.go:260
+  introduced_by: 8e077574
+  type: test
+  route: null
+  outcome: null
+  debt: D6
+- id: F14
+  pass: 2
+  check: smell
+  kind: lead
+  cites: null
+  why: 'Possible Comments smell: the doc comment says TestCoreMajorCheckJudgesBothWordings
+    "runs the check ... on two fixed steps", but the table holds four steps (three
+    that fail, one that passes), so the comment no longer matches the code.'
+  where: test/docs/install_page_test.go:143
+  introduced_by: acf5e93d
+  type: code
+  route: null
+  outcome: null
+  debt: D7
+- id: F15
+  pass: 2
+  check: smell
+  kind: lead
+  cites: null
+  why: 'Possible Mysterious Name: `restartParagraphHoldsAll(p)` does not say what
+    "all" is (no platform is held until the Platform builds, and a sentence on an
+    instance whose inputs change names `PlatformNotReady`); also the comment of `everyInstanceRe`
+    at line 458 ("unless the words whose follow") is hard to read.'
+  where: test/docs/install_page_test.go:496
+  introduced_by: 8e077574
+  type: code
+  route: null
+  outcome: null
+  debt: D8
+- id: F16
+  pass: 2
+  check: unasked
+  kind: answered
+  cites: build-report.md Fix round F6; design.md Docs Changed (rendering note)
+  why: The docs/RENDERING.md paragraph and PlatformNotReady clause on CoreMajorMismatch
+    were kept by the owner in fix round 1 (F6) and the design.md Docs list now names
+    them.
+  where: null
+  introduced_by: null
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F17
+  pass: 2
+  check: unasked
+  kind: answered
+  cites: build-report.md Fix round F7; design.md Docs Changed (check step)
+  why: The install page check-step sentence on CoreMajorMismatch was kept by the owner
+    in fix round 1 (F7) and the design.md Docs list now names it.
+  where: null
+  introduced_by: null
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F18
+  pass: 2
+  check: unasked
+  kind: lead
+  cites: null
+  why: The core 2 move paragraph still says each controller-managed instance reports
+    PlatformNotReady after the controller upgrade (a restart), which the owner's answer
+    Correct it everywhere and the restart bullet of the design.md Docs list limit
+    to an instance whose inputs change; the restart test reads only the Platform step,
+    so it does not catch this paragraph.
+  where: docs/site/start/install-the-controller.md:40
+  introduced_by: 8f46f1f4
+  type: docs
+  route: null
+  outcome: null
+  debt: D9
+- id: F19
+  pass: 2
+  check: code_review
+  kind: answered
+  cites: i2c.yaml repo.rules.commit.scope
+  why: 'Past commit a42b45e4 "docs: name CoreMajorMismatch in the rendering note and
+    the install check" has no scope; the owner kept it (Answer: past, keep).'
+  where: null
+  introduced_by: a42b45e4
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F20
+  pass: 2
+  check: code_review
+  kind: answered
+  cites: i2c.yaml repo.rules.commit.body
+  why: 'Past commit 9998bf16 "fix(controller): report a core major mismatch as CoreMajorMismatch"
+    has a body that restates the diff; the owner kept it (Answer: past, keep).'
+  where: null
+  introduced_by: 9998bf16
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F21
+  pass: 2
+  check: code_review
+  kind: finding
+  cites: 'i2c.yaml repo.rules.commit.body: no body; a body is only for a subtle reason
+    that the diff does not show, or context that would otherwise be lost'
+  why: 'Past commit f7cf8c63 "docs(openspec): plan the CoreMajorMismatch reason" has
+    a body ("Plan the change that gives a Platform on another core major its own Ready
+    reason, CoreMajorMismatch, and add the term to the glossary.") that restates the
+    diff and gives no subtle reason or lost context.'
+  where: openspec/changes/platform-major-refusal/proposal.md:1
+  introduced_by: f7cf8c63
+  type: null
+  route: past-commit
+  outcome: answered
+  debt: null
+- id: F22
+  pass: 2
+  check: code_review
+  kind: finding
+  cites: 'i2c.yaml repo.rules.commit.tests_commit: `test(<scope>): <what the tests
+    cover>`'
+  why: 'Past commit 3e93a91e "test(docs): wrap two long lines of the install page
+    test" is a tests commit (Tests-For: S2) whose description names the edit, not
+    what the tests cover.'
+  where: test/docs/install_page_test.go:1
+  introduced_by: 3e93a91e
+  type: null
+  route: past-commit
+  outcome: answered
+  debt: null
+- id: F23
+  pass: 2
+  check: code_review
+  kind: finding
+  cites: 'i2c.yaml repo.rules.commit.tests_commit: `test(<scope>): <what the tests
+    cover>`'
+  why: 'Past commit bfdbc396 "test(docs): name the scenario of the install page check
+    test" is a tests commit (Tests-For: verify) whose description names the edit,
+    not what the tests cover.'
+  where: test/docs/install_page_test.go:136
+  introduced_by: bfdbc396
+  type: null
+  route: past-commit
+  outcome: answered
+  debt: null
+- id: F24
+  pass: 2
+  check: code_review
+  kind: finding
+  cites: 'VOICE.md Adapt 8, Hedges only for real uncertainty: OPM hedges only where
+    the outcome genuinely varies, and states rules as rules'
+  why: The site page says an instance whose module is still on core 2 "can then report
+    `RenderFailed`", a hedge that the build report says was chosen because the outcome
+    was not traced in the code, not because the outcome varies.
+  where: docs/site/start/install-the-controller.md:40
+  introduced_by: 8f46f1f4
+  type: docs
+  route: docs
+  outcome: fixed
+  debt: null
+- id: F25
+  pass: 2
+  check: code_review
+  kind: finding
+  cites: 'openspec/config.yaml rules.design: MUST include "Research & Decisions" section
+    when exploration was done'
+  why: design.md has no "Research & Decisions" section (its "## Decisions" section
+    only points at decisions.md), although exploration was done (decisions.md records
+    the explored options), and every design archived in 2026-12 carries that section.
+  where: openspec/changes/platform-major-refusal/design.md:23
+  introduced_by: f7cf8c63
+  type: null
+  route: fix
+  outcome: fixed
+  debt: null
+- id: F26
+  pass: 2
+  check: code_review
+  kind: finding
+  cites: 'openspec/config.yaml rules.tasks: a task that adds tests names the scenarios
+    they cover; tasks update when new tasks are discovered'
+  why: The fix round added the scenario "A restart of the controller after a core
+    major refusal" to S2 and tests for it (TestRestartCheckJudgesBothWordings and
+    the restart subtest), but no task of section 2 names that scenario; task 2.1 names
+    only "A catalog on another core major".
+  where: openspec/changes/platform-major-refusal/tasks.md:13
+  introduced_by: 8e077574
+  type: null
+  route: fix
+  outcome: fixed
+  debt: null
+- id: F27
+  pass: 2
+  check: scenario_line
+  kind: finding
+  cites: 'scenario_line: Scenario line names a scenario'
+  why: 'The test at this line names ''Done when: ...'' after Scenario:, which is no
+    scenario of the change specs; it should name a real scenario name.'
+  where: internal/controller/platform_core_major_test.go:157
+  introduced_by: null
+  type: test
+  route: test-first
+  outcome: fixed
+  debt: null
+- id: F28
+  pass: 2
+  check: past_commits
+  kind: answered
+  cites: null
+  why: 'a42b45e4 kept by the owner: title has no scope'
+  where: null
+  introduced_by: null
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F29
+  pass: 2
+  check: past_commits
+  kind: answered
+  cites: null
+  why: '9998bf16 kept by the owner: body restates the diff'
+  where: null
+  introduced_by: null
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F30
+  pass: 2
+  check: docs
+  kind: finding
+  cites: 'internal/reconcile/inputs.go maySkip returns false when the age of lastAppliedInputs.renderedAt
+    is at least the interval (docs/RENDERING.md render skip: the interval bounds how
+    long a skip lasts); the restart sentence came in with 9b06e7fe and the docs-bundle
+    delta spec requirement of this change, so the spec scenario needs the same bound'
+  why: The sentence says that after a restart only an instance whose inputs change
+    reports PlatformNotReady and an unchanged instance keeps its last render, but
+    the CoreMajorMismatch refusal does not end by itself, so once --drift-render-interval
+    (default 30m) has passed since renderedAt an unchanged instance renders too and
+    reports PlatformNotReady.
+  where: docs/site/start/install-the-controller.md:86
+  introduced_by: 9b06e7fe
+  type: docs
+  route: test-first
+  outcome: fixed
+  debt: null
+- id: F31
+  pass: 2
+  check: docs
+  kind: finding
+  cites: 'internal/reconcile/inputs.go maySkip returns false when the age of lastAppliedInputs.renderedAt
+    is at least the interval (docs/RENDERING.md render skip: the interval bounds how
+    long a skip lasts); the restart sentence came in with 9b06e7fe and the docs-bundle
+    delta spec requirement of this change, so the spec scenario needs the same bound'
+  why: The sentence says that after a restart only an instance whose inputs change
+    reports PlatformNotReady and an unchanged instance keeps its last render, but
+    the CoreMajorMismatch refusal does not end by itself, so once --drift-render-interval
+    (default 30m) has passed since renderedAt an unchanged instance renders too and
+    reports PlatformNotReady.
+  where: docs/site/diagnostics/controller-conditions.md:51
+  introduced_by: 9b06e7fe
+  type: docs
+  route: test-first
+  outcome: fixed
+  debt: null
+- id: F32
+  pass: 2
+  check: openspec
+  kind: finding
+  cites: 'docs-bundle requirement ''The install page says what a catalog on another
+    core major shows'': After a restart of the controller, it SHALL say that only
+    an instance whose inputs change reports PlatformNotReady; owner answer ''Correct
+    it everywhere'''
+  why: 'WARNING (spec divergence): the core 2 move paragraph says that after the controller
+    upgrade, which restarts the controller, each controller-managed instance reports
+    PlatformNotReady, but the docs-bundle requirement says that after a restart only
+    an instance whose inputs change reports PlatformNotReady, and the owner asked
+    to correct the restart sentence everywhere.'
+  where: docs/site/start/install-the-controller.md:40
+  introduced_by: 8f46f1f4
+  type: docs
+  route: owner
+  outcome: answered
   debt: null

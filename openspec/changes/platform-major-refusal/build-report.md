@@ -103,3 +103,36 @@ Round 1, after verify pass 1.
 
 - Answer: past | a42b45e40b4feece30d85936b2c802655abf65eb | keep | title has no scope | 2026-12-19T11:31Z
 - Answer: past | 9998bf168b3c5be075ad9d308edb1a4499944561 | keep | body restates the diff | 2026-12-19T11:31Z
+
+## Fix round
+
+Round 2, after verify pass 2.
+
+| Finding | Check | Route | Outcome |
+| --- | --- | --- | --- |
+| F21 | code_review | past-commit | answered: the owner keeps `f7cf8c63` as it is |
+| F22 | code_review | past-commit | answered: the owner keeps `3e93a91e` as it is |
+| F23 | code_review | past-commit | answered: the owner keeps `bfdbc396` as it is |
+| F24 | code_review | docs | fixed in `2fc7ca40` |
+| F25 | code_review | fix | fixed in `e6057e90` (the Research & Decisions section of `design.md`) |
+| F26 | code_review | fix | fixed in `e6057e90` (task 2.1 names the restart scenario) |
+| F27 | scenario_line | test-first | fixed in `e6057e90` |
+| F30 | docs | test-first | fixed in `e6057e90` (spec edit and tests) and `2fc7ca40` (docs) |
+| F31 | docs | test-first | fixed in `2fc7ca40` |
+| F32 | openspec | owner | answered: the owner's answer "Correct it with the interval" changed the spec, which no longer limits `PlatformNotReady` to an instance whose inputs change, so the core 2 upgrade sentence agrees with it |
+
+- The owner's answer "Correct it with the interval" replaced the round 1 answer on the restart sentence: after a restart an unchanged instance skips its render only until `--drift-render-interval` has passed. The tests commit `e6057e90` carries the spec edit, the plan edits of F25 and F26, and `decisions.md` printed again. The restart page check was red on the old page for the right reason; the two table tests of the checks pass as guards.
+- No code writer ran: no finding needed a code change. The plan edits of F25 and F26 are change-folder text that the session wrote.
+- F31 has no test: the plan gives the conditions page no test.
+- F24: the instance's core major is not checked by the kernel, so its render fails at the first step that breaks, with `RenderFailed` or `ResolutionFailed`; the page now states the failure as a rule and names both reasons.
+- The mechanical sub-agent of pass 2 was started with a model named, against the flow rule; its result stands.
+- Commits of the round: `e6057e90` (tests, spec and plan edits), `2fc7ca40` (docs).
+- Questions to the owner: four, in one Inbox message; all answered with the recommended option.
+- Leads: F13 (D6), F14 (D7), F15 (D8), F18 (D9). The tests commit also renamed `restartParagraphHoldsAll` and corrected the doc comment of F14.
+- Test command: exit 0. Check command: exit 0 (62 OpenSpec items).
+
+### Answers
+
+- Answer: past | f7cf8c6332e06801b8dcd8aa954c26234282c2df | keep | body restates the diff | 2026-12-19T12:05Z
+- Answer: past | 3e93a91ed3069c3b99dce64dd6b81536af94d413 | keep | tests commit title names the edit | 2026-12-19T12:05Z
+- Answer: past | bfdbc396cacb87426f917361fcc5e3869039967b | keep | tests commit title names the edit | 2026-12-19T12:05Z
