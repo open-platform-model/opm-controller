@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-beta.14](https://github.com/open-platform-model/opm-controller/compare/v1.0.0-beta.13...v1.0.0-beta.14) (2026-12-19)
+
+
+### Bug Fixes
+
+* **controller:** give a core major mismatch its own Platform reason ([#390](https://github.com/open-platform-model/opm-controller/issues/390)) ([addab6a](https://github.com/open-platform-model/opm-controller/commit/addab6af6a41ea79422278bf0944fd4d6b73dcc1))
+* **deps:** bump library to v1.0.0-beta.15 ([#386](https://github.com/open-platform-model/opm-controller/issues/386)) ([236b580](https://github.com/open-platform-model/opm-controller/commit/236b580c0c9ede7b1c00411f4bc21b35e0a73c15))
+
 ## [1.0.0-beta.13](https://github.com/open-platform-model/opm-controller/compare/v1.0.0-beta.12...v1.0.0-beta.13) (2026-12-16)
 
 
