@@ -95,8 +95,9 @@ func TestInstallPageSaysWhatEachControllerLineNeeds(t *testing.T) {
 
 	t.Run("a restart of the controller after a core major refusal", func(t *testing.T) {
 		// Scenario: A restart of the controller after a core major refusal
-		// Fails when: the step that creates the Platform says that each or every instance reports
-		// PlatformNotReady after a restart, or does not say that only an instance whose inputs change does
+		// Fails when: the step that creates the Platform does not say of a restart that no platform is held
+		// until the Platform builds and that an instance reports PlatformNotReady on a change of inputs and once
+		// --drift-render-interval has passed, or says that an unchanged instance keeps its last render unbounded
 		step := findStep(t, steps, `whose title starts with "Create the cluster Platform"`,
 			titled("Create the cluster Platform"))
 		for _, problem := range restartProblems(step) {
@@ -141,8 +142,9 @@ func TestInstallPageSaysWhatEachControllerLineNeeds(t *testing.T) {
 }
 
 // TestCoreMajorCheckJudgesBothWordings runs the check of the subtest "a
-// catalog on another core major" on two fixed steps, so that the check itself
-// is held on both sides: the old wording fails, the new wording passes.
+// catalog on another core major" on four fixed steps, so that the check itself
+// is held on both sides: the three old or empty wordings fail, the new wording
+// passes.
 func TestCoreMajorCheckJudgesBothWordings(t *testing.T) {
 	// Scenario: A catalog on another core major
 	// Fails when: the install page check accepts a step that gives Generated, RenderFailed, BuildFailed or no reason
@@ -177,7 +179,8 @@ func TestCoreMajorCheckJudgesBothWordings(t *testing.T) {
 				"its message names the catalog and both core majors, " +
 				"and a running controller keeps the last good platform in use. " +
 				"After a restart of the controller no platform is held until the Platform builds again, " +
-				"and only an instance whose inputs change reports `PlatformNotReady`.",
+				"and an instance reports `PlatformNotReady` when its inputs change " +
+				"or once `--drift-render-interval` has passed.",
 			fails: false,
 		},
 	} {
@@ -196,34 +199,27 @@ func TestCoreMajorCheckJudgesBothWordings(t *testing.T) {
 
 // TestRestartCheckJudgesBothWordings runs the check of the subtest "a restart
 // of the controller after a core major refusal" on fixed steps, so that the
-// check itself is held on both sides of each edge.
+// check itself is held on both sides of each edge: each fact that the restart
+// paragraph must hold, and the bound in time of a skipped render.
 func TestRestartCheckJudgesBothWordings(t *testing.T) {
 	// Scenario: A restart of the controller after a core major refusal
-	// Fails when: the restart check accepts a step that says each, every or all instances report PlatformNotReady
-	// after a restart or that says nothing of a restart, or refuses a step that limits it to changed inputs
-	const refusal = "With an older build the Platform reports `READY` `False` with reason `CoreMajorMismatch`. "
+	// Fails when: the restart check accepts a step that leaves out the hold, PlatformNotReady, a change of inputs
+	// or --drift-render-interval, or keeps a render unbounded, or refuses a step that bounds it with the interval
+	const (
+		refusal = "With an older build the Platform reports `READY` `False` with reason `CoreMajorMismatch`. "
+		held    = "After a restart of the controller no platform is held until the Platform builds again, "
+		both    = "and an instance reports `PlatformNotReady` when its inputs change " +
+			"or once `--drift-render-interval` has passed."
+	)
 	for _, tc := range []struct {
 		name  string
 		text  string
 		fails bool
 	}{
 		{
-			name: "each instance reports PlatformNotReady after a restart",
-			text: refusal + "After a restart of the controller no platform is held, " +
-				"and each instance reports `PlatformNotReady`.",
-			fails: true,
-		},
-		{
-			name: "every instance reports PlatformNotReady after a restart",
-			text: refusal + "After a restart of the controller no platform is held until the Platform builds again, " +
-				"and every instance reports `PlatformNotReady`.",
-			fails: true,
-		},
-		{
-			name: "all instances report PlatformNotReady after a restart",
-			text: refusal + "After a restart of the controller no platform is held until the Platform builds again. " +
-				"Only an instance whose inputs change reports `PlatformNotReady`. " +
-				"Until then all instances report `PlatformNotReady`.",
+			name: "the current page wording, with no bound in time",
+			text: refusal + held + "and only an instance whose inputs change reports `PlatformNotReady`; " +
+				"an unchanged instance keeps its last render.",
 			fails: true,
 		},
 		{
@@ -232,28 +228,68 @@ func TestRestartCheckJudgesBothWordings(t *testing.T) {
 			fails: true,
 		},
 		{
-			name: "a restart with no word of the inputs that change",
-			text: refusal + "After a restart of the controller no platform is held until the Platform builds again, " +
-				"and an instance reports `PlatformNotReady`.",
+			name:  "every fact, but in a paragraph that speaks of no restart",
+			text:  refusal + "While the build is refused no platform is held until the Platform builds again, " + both,
 			fails: true,
 		},
 		{
-			name: "a restart with no word of how long no platform is held",
-			text: refusal + "After a restart of the controller no platform is held, " +
-				"and only an instance whose inputs change reports `PlatformNotReady`.",
+			name:  "a restart with no word of how long no platform is held",
+			text:  refusal + "After a restart of the controller no platform is held, " + both,
 			fails: true,
 		},
 		{
-			name: "only an instance whose inputs change reports PlatformNotReady",
-			text: refusal + "After a restart of the controller no platform is held until the Platform builds again, " +
-				"and only an instance whose inputs change reports `PlatformNotReady`; " +
-				"an unchanged instance skips its render.",
+			name: "a restart with no PlatformNotReady",
+			text: refusal + held + "and an instance renders when its inputs change " +
+				"or once `--drift-render-interval` has passed.",
+			fails: true,
+		},
+		{
+			name:  "a restart with no word of a change of inputs",
+			text:  refusal + held + "and an instance reports `PlatformNotReady` once `--drift-render-interval` has passed.",
+			fails: true,
+		},
+		{
+			name:  "a restart with no word of the drift-render interval",
+			text:  refusal + held + "and an instance reports `PlatformNotReady` when its inputs change.",
+			fails: true,
+		},
+		{
+			name: "the drift-render interval only in another paragraph",
+			text: refusal + held + "and an instance reports `PlatformNotReady` when its inputs change.\n\n" +
+				"The flag `--drift-render-interval` sets how often an unchanged instance renders.",
+			fails: true,
+		},
+		{
+			name:  "a restart with every fact",
+			text:  refusal + held + both,
 			fails: false,
 		},
 		{
-			name: "each instance whose inputs change reports PlatformNotReady",
-			text: refusal + "After a restart of the controller no platform is held until the Platform builds again. " +
-				"Each instance whose inputs change reports `PlatformNotReady`.",
+			name:  "every fact, and an unchanged instance keeps its last render with no bound",
+			text:  refusal + held + both + " An unchanged instance keeps its last render.",
+			fails: true,
+		},
+		{
+			name: "every fact, and an unchanged instance keeps its last render until the interval",
+			text: refusal + held + both +
+				" An unchanged instance keeps its last render until `--drift-render-interval` has passed.",
+			fails: false,
+		},
+		{
+			name:  "every fact, and an unchanged instance skips its render with no bound",
+			text:  refusal + held + both + " An unchanged instance skips its render.",
+			fails: true,
+		},
+		{
+			name: "every fact, and an unchanged instance skips its render until the interval",
+			text: refusal + held + both +
+				" An unchanged instance skips its render until `--drift-render-interval` has passed.",
+			fails: false,
+		},
+		{
+			name: "every instance reports PlatformNotReady once the interval has passed",
+			text: refusal + held + both +
+				" Once `--drift-render-interval` has passed, every instance reports `PlatformNotReady`.",
 			fails: false,
 		},
 	} {
@@ -455,54 +491,51 @@ func coreMajorProblems(step pageStep) []string {
 	return problems
 }
 
-// everyInstanceRe matches words that speak of each, every or all instances,
-// unless the words whose follow, which limit them to some instances.
-var everyInstanceRe = regexp.MustCompile(`(?i)\b(each|every|all)\s+instances?\b(\s+whose\b)?`)
+// unboundedRenderRe matches words that say an instance keeps its last render
+// or skips its render.
+var unboundedRenderRe = regexp.MustCompile(`(?i)\b(keeps?|skips?)\s+its\s+(last\s+)?render\b`)
+
+// driftRenderInterval is the flag that bounds how long an unchanged instance
+// skips its render.
+const driftRenderInterval = "`--drift-render-interval`"
 
 // restartProblems returns what step gets wrong about a restart of the
 // controller after a core major refusal: no paragraph that speaks of a restart
 // and says that no platform is held until the Platform builds and that an
-// instance whose inputs change reports `PlatformNotReady`, or a sentence that
-// says each, every or all instances report `PlatformNotReady`.
+// instance reports `PlatformNotReady` on a change of its inputs and once
+// `--drift-render-interval` has passed, or a sentence that says an instance
+// keeps its last render or skips its render and names no
+// `--drift-render-interval`.
 func restartProblems(step pageStep) []string {
 	var problems []string
 	told := false
 	for _, p := range step.paragraphs {
-		if strings.Contains(strings.ToLower(p), "restart") && restartParagraphHoldsAll(p) {
+		if strings.Contains(strings.ToLower(p), "restart") && namesTheHoldAndBothRenderTriggers(p) {
 			told = true
 		}
 		for _, s := range sentences(p) {
-			if !strings.Contains(s, "`PlatformNotReady`") {
-				continue
-			}
-			for _, m := range everyInstanceRe.FindAllStringSubmatch(s, -1) {
-				if m[2] == "" {
-					problems = append(problems,
-						fmt.Sprintf("says that %q report `PlatformNotReady`, with no limit to changed inputs: %q", m[0], s))
-				}
+			if m := unboundedRenderRe.FindString(s); m != "" && !strings.Contains(s, driftRenderInterval) {
+				problems = append(problems,
+					fmt.Sprintf("says that an instance %q with no bound in time (no %s): %q", m, driftRenderInterval, s))
 			}
 		}
 	}
 	if !told {
 		problems = append(problems, "no paragraph says of a restart of the controller that no platform is held "+
-			"until the Platform builds and that an instance whose inputs change reports `PlatformNotReady`")
+			"until the Platform builds and that an instance reports `PlatformNotReady` when its inputs change "+
+			"or once "+driftRenderInterval+" has passed")
 	}
 	return problems
 }
 
-// restartParagraphHoldsAll reports whether p says that no platform is held
-// until the Platform builds, and names `PlatformNotReady` in a sentence on an
-// instance whose inputs change.
-func restartParagraphHoldsAll(p string) bool {
-	if !strings.Contains(p, "no platform is held until the Platform builds") {
-		return false
-	}
-	for _, s := range sentences(p) {
-		if strings.Contains(s, "whose inputs change") && strings.Contains(s, "`PlatformNotReady`") {
-			return true
-		}
-	}
-	return false
+// namesTheHoldAndBothRenderTriggers reports whether p says that no platform
+// is held until the Platform builds, and names `PlatformNotReady`, a change of
+// inputs and `--drift-render-interval`.
+func namesTheHoldAndBothRenderTriggers(p string) bool {
+	return strings.Contains(p, "no platform is held until the Platform builds") &&
+		strings.Contains(p, "`PlatformNotReady`") &&
+		strings.Contains(p, "inputs change") &&
+		strings.Contains(p, driftRenderInterval)
 }
 
 // speaksOfAnOlderBuild reports whether s speaks of a build of the catalog on

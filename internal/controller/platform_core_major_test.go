@@ -154,7 +154,10 @@ var _ = Describe("Platform Controller core major refusal", func() {
 		})
 
 		It("refuses with Ready=False, Stalled=True, the reason, the error text, a Warning event and the earlier store record", func() {
-			// Scenario: Done when: an envtest spec that feeds a built CoreMajorMismatchError to the Platform failure path sees Ready=False, Stalled=True, reason CoreMajorMismatch, the error text as the message, a Warning event and the earlier store record
+			// Scenario: A catalog on another core major is refused with its own reason
+			// Done when: an envtest spec that feeds a built CoreMajorMismatchError to the Platform failure path
+			// sees Ready=False, Stalled=True, reason CoreMajorMismatch, the error text as the message,
+			// a Warning event and the earlier store record
 			// Fails when: any of the six outcomes is missing: Ready not False, Stalled not True, another reason, a prefixed message, no Warning event, or the last good record dropped.
 			store := platformstore.NewStore()
 			lastGood := generatedMarker(7)

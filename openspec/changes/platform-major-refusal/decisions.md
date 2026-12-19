@@ -34,6 +34,14 @@ The context tool printed this file from the log. Do not edit it: the next print 
 
 **Doubt:** A long message with several modules after 'also' may be cut by tools that show only the first line.
 
+## Changed in the build
+
+### Correct the restart sentence again, with the drift-render interval?
+
+- **Before:** Correct it everywhere
+- **Now:** Correct it with the interval
+- **Decided by:** owner
+
 ## Product design
 
 | Decision | Decided | By |
@@ -47,6 +55,11 @@ The context tool printed this file from the log. Do not edit it: the next print 
 | Which recheck does a core major refusal use? | The existing classification: short recheck only when a typed registry failure is inside | agent |
 | Which commit type does the change take? | fix, with no breaking mark | agent |
 | What does the moved library pin mean for the design? | Nothing changes: the move is the merge of PR 386 that the owner chose | agent |
+| Past commit a42b45e4 has no scope in its title: keep it as it is? | Keep it as it is | owner |
+| Past commit 9998bf16 has a body that restates the diff: keep it as it is? | Keep it as it is | owner |
+| Keep the new CoreMajorMismatch paragraph and PlatformNotReady clause in docs/RENDERING.md? | Keep it, and add it to the plan's Docs list | owner |
+| Keep the new CoreMajorMismatch sentence in the check step of the install page? | Keep it, and add it to the plan's Docs list | owner |
+| Correct the restart sentence again, with the drift-render interval? | Correct it with the interval | owner |
 
 ### Is this fix part of an enhancement in the opm-enhancements store?
 
@@ -136,6 +149,66 @@ The context tool printed this file from the log. Do not edit it: the next print 
 > Nothing changes: the move is the merge of PR 386 that the owner chose
 
 **Why:** The design already builds on main with the bump.
+
+---
+
+### Past commit a42b45e4 has no scope in its title: keep it as it is?
+
+> Keep it as it is
+
+**Why:** 
+
+**Not chosen:**
+
+- Stop: The finding stays open and blocks Ship
+
+---
+
+### Past commit 9998bf16 has a body that restates the diff: keep it as it is?
+
+> Keep it as it is
+
+**Why:** 
+
+**Not chosen:**
+
+- Stop: The finding stays open and blocks Ship
+
+---
+
+### Keep the new CoreMajorMismatch paragraph and PlatformNotReady clause in docs/RENDERING.md?
+
+> Keep it, and add it to the plan's Docs list
+
+**Why:** 
+
+**Not chosen:**
+
+- Remove it: The rendering note then misses a Platform reason
+
+---
+
+### Keep the new CoreMajorMismatch sentence in the check step of the install page?
+
+> Keep it, and add it to the plan's Docs list
+
+**Why:** 
+
+**Not chosen:**
+
+- Remove it: A reader who sees the reason at the check finds no word on it there
+
+---
+
+### Correct the restart sentence again, with the drift-render interval?
+
+> Correct it with the interval
+
+**Why:** 
+
+**Not chosen:**
+
+- Go back to each instance: Hides the window in which an unchanged instance still looks ready
 
 ### Critical behaviours
 

@@ -20,9 +20,27 @@ The `PlatformReconciler` calls `AcquirePlatformFromDir` and sends every error to
 - No change to the detection, which the library owns and tests.
 - No change to ModuleInstance or ModulePackage reasons.
 
-## Decisions
+## Research & Decisions
 
-See `decisions.md`.
+The full log of each decision, with its options and who decided, is in `decisions.md`.
+
+### The reason of a core major refusal
+**Context**: The Platform reported Ready=True Generated when its catalog was on another core major. Library v1.0.0-beta.15 now refuses such a platform with `*errors.CoreMajorMismatchError`.
+**Explored**: The names `CoreMajorMismatch`, `CatalogCoreMajorMismatch` (wrong when the platform module itself is on another major) and `CoreMajorRefused` (a new word beside the library's "mismatch"); the majors in the condition message only, or also in a new status field.
+**Decision**: A reason of its own, `CoreMajorMismatch`, with the modules and the majors in the condition message only.
+**Rationale**: An operator and a portal can tell the refusal from a build failure by the reason alone, and the message already names the catalog and both majors.
+
+### Where the refusal is tested
+**Context**: A real catalog on core 2 needs a registry in the envtest suite.
+**Explored**: Where the seam of the refusal lies: the library detects the mismatch, and the controller routes the error to a reason.
+**Decision**: Envtest specs on the failure path with a built error.
+**Rationale**: The library owns and tests the detection; the controller owns only the routing of the error.
+
+### What a restart shows
+**Context**: The install page must say what an operator sees after a controller restart while the Platform is refused.
+**Explored**: The render skip in `internal/reconcile/inputs.go` and `docs/RENDERING.md`.
+**Decision**: An instance reports `PlatformNotReady` when its inputs change, or at the latest once `--drift-render-interval` has passed.
+**Rationale**: The skip lasts only until the interval since the last render has passed.
 
 ## Reconcile phase impact
 
@@ -53,7 +71,7 @@ func platformBuildRefusal(err error) (string, string) {
 
 - A message with several modules is long. Tools that show one line may cut it. The first module and both majors come first.
 - The library diagnostics page says that the controller reports `BuildFailed` with a prefix. It needs a follow-up in the library after this change ships.
-- After a controller restart, no last good platform exists until the Platform builds. An instance whose inputs change reports `PlatformNotReady`; an unchanged instance skips its render, because `status.packageIdentity` survives. The install page says so.
+- After a controller restart, no last good platform exists until the Platform builds. An instance reports `PlatformNotReady` at its next render: when its inputs change, or at the latest once `--drift-render-interval` (default `30m`) has passed since its last render. Until then an unchanged instance skips its render, because `status.packageIdentity` survives. The install page says so.
 
 ## Seam map
 
@@ -99,7 +117,7 @@ Settled at Slices and tests.
 - The `BuildFailed` row no longer covers a core major refusal. Search for `BuildFailed` in `docs/site/diagnostics/controller-conditions.md`.
 - The rendering note says that a platform on another core major is refused with `CoreMajorMismatch`, not `BuildFailed`, and the `PlatformNotReady` row names that refusal. Search for `CoreMajorMismatch` in `docs/RENDERING.md`.
 - The check step names `CoreMajorMismatch` beside the other reasons of a Platform that is not ready. Search for `CoreMajorMismatch` in the check step of `docs/site/start/install-the-controller.md`.
-- After a restart of the controller, only an instance whose inputs change reports `PlatformNotReady`. Search for `restart` in `docs/site/start/install-the-controller.md` and `docs/site/diagnostics/controller-conditions.md`.
+- After a restart of the controller, an instance reports `PlatformNotReady` when its inputs change or once `--drift-render-interval` has passed. Search for `restart` in `docs/site/start/install-the-controller.md` and `docs/site/diagnostics/controller-conditions.md`.
 
 ### Retired
 
