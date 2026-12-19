@@ -77,3 +77,29 @@ Check command: `task check:commit`, passed at each code commit and after the doc
 | Set-up | 97.2 |
 | Whole suite and docs | 95 |
 | Whole suite and docs | 106.7 |
+
+## Fix round
+
+Round 1, after verify pass 1.
+
+| Finding | Check | Route | Outcome |
+| --- | --- | --- | --- |
+| F1 | code_review | past-commit | answered: the owner keeps `a42b45e4` as it is |
+| F2 | code_review | past-commit | answered: the owner keeps `9998bf16` as it is |
+| F6 | unasked | owner | answered: the owner keeps the `docs/RENDERING.md` text; the Docs list of `design.md` names it |
+| F7 | unasked | owner | answered: the owner keeps the check step sentence; the Docs list of `design.md` names it |
+| F9 | scenario_line | test-first | fixed in `bfdbc396` |
+| F10 | fails_when_line | test-first | fixed in `bfdbc396` |
+| F12 | docs | test-first | fixed in `8e077574` (spec edit and tests) and `9b06e7fe` (docs) |
+
+- F12 records the owner's answer "Correct it everywhere" on the restart sentence (lead F8, debt D4). The answer changed the docs-bundle delta spec: the requirement now says that after a restart only an instance whose inputs change reports `PlatformNotReady`, with the new scenario "A restart of the controller after a core major refusal" in S2. The tests commit `8e077574` carries the spec edit. The new page check was red on the old page for the right reason; the two table tests of the checks pass as guards.
+- F12 needed no code writer: the fix is in docs only, and a code writer changes no doc.
+- Commits of the round: `bfdbc396` (tests), `8e077574` (spec edit and tests), `9b06e7fe` (docs).
+- Questions to the owner: five, in one Inbox message; all answered with the recommended option.
+- Leads: F3 (D1), F4 (D2), F5 (D3), F11 (D5). F8 (D4) became F12.
+- Test command: exit 0. Check command: exit 0 (62 OpenSpec items).
+
+### Answers
+
+- Answer: past | a42b45e40b4feece30d85936b2c802655abf65eb | keep | title has no scope | 2026-12-19T11:31Z
+- Answer: past | 9998bf168b3c5be075ad9d308edb1a4499944561 | keep | body restates the diff | 2026-12-19T11:31Z

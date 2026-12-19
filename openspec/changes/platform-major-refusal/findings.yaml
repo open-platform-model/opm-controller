@@ -1,0 +1,212 @@
+passes:
+- number: 1
+  kind: full
+  base: main
+  rules: openspec/verify.md
+  from: 467822b08f9af72bff485ff12350b7672a26843b
+  to: 32c8056224b64f2e920f7c2c8e69de1225a9a89e
+  at: '2026-12-19T09:09:34Z'
+  ran:
+  - code_review
+  - smell
+  - unasked
+  - test
+  - decisions
+  - docs
+  - check
+  - test_lock
+  - retired_name
+  - removed_link
+  - scenario_line
+  - fails_when_line
+  - libraries
+  - verify_rules
+  - past_commits
+  - openspec
+  notes:
+  - 'Project rules: i2c.yaml repo.rules.written_standards, repo.rules.decision_records,
+    repo.rules.commit'
+  - docs check ran, no lines, exit 0
+  - docs check ran, no lines, exit 0
+  - go.mod and go.sum unchanged; design Libraries section says none
+findings:
+- id: F1
+  pass: 1
+  check: code_review
+  kind: finding
+  cites: 'i2c.yaml repo.rules.commit.scope: a scope always; leave it out only when
+    the change spans the whole repo'
+  why: 'Past commit a42b45e4 "docs: name CoreMajorMismatch in the rendering note and
+    the install check" has no scope, but it changes only docs/RENDERING.md and one
+    site page, not the whole repo.'
+  where: docs/RENDERING.md:497
+  introduced_by: a42b45e4
+  type: null
+  route: past-commit
+  outcome: answered
+  debt: null
+- id: F2
+  pass: 1
+  check: code_review
+  kind: finding
+  cites: 'i2c.yaml repo.rules.commit.body: no body; a body is only for a subtle reason
+    that the diff does not show, or context that would otherwise be lost'
+  why: 'Past commit 9998bf16 "fix(controller): report a core major mismatch as CoreMajorMismatch"
+    has a body that restates what the diff shows (the new reason and that other failures
+    keep BuildFailed), with no subtle reason or lost context.'
+  where: internal/controller/platform_controller.go:262
+  introduced_by: 9998bf16
+  type: null
+  route: past-commit
+  outcome: answered
+  debt: null
+- id: F3
+  pass: 1
+  check: smell
+  kind: lead
+  cites: null
+  why: 'Possible Sensitive Equality: `Expect(msg).To(HavePrefix("catalog module opmodel.dev/catalogs/opm@v4
+    4.8.0"))`, repeated at lines 101, 114 and 195, pins the wording of the library
+    CoreMajorMismatchError.Error format, so a small wording change in the library
+    breaks four controller specs that already check `Equal(built.Error())`.'
+  where: internal/controller/platform_core_major_test.go:85
+  introduced_by: 5d779875
+  type: test
+  route: null
+  outcome: null
+  debt: D1
+- id: F4
+  pass: 1
+  check: smell
+  kind: lead
+  cites: null
+  why: 'Possible Eager Test and Duplicate Assert: the spec "refuses with Ready=False,
+    Stalled=True, the reason, the error text, a Warning event and the earlier store
+    record" checks six outcomes in one spec, and its store checks (`Expect(held.Platform).To(BeIdenticalTo(lastGood.Platform))`,
+    `Expect(store.Identity()).To(Equal(platformIdentity(7)))`) repeat in the spec
+    "keeps the last good platform through a core major refusal" at line 216.'
+  where: internal/controller/platform_core_major_test.go:156
+  introduced_by: 5d779875
+  type: test
+  route: null
+  outcome: null
+  debt: D2
+- id: F5
+  pass: 1
+  check: smell
+  kind: lead
+  cites: null
+  why: 'Possible Test Code Duplication of production wiring: `refuseBuild` copies
+    the two lines of Reconcile (`reason, msg := platformBuildRefusal(buildErr)` then
+    `r.failReconcile(...)`), so the envtest specs still pass if Reconcile stops routing
+    the AcquirePlatformFromDir error through platformBuildRefusal.'
+  where: internal/controller/platform_core_major_test.go:68
+  introduced_by: 5d779875
+  type: test
+  route: null
+  outcome: null
+  debt: D3
+- id: F6
+  pass: 1
+  check: unasked
+  kind: finding
+  cites: design.md Docs section (New and Changed name only install-the-controller.md
+    and controller-conditions.md), tasks.md 2.1 to 2.5 (2.4 asks only to correct sentences
+    that say Generated, RenderFailed or BuildFailed; RENDERING.md had none), Slices
+    S2 Seam (install page, conditions page), delta specs docs-bundle and the four
+    others
+  why: docs/RENDERING.md gains a new paragraph on the CoreMajorMismatch refusal and
+    a CoreMajorMismatch recovery clause in the PlatformNotReady row, and no part of
+    the plan asks for a change to that file.
+  where: docs/RENDERING.md:497
+  introduced_by: a42b45e4
+  type: docs
+  route: owner
+  outcome: answered
+  debt: null
+- id: F7
+  pass: 1
+  check: unasked
+  kind: finding
+  cites: tasks.md 2.2 (names only the Platform step and the move from the core 2 line),
+    2.4 (asks only to correct wrong sentences; the BuildFailed sentence there was
+    not wrong), design.md Docs section Changed (Platform step and core 2 move), docs-bundle
+    delta spec scenario A catalog on another core major (the step that creates the
+    Platform)
+  why: The verify section of the install page gains a sentence that names CoreMajorMismatch
+    and its fix, and no part of the plan asks for a change outside the Platform step
+    and the move from the core 2 line.
+  where: docs/site/start/install-the-controller.md:237
+  introduced_by: a42b45e4
+  type: docs
+  route: owner
+  outcome: answered
+  debt: null
+- id: F8
+  pass: 1
+  check: docs
+  kind: lead
+  cites: null
+  why: The new sentence says each instance reports PlatformNotReady after a controller
+    restart, but docs/RENDERING.md says an unchanged object skips its render after
+    a restart (status.packageIdentity survives) and reaches PlatformNotReady only
+    once its inputs change or the drift-render interval ends; the same claim is in
+    docs/site/diagnostics/controller-conditions.md line 51.
+  where: docs/site/start/install-the-controller.md:86
+  introduced_by: 32c8056224b64f2e920f7c2c8e69de1225a9a89e
+  type: docs
+  route: null
+  outcome: null
+  debt: D4
+- id: F9
+  pass: 1
+  check: scenario_line
+  kind: finding
+  cites: 'Each test the change adds carries a Scenario: line before its first statement'
+  why: The added test TestCoreMajorCheckJudgesBothWordings has no Scenario line before
+    its first statement.
+  where: test/docs/install_page_test.go:135
+  introduced_by: acf5e93d
+  type: test
+  route: test-first
+  outcome: fixed
+  debt: null
+- id: F10
+  pass: 1
+  check: fails_when_line
+  kind: finding
+  cites: 'Each test the change adds carries a Fails when: line'
+  why: The added test TestCoreMajorCheckJudgesBothWordings has no Fails when line.
+  where: test/docs/install_page_test.go:135
+  introduced_by: acf5e93d
+  type: test
+  route: test-first
+  outcome: fixed
+  debt: null
+- id: F11
+  pass: 1
+  check: openspec
+  kind: lead
+  cites: null
+  why: 'Code pattern deviation: the controller imports library opm/errors as opmerrors,
+    while every other Go file in the repo, the new test included, uses the alias oerrors.'
+  where: internal/controller/platform_controller.go:29
+  introduced_by: null
+  type: code
+  route: null
+  outcome: null
+  debt: D5
+- id: F12
+  pass: 1
+  check: docs
+  kind: finding
+  cites: 'The owner''s answer to q-7468c913: Correct it everywhere'
+  why: The install page and the conditions page say that each instance reports PlatformNotReady
+    after a restart, but an unchanged instance skips its render because status.packageIdentity
+    survives (docs/RENDERING.md, the render skip).
+  where: docs/site/start/install-the-controller.md:86
+  introduced_by: null
+  type: null
+  route: test-first
+  outcome: fixed
+  debt: null
