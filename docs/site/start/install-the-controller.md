@@ -83,7 +83,7 @@ The controller is the OPM module `opmodel.dev/modules/opm_controller`; each modu
    kubectl apply -f platform.yaml
    ```
 
-   `{{opm:catalog-opm.version}}` is the newest build of the opm catalog. Any published build from `4.9.0` on works, and the [opm catalog](/catalogs/opm/4/) page lists them. The controller builds on core 1, and an older build of the catalog is on core 2. With an older build the Platform reports `READY` `False` with reason `CoreMajorMismatch`, and its message names the catalog and both core majors. A running controller keeps the last good platform in use. After a restart of the controller no platform is held, and each instance reports `PlatformNotReady`. See [controller conditions](/docs/diagnostics/controller-conditions/).
+   `{{opm:catalog-opm.version}}` is the newest build of the opm catalog. Any published build from `4.9.0` on works, and the [opm catalog](/catalogs/opm/4/) page lists them. The controller builds on core 1, and an older build of the catalog is on core 2. With an older build the Platform reports `READY` `False` with reason `CoreMajorMismatch`, and its message names the catalog and both core majors. A running controller keeps the last good platform in use. After a restart of the controller no platform is held until the Platform builds again, and only an instance whose inputs change reports `PlatformNotReady`; an unchanged instance keeps its last render. See [controller conditions](/docs/diagnostics/controller-conditions/).
 
    `cluster` is the only valid name. See [Platforms and catalogs](/docs/concepts/platforms-and-catalogs/).
 
