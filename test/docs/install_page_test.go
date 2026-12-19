@@ -133,6 +133,9 @@ func TestInstallPageSaysWhatEachControllerLineNeeds(t *testing.T) {
 // catalog on another core major" on two fixed steps, so that the check itself
 // is held on both sides: the old wording fails, the new wording passes.
 func TestCoreMajorCheckJudgesBothWordings(t *testing.T) {
+	// Scenario: A catalog on another core major
+	// Fails when: the install page check accepts a step that gives Generated, RenderFailed, BuildFailed or no reason
+	// for an older build, or refuses a step that gives CoreMajorMismatch
 	for _, tc := range []struct {
 		name  string
 		text  string
