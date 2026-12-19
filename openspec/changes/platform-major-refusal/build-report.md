@@ -1,0 +1,79 @@
+# Build report
+
+Base: main
+
+## Slices
+
+### S1: Refuse a core major mismatch with its own reason
+
+- `5d779875` test(controller): cover the CoreMajorMismatch refusal
+- `9998bf16` fix(controller): report a core major mismatch as CoreMajorMismatch
+
+### S2: Describe CoreMajorMismatch in the docs
+
+- `acf5e93d` test(docs): hold the install page to CoreMajorMismatch
+- `3e93a91e` test(docs): wrap two long lines of the install page test
+- `8f46f1f4` docs(site): describe the CoreMajorMismatch reason
+
+Plan commits during the build: `130cb3a3` docs(openspec): prove the install page of S2 by its test (`Refine-Of: S2`), `cb776a03` docs(openspec): record the plan gate of the S2 refine.
+
+## Assumptions
+
+- S1 test writer. How do the specs reach the reconciler when the kernel is a concrete type? Through a test helper that sends the error through `platformBuildRefusal` and `failReconcile`, as the call site does. So the specs do not prove the real call site. The session checked by hand that `Reconcile` calls `platformBuildRefusal` where `AcquirePlatformFromDir` fails.
+- S1 test writer. Which recheck does a bare mismatch get? The stalled interval, from the decision on the recheck. No test covers a transient cause inside a mismatch.
+- S1 test writer. How do the tests name the reason? By its literal, `CoreMajorMismatch`, because the string is the public contract.
+- S1 code writer. Should the API comment name the fix? Yes: a short hint for a site reader to pin a version built on the controller's core major.
+- S1 code writer. Why stage the regenerated files? `task controller-module:drift` compares `config/` with the git index.
+- S2 test writer. Can a sentence about an older build name `Generated`, `RenderFailed` or `BuildFailed` in a negation? No: the test reads the scenario strictly.
+- S2 test writer. Is the restart half of the docs-bundle requirement (no platform held, instances report `PlatformNotReady`) tested? No: no test reads it.
+- S2 code writer. Can the core 2 move paragraph keep "can then report `RenderFailed`" for an instance whose module is still on core 2? Yes: that paragraph is outside the Platform step that the test reads. The wording says "can", because the session did not trace it in the code.
+- Docs writer. Does `docs/RENDERING.md` need to name the refusal? Yes: it lists the Platform refusal reasons and says how `PlatformNotReady` recovers.
+
+## Bugs
+
+None fixed, none left, no fix slice, no lead.
+
+## Disputed tests
+
+None.
+
+## Guard tests
+
+None. `TestCoreMajorCheckJudgesBothWordings` passes before the page change by design: it tests the check of the install page test on fixed steps, not the page.
+
+## Base and checkout failures
+
+None.
+
+## Failed checks
+
+- S2, round 1: the check command (`task dev:lint`, `lll`) failed on two lines over 120 characters in the locked test file `test/docs/install_page_test.go`. The page edits were set aside in a stash. A fresh test writer wrapped the two lines with no change of behaviour. The red check passed again on the old page, and the correction was committed as `3e93a91e`. The stash was popped. No fresh code writer ran after the correction: the page text was the same and the slice test list passed on it.
+
+## Stops
+
+- S2: design flaw. The first S2 writer found that `test/docs/install_page_test.go` holds the install page to the old sentence, while the seam map said that no test proves the docs. The build stopped. The refine changed the seam of the install page to that test (`130cb3a3`), and the owner approved the refined plan. The build resumed at S2, tests first. The page edits of the first writer were kept and reused.
+
+## Project rules
+
+Project rules: i2c.yaml repo.rules.commit, repo.rules.release, AGENTS.md ## Text rules
+
+## Check command
+
+Check command: `task check:commit`, passed at each code commit and after the docs commit.
+
+## Docs
+
+- `a42b45e4` docs: name CoreMajorMismatch in the rendering note and the install check
+
+## Numbers
+
+| Slice | Scenarios | Tests | Seconds of its test list |
+| --- | --- | --- | --- |
+| S1 | 5 | 13 | 94.9 |
+| S2 | 1 | 2 | 102.7 |
+
+| Stage | Seconds of the whole suite |
+| --- | --- |
+| Set-up | 97.2 |
+| Whole suite and docs | 95 |
+| Whole suite and docs | 106.7 |
