@@ -2,10 +2,18 @@
   "plan": {
     "outcome": "reviewed",
     "source": "criteria",
-    "criteria": ["contract", "assumption"],
+    "criteria": [
+      "contract",
+      "assumption"
+    ],
     "reason": "The change adds a reason to the Platform CRD, a public contract. Five choices of the agent (condition shape, message text, recheck, commit type) rest on no owner answer.",
     "result": "approve",
-    "comments": [],
-    "datetime": "2026-12-18T20:49:06Z"
+    "comments": [
+      {
+        "comment": "Refine of S2 after a design flaw at build: the install page is proven by test/docs/install_page_test.go.",
+        "change": "design.md: the docs row of the seam map splits into the install page and the conditions page; tasks.md: S2 starts with the test change. Approved by the owner."
+      }
+    ],
+    "datetime": "2026-12-19T08:55:58Z"
   }
 }
