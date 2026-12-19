@@ -84,7 +84,8 @@ func TestInstallPageSaysWhatEachControllerLineNeeds(t *testing.T) {
 
 	t.Run("a catalog on another core major", func(t *testing.T) {
 		// Scenario: A catalog on another core major
-		// Fails when: the step names no CoreMajorMismatch for an older build of the catalog, or a sentence still says that an older build gives Generated, RenderFailed or BuildFailed
+		// Fails when: the step names no CoreMajorMismatch for an older build of the catalog,
+		// or a sentence still says that an older build gives Generated, RenderFailed or BuildFailed
 		step := findStep(t, steps, `whose title starts with "Create the cluster Platform"`,
 			titled("Create the cluster Platform"))
 		for _, problem := range coreMajorProblems(step) {
@@ -159,7 +160,8 @@ func TestCoreMajorCheckJudgesBothWordings(t *testing.T) {
 			name: "an older build that gives CoreMajorMismatch",
 			text: "The controller builds on core 1, and an older build of the catalog is on core 2. " +
 				"With an older build the Platform reports `READY` `False` with reason `CoreMajorMismatch`; " +
-				"its message names the catalog and both core majors, and a running controller keeps the last good platform in use. " +
+				"its message names the catalog and both core majors, " +
+				"and a running controller keeps the last good platform in use. " +
 				"After a restart of the controller no platform is held, and each instance reports `PlatformNotReady`.",
 			fails: false,
 		},
