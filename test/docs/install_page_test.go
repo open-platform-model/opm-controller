@@ -93,6 +93,17 @@ func TestInstallPageSaysWhatEachControllerLineNeeds(t *testing.T) {
 		}
 	})
 
+	t.Run("a restart of the controller after a core major refusal", func(t *testing.T) {
+		// Scenario: A restart of the controller after a core major refusal
+		// Fails when: the step that creates the Platform says that each or every instance reports
+		// PlatformNotReady after a restart, or does not say that only an instance whose inputs change does
+		step := findStep(t, steps, `whose title starts with "Create the cluster Platform"`,
+			titled("Create the cluster Platform"))
+		for _, problem := range restartProblems(step) {
+			t.Errorf("step %q: %s", step.title, problem)
+		}
+	})
+
 	t.Run("a cluster from the core 2 line", func(t *testing.T) {
 		step := findStep(t, steps, `whose title starts with "Install the controller"`, titled("Install the controller"))
 		var best []string
@@ -165,13 +176,90 @@ func TestCoreMajorCheckJudgesBothWordings(t *testing.T) {
 				"With an older build the Platform reports `READY` `False` with reason `CoreMajorMismatch`; " +
 				"its message names the catalog and both core majors, " +
 				"and a running controller keeps the last good platform in use. " +
-				"After a restart of the controller no platform is held, and each instance reports `PlatformNotReady`.",
+				"After a restart of the controller no platform is held until the Platform builds again, " +
+				"and only an instance whose inputs change reports `PlatformNotReady`.",
 			fails: false,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			step := pageStep{title: "Create the cluster Platform.", paragraphs: paragraphs(tc.text)}
 			problems := coreMajorProblems(step)
+			if tc.fails && len(problems) == 0 {
+				t.Errorf("the check accepts a step that it must refuse: %q", tc.text)
+			}
+			if !tc.fails && len(problems) > 0 {
+				t.Errorf("the check refuses a step that it must accept: %s", strings.Join(problems, "; "))
+			}
+		})
+	}
+}
+
+// TestRestartCheckJudgesBothWordings runs the check of the subtest "a restart
+// of the controller after a core major refusal" on fixed steps, so that the
+// check itself is held on both sides of each edge.
+func TestRestartCheckJudgesBothWordings(t *testing.T) {
+	// Scenario: A restart of the controller after a core major refusal
+	// Fails when: the restart check accepts a step that says each, every or all instances report PlatformNotReady
+	// after a restart or that says nothing of a restart, or refuses a step that limits it to changed inputs
+	const refusal = "With an older build the Platform reports `READY` `False` with reason `CoreMajorMismatch`. "
+	for _, tc := range []struct {
+		name  string
+		text  string
+		fails bool
+	}{
+		{
+			name: "each instance reports PlatformNotReady after a restart",
+			text: refusal + "After a restart of the controller no platform is held, " +
+				"and each instance reports `PlatformNotReady`.",
+			fails: true,
+		},
+		{
+			name: "every instance reports PlatformNotReady after a restart",
+			text: refusal + "After a restart of the controller no platform is held until the Platform builds again, " +
+				"and every instance reports `PlatformNotReady`.",
+			fails: true,
+		},
+		{
+			name: "all instances report PlatformNotReady after a restart",
+			text: refusal + "After a restart of the controller no platform is held until the Platform builds again. " +
+				"Only an instance whose inputs change reports `PlatformNotReady`. " +
+				"Until then all instances report `PlatformNotReady`.",
+			fails: true,
+		},
+		{
+			name:  "nothing of a restart",
+			text:  refusal + "A running controller keeps the last good platform in use.",
+			fails: true,
+		},
+		{
+			name: "a restart with no word of the inputs that change",
+			text: refusal + "After a restart of the controller no platform is held until the Platform builds again, " +
+				"and an instance reports `PlatformNotReady`.",
+			fails: true,
+		},
+		{
+			name: "a restart with no word of how long no platform is held",
+			text: refusal + "After a restart of the controller no platform is held, " +
+				"and only an instance whose inputs change reports `PlatformNotReady`.",
+			fails: true,
+		},
+		{
+			name: "only an instance whose inputs change reports PlatformNotReady",
+			text: refusal + "After a restart of the controller no platform is held until the Platform builds again, " +
+				"and only an instance whose inputs change reports `PlatformNotReady`; " +
+				"an unchanged instance skips its render.",
+			fails: false,
+		},
+		{
+			name: "each instance whose inputs change reports PlatformNotReady",
+			text: refusal + "After a restart of the controller no platform is held until the Platform builds again. " +
+				"Each instance whose inputs change reports `PlatformNotReady`.",
+			fails: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			step := pageStep{title: "Create the cluster Platform.", paragraphs: paragraphs(tc.text)}
+			problems := restartProblems(step)
 			if tc.fails && len(problems) == 0 {
 				t.Errorf("the check accepts a step that it must refuse: %q", tc.text)
 			}
@@ -365,6 +453,56 @@ func coreMajorProblems(step pageStep) []string {
 		problems = append(problems, "no paragraph names `CoreMajorMismatch` for an older build of the catalog")
 	}
 	return problems
+}
+
+// everyInstanceRe matches words that speak of each, every or all instances,
+// unless the words whose follow, which limit them to some instances.
+var everyInstanceRe = regexp.MustCompile(`(?i)\b(each|every|all)\s+instances?\b(\s+whose\b)?`)
+
+// restartProblems returns what step gets wrong about a restart of the
+// controller after a core major refusal: no paragraph that speaks of a restart
+// and says that no platform is held until the Platform builds and that an
+// instance whose inputs change reports `PlatformNotReady`, or a sentence that
+// says each, every or all instances report `PlatformNotReady`.
+func restartProblems(step pageStep) []string {
+	var problems []string
+	told := false
+	for _, p := range step.paragraphs {
+		if strings.Contains(strings.ToLower(p), "restart") && restartParagraphHoldsAll(p) {
+			told = true
+		}
+		for _, s := range sentences(p) {
+			if !strings.Contains(s, "`PlatformNotReady`") {
+				continue
+			}
+			for _, m := range everyInstanceRe.FindAllStringSubmatch(s, -1) {
+				if m[2] == "" {
+					problems = append(problems,
+						fmt.Sprintf("says that %q report `PlatformNotReady`, with no limit to changed inputs: %q", m[0], s))
+				}
+			}
+		}
+	}
+	if !told {
+		problems = append(problems, "no paragraph says of a restart of the controller that no platform is held "+
+			"until the Platform builds and that an instance whose inputs change reports `PlatformNotReady`")
+	}
+	return problems
+}
+
+// restartParagraphHoldsAll reports whether p says that no platform is held
+// until the Platform builds, and names `PlatformNotReady` in a sentence on an
+// instance whose inputs change.
+func restartParagraphHoldsAll(p string) bool {
+	if !strings.Contains(p, "no platform is held until the Platform builds") {
+		return false
+	}
+	for _, s := range sentences(p) {
+		if strings.Contains(s, "whose inputs change") && strings.Contains(s, "`PlatformNotReady`") {
+			return true
+		}
+	}
+	return false
 }
 
 // speaksOfAnOlderBuild reports whether s speaks of a build of the catalog on

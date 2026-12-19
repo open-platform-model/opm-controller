@@ -53,7 +53,7 @@ func platformBuildRefusal(err error) (string, string) {
 
 - A message with several modules is long. Tools that show one line may cut it. The first module and both majors come first.
 - The library diagnostics page says that the controller reports `BuildFailed` with a prefix. It needs a follow-up in the library after this change ships.
-- After a controller restart, no last good platform exists. Instances report `PlatformNotReady` until the Platform builds. The install page says so.
+- After a controller restart, no last good platform exists until the Platform builds. An instance whose inputs change reports `PlatformNotReady`; an unchanged instance skips its render, because `status.packageIdentity` survives. The install page says so.
 
 ## Seam map
 
@@ -97,6 +97,9 @@ Settled at Slices and tests.
 - A catalog on another core major gives `READY` `False` with reason `CoreMajorMismatch`, not `True` `Generated`. Search for `Generated`, `RenderFailed` and `core 2` in `docs/site/start/install-the-controller.md`.
 - During a move from the core 2 line, after the controller upgrade, the Platform reports `CoreMajorMismatch` and instances report `PlatformNotReady` until the Platform is moved. Search for `RenderFailed` in the same page.
 - The `BuildFailed` row no longer covers a core major refusal. Search for `BuildFailed` in `docs/site/diagnostics/controller-conditions.md`.
+- The rendering note says that a platform on another core major is refused with `CoreMajorMismatch`, not `BuildFailed`, and the `PlatformNotReady` row names that refusal. Search for `CoreMajorMismatch` in `docs/RENDERING.md`.
+- The check step names `CoreMajorMismatch` beside the other reasons of a Platform that is not ready. Search for `CoreMajorMismatch` in the check step of `docs/site/start/install-the-controller.md`.
+- After a restart of the controller, only an instance whose inputs change reports `PlatformNotReady`. Search for `restart` in `docs/site/start/install-the-controller.md` and `docs/site/diagnostics/controller-conditions.md`.
 
 ### Retired
 
@@ -117,7 +120,7 @@ Done when: an envtest spec that feeds a built `CoreMajorMismatchError` to the Pl
 Evidence: none
 
 ### S2: Describe CoreMajorMismatch in the docs
-Delivers: A catalog on another core major
+Delivers: A catalog on another core major; A restart of the controller after a core major refusal
 Seam: The install page; The conditions page
 May affect: test/docs/install_page_test.go
 Depends on: S1
