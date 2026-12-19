@@ -136,3 +136,24 @@ Round 2, after verify pass 2.
 - Answer: past | f7cf8c6332e06801b8dcd8aa954c26234282c2df | keep | body restates the diff | 2026-12-19T12:05Z
 - Answer: past | 3e93a91ed3069c3b99dce64dd6b81536af94d413 | keep | tests commit title names the edit | 2026-12-19T12:05Z
 - Answer: past | bfdbc396cacb87426f917361fcc5e3869039967b | keep | tests commit title names the edit | 2026-12-19T12:05Z
+
+## Fix round
+
+Round 3, after verify pass 3.
+
+| Finding | Check | Route | Outcome |
+| --- | --- | --- | --- |
+| F41 | code_review | fix | fixed in `01f1b698` (RFC 2119 keywords in the goals and non-goals of `design.md`) |
+| F42 | code_review | docs | fixed in `d8c7ed69` |
+| F43 | code_review | docs | fixed in `d8c7ed69` |
+| F51 | docs | docs | fixed in `d8c7ed69` |
+| F52 | docs | docs | fixed in `d8c7ed69` |
+| F53 | verify_rules | fix | fixed in `01f1b698` |
+
+- F51 and F52: a skipped instance renders on the first reconcile after `--drift-render-interval`, and it requeues on `--instance-reconcile-interval` (`judgeSkippedInstance` in `internal/reconcile/moduleinstance.go`). The pages and `design.md` now give the wait as at most the two intervals together, as the `Drifted` row and ADR-019 do. The spec scenario stays as it is: it says "once `--drift-render-interval` has passed" and claims no bound.
+- No test writer ran: no finding needed a test change. The install page test still holds the restart paragraph and the core 2 paragraph.
+- The plan edit of F41 is change-folder text that the session wrote; the code writer changed only the doc comment of `PlatformReconciler`.
+- Commits of the round: `01f1b698` (fix), `d8c7ed69` (docs).
+- Questions to the owner: none.
+- Leads: F33 (D10), F34 (D11), F35 (D12).
+- Test command: exit 0. Check command: exit 0 (62 OpenSpec items).
