@@ -125,6 +125,66 @@ passes:
     doc comment, medium).'
   - 10/10 tasks; 5 delta specs (1 ADDED, 4 MODIFIED reqs, 8 scenarios) implemented
     and covered by tests; design followed; no CRITICAL or WARNING
+- number: 4
+  kind: full
+  base: main
+  rules: openspec/verify.md
+  from: 467822b08f9af72bff485ff12350b7672a26843b
+  to: 1c5fe0a3c00a08cb1aaaaca858619894624fc545
+  at: '2026-12-19T12:19:05Z'
+  ran:
+  - code_review
+  - smell
+  - test
+  - check
+  - slice_check
+  - doc_examples
+  - unasked
+  - test_lock
+  - retired_name
+  - removed_link
+  - scenario_line
+  - fails_when_line
+  - libraries
+  - docs
+  - past_commits
+  - decisions
+  - verify_rules
+  - openspec
+  notes:
+  - 'Project rules: i2c.yaml repo.rules.commit, repo.rules.release (docs_fixes), AGENTS.md,
+    CONSTITUTION.md, GLOSSARY.md, workspace STYLE.md and VOICE.md'
+  - two new leads; no CWE Top 25 weakness in the touched code or the code it calls
+  - task dev:test exit 0
+  - task check:commit exit 0
+  - i2c.yaml names no repo.commands.slice_check
+  - i2c.yaml names no repo.commands.doc_examples
+  - Each behaviour of the diff traced to a requirement, scenario, task, Done when
+    line or Docs entry; two items answered by the owner in fix round 1.
+  - no OFFENCE, UNCOMMITTED, ANSWERED or IGNORED RECORD line
+  - findings.py docs printed no line, exit 0
+  - findings.py docs printed no line, exit 0
+  - every added It and t.Run test has a Scenario line naming a change-spec scenario
+  - every added test has a distinct Fails when line
+  - diff changes no go.mod or go.sum; design Libraries says none
+  - Every doc that the diff touched or that names CoreMajorMismatch, BuildFailed,
+    Generated, RenderFailed, ResolutionFailed, PlatformNotReady or the restart wait
+    holds against the code and library v1.0.0-beta.15
+  - five committed past records, all keep
+  - 'Each decision of decisions.md holds: CoreMajorMismatch reason, errors.As mismatch
+    Error() as message with no prefix, Stalled plus Warning event via failReconcile,
+    recheck classified on the whole error, constant in conditions.go, API comment
+    with regenerated CRD and module data, glossary term, envtest specs with a built
+    error, owner-kept docs items, restart sentence with the drift-render interval
+    on both pages'
+  - 'Task hygiene: no delivery-operation task. Cleanliness (openspec-cleanup-change,
+    change-aware, search done inline): No dead code detected; the change is additive,
+    BuildFailedReason and the generic build message stay in use, every test helper
+    of test/docs has callers, no stale reference to a core major BuildFailed or Generated
+    outcome remains outside the release-note history in CHANGELOG.md.'
+  - 10/10 tasks; 5 delta specs (1 ADDED, 4 MODIFIED reqs, 8 scenarios) implemented
+    and covered by tests; design followed incl. the restart wait of fix round 3; no
+    CRITICAL or WARNING
 findings:
 - id: F1
   pass: 1
@@ -908,4 +968,197 @@ findings:
   type: docs
   route: fix
   outcome: fixed
+  debt: null
+- id: F54
+  pass: 4
+  check: code_review
+  kind: answered
+  cites: 'i2c.yaml repo.rules.commit scope: a scope always'
+  why: 'Past commit a42b45e4 "docs: name CoreMajorMismatch in the rendering note and
+    the install check" has no scope; the owner kept it (Answer: past, keep).'
+  where: null
+  introduced_by: a42b45e4
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F55
+  pass: 4
+  check: code_review
+  kind: answered
+  cites: 'i2c.yaml repo.rules.commit body: no body'
+  why: 'Past commit 9998bf16 "fix(controller): report a core major mismatch as CoreMajorMismatch"
+    has a body that restates the diff; the owner kept it (Answer: past, keep).'
+  where: null
+  introduced_by: 9998bf16
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F56
+  pass: 4
+  check: smell
+  kind: lead
+  cites: null
+  why: 'Possible Data Clumps: the reason, the classify error and the message always
+    travel together (`reason, msg := platformBuildRefusal(err)` then `r.failReconcile(ctx,
+    patcher, &plat, reason, err, msg)`), so one refusal value that platformBuildRefusal
+    returns and failReconcile takes would keep the three in step and shorten the six-parameter
+    list of failReconcile.'
+  where: internal/controller/platform_controller.go:263
+  introduced_by: 9998bf16
+  type: code
+  route: null
+  outcome: null
+  debt: D13
+- id: F57
+  pass: 4
+  check: code_review
+  kind: answered
+  cites: 'i2c.yaml repo.rules.commit body: no body'
+  why: 'Past commit f7cf8c63 "docs(openspec): plan the CoreMajorMismatch reason" has
+    a body that restates the diff; the owner kept it (Answer: past, keep).'
+  where: null
+  introduced_by: f7cf8c63
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F58
+  pass: 4
+  check: smell
+  kind: lead
+  cites: null
+  why: 'Possible Sensitive Equality: namesTheHoldAndBothRenderTriggers needs the exact
+    phrases `strings.Contains(p, "no platform is held until the Platform builds")`
+    and `strings.Contains(p, "inputs change")`, so a true rewording of the restart
+    paragraph (for example "when its inputs are changed") fails the test while a wrong
+    sentence that keeps the phrases passes.'
+  where: test/docs/install_page_test.go:535
+  introduced_by: 8e077574
+  type: test
+  route: null
+  outcome: null
+  debt: D14
+- id: F59
+  pass: 4
+  check: code_review
+  kind: answered
+  cites: 'i2c.yaml repo.rules.commit tests_commit: test(<scope>): <what the tests
+    cover>'
+  why: 'Past commit 3e93a91e "test(docs): wrap two long lines of the install page
+    test" names the edit, not what the tests cover; the owner kept it (Answer: past,
+    keep).'
+  where: null
+  introduced_by: 3e93a91e
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F60
+  pass: 4
+  check: code_review
+  kind: answered
+  cites: 'i2c.yaml repo.rules.commit tests_commit: test(<scope>): <what the tests
+    cover>'
+  why: 'Past commit bfdbc396 "test(docs): name the scenario of the install page check
+    test" names the edit, not what the tests cover; the owner kept it (Answer: past,
+    keep).'
+  where: null
+  introduced_by: bfdbc396
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F61
+  pass: 4
+  check: unasked
+  kind: answered
+  cites: build-report.md Fix round 1, F6
+  why: The CoreMajorMismatch paragraph and PlatformNotReady row of docs/RENDERING.md
+    were kept by the owner in fix round 1 (F6), and the Docs list of design.md names
+    them.
+  where: null
+  introduced_by: null
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F62
+  pass: 4
+  check: unasked
+  kind: answered
+  cites: build-report.md Fix round 1, F7
+  why: The check-step sentence that names CoreMajorMismatch on the install page was
+    kept by the owner in fix round 1 (F7), and the Docs list of design.md names it.
+  where: null
+  introduced_by: null
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F63
+  pass: 4
+  check: past_commits
+  kind: answered
+  cites: null
+  why: 'Commit a42b45e4 breaches the commit rules (title has no scope); the owner
+    kept it (Answer: past, keep).'
+  where: null
+  introduced_by: a42b45e40b4feece30d85936b2c802655abf65eb
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F64
+  pass: 4
+  check: past_commits
+  kind: answered
+  cites: null
+  why: 'Commit 9998bf16 breaches the commit rules (body restates the diff); the owner
+    kept it (Answer: past, keep).'
+  where: null
+  introduced_by: 9998bf168b3c5be075ad9d308edb1a4499944561
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F65
+  pass: 4
+  check: past_commits
+  kind: answered
+  cites: null
+  why: 'Commit f7cf8c63 breaches the commit rules (body restates the diff); the owner
+    kept it (Answer: past, keep).'
+  where: null
+  introduced_by: f7cf8c6332e06801b8dcd8aa954c26234282c2df
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F66
+  pass: 4
+  check: past_commits
+  kind: answered
+  cites: null
+  why: 'Commit 3e93a91e breaches the commit rules (tests commit title names the edit);
+    the owner kept it (Answer: past, keep).'
+  where: null
+  introduced_by: 3e93a91ed3069c3b99dce64dd6b81536af94d413
+  type: null
+  route: null
+  outcome: null
+  debt: null
+- id: F67
+  pass: 4
+  check: past_commits
+  kind: answered
+  cites: null
+  why: 'Commit bfdbc396 breaches the commit rules (tests commit title names the edit);
+    the owner kept it (Answer: past, keep).'
+  where: null
+  introduced_by: bfdbc396cacb87426f917361fcc5e3869039967b
+  type: null
+  route: null
+  outcome: null
   debt: null
