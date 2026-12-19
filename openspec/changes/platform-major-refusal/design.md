@@ -10,15 +10,15 @@ The `PlatformReconciler` calls `AcquirePlatformFromDir` and sends every error to
 
 **Goals:**
 
-- A reason of its own, `CoreMajorMismatch`, for a platform that the kernel refuses for its core major.
-- A message that names the module, its version and both core majors, with no controller prefix.
-- The same refusal path as every other Platform refusal: `Stalled=True`, a Warning event, the store kept.
+- The Platform MUST report a reason of its own, `CoreMajorMismatch`, for a platform that the kernel refuses for its core major.
+- The message MUST name the module, its version and both core majors, and MUST NOT carry a controller prefix.
+- The refusal SHALL take the same path as every other Platform refusal: `Stalled=True`, a Warning event, the store kept.
 
 **Non-Goals:**
 
-- No status field for the modules or the majors. The message carries them.
-- No change to the detection, which the library owns and tests.
-- No change to ModuleInstance or ModulePackage reasons.
+- The change MUST NOT add a status field for the modules or the majors. The message carries them.
+- The change MUST NOT change the detection, which the library owns and tests.
+- The change MUST NOT change ModuleInstance or ModulePackage reasons.
 
 ## Research & Decisions
 
