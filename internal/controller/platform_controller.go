@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/fluxcd/pkg/runtime/patch"
+	opmerrors "github.com/open-platform-model/library/opm/errors"
 	"github.com/open-platform-model/library/opm/helper/platformmodule"
 	"github.com/open-platform-model/library/opm/kernel"
 	corev1 "k8s.io/api/core/v1"
@@ -83,9 +84,10 @@ const transientRecheckInterval = time.Minute
 // (enhancement 0015), and records the result together with the
 // resolved skew policy (spec.skewPolicy, enhancement 0019) in the process-local
 // store for the render path. The outcome surfaces on the CR's Ready
-// condition: Generated, GenerateFailed, BuildFailed, ContractCollisions,
-// OverSubscribedContracts or ComparablePredicates, with the non-gating
-// ContractsFulfilled report beside it wherever a package was recorded.
+// condition: Generated, GenerateFailed, BuildFailed, CoreMajorMismatch,
+// ContractCollisions, OverSubscribedContracts or ComparablePredicates, with
+// the non-gating ContractsFulfilled report beside it wherever a package was
+// recorded.
 type PlatformReconciler struct {
 	client.Client
 	Scheme        *runtime.Scheme
@@ -258,7 +260,8 @@ func (r *PlatformReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	// platform from (Kernel.Render requires Platform.Source).
 	p, err := r.Kernel.AcquirePlatformFromDir(ctx, dir)
 	if err != nil {
-		return r.failReconcile(ctx, patcher, &plat, status.BuildFailedReason, err, fmt.Sprintf("building platform module: %v", err))
+		reason, msg := platformBuildRefusal(err)
+		return r.failReconcile(ctx, patcher, &plat, reason, err, msg)
 	}
 
 	// The gate (enhancement 0015): the built platform's own contract
@@ -625,4 +628,17 @@ func claimContributionPredicate() predicate.Predicate {
 			return wasContributing != isContributing || was != is
 		},
 	}
+}
+
+// platformBuildRefusal maps a failed platform build to its Ready reason and
+// message. A core major mismatch, which the kernel reports as a
+// *opmerrors.CoreMajorMismatchError, gets CoreMajorMismatch and the error's own
+// text, because that text names the modules and the cores. Any other build
+// failure gets BuildFailed and the generic build message.
+func platformBuildRefusal(err error) (reason string, message string) {
+	var mismatch *opmerrors.CoreMajorMismatchError
+	if errors.As(err, &mismatch) {
+		return status.CoreMajorMismatchReason, mismatch.Error()
+	}
+	return status.BuildFailedReason, fmt.Sprintf("building platform module: %v", err)
 }

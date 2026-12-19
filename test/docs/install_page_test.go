@@ -1,6 +1,7 @@
 package docs
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -82,23 +83,25 @@ func TestInstallPageSaysWhatEachControllerLineNeeds(t *testing.T) {
 	steps := installSteps(t, page)
 
 	t.Run("a catalog on another core major", func(t *testing.T) {
+		// Scenario: A catalog on another core major
+		// Fails when: the step names no CoreMajorMismatch for an older build of the catalog,
+		// or a sentence still says that an older build gives Generated, RenderFailed or BuildFailed
 		step := findStep(t, steps, `whose title starts with "Create the cluster Platform"`,
 			titled("Create the cluster Platform"))
-		named := false
-		for _, p := range step.paragraphs {
-			if strings.Contains(p, "`Generated`") && strings.Contains(p, "`RenderFailed`") &&
-				strings.Contains(strings.ToLower(p), "older") {
-				named = true
-			}
-			for _, s := range sentences(p) {
-				if strings.Contains(s, "BuildFailed") && strings.Contains(strings.ToLower(s), "older") {
-					t.Errorf("step %q says that an older build of the catalog gives BuildFailed: %q", step.title, s)
-				}
-			}
+		for _, problem := range coreMajorProblems(step) {
+			t.Errorf("step %q: %s", step.title, problem)
 		}
-		if !named {
-			t.Errorf("no paragraph of step %q names `Generated` and `RenderFailed` for an older build of the catalog",
-				step.title)
+	})
+
+	t.Run("a restart of the controller after a core major refusal", func(t *testing.T) {
+		// Scenario: A restart of the controller after a core major refusal
+		// Fails when: the step that creates the Platform does not say of a restart that no platform is held
+		// until the Platform builds and that an instance reports PlatformNotReady on a change of inputs and once
+		// --drift-render-interval has passed, or says that an unchanged instance keeps its last render unbounded
+		step := findStep(t, steps, `whose title starts with "Create the cluster Platform"`,
+			titled("Create the cluster Platform"))
+		for _, problem := range restartProblems(step) {
+			t.Errorf("step %q: %s", step.title, problem)
 		}
 	})
 
@@ -136,6 +139,171 @@ func TestInstallPageSaysWhatEachControllerLineNeeds(t *testing.T) {
 		}
 		t.Errorf("%s names the forms of `--version` nowhere as `X.Y.Z` and `vN`", installPage)
 	})
+}
+
+// TestCoreMajorCheckJudgesBothWordings runs the check of the subtest "a
+// catalog on another core major" on four fixed steps, so that the check itself
+// is held on both sides: the three old or empty wordings fail, the new wording
+// passes.
+func TestCoreMajorCheckJudgesBothWordings(t *testing.T) {
+	// Scenario: A catalog on another core major
+	// Fails when: the install page check accepts a step that gives Generated, RenderFailed, BuildFailed or no reason
+	// for an older build, or refuses a step that gives CoreMajorMismatch
+	for _, tc := range []struct {
+		name  string
+		text  string
+		fails bool
+	}{
+		{
+			name: "an older build that gives Generated and RenderFailed",
+			text: "The controller builds on core 1, and an older build of the catalog is on core 2. " +
+				"With an older build the Platform still reports `READY` `True` with reason `Generated`, " +
+				"and each instance that the controller renders stops with reason `RenderFailed`.",
+			fails: true,
+		},
+		{
+			name: "an older build that gives BuildFailed",
+			text: "An older build of the catalog is on core 2. With an older build the Platform reports " +
+				"`READY` `False` with reason `CoreMajorMismatch`. An older build gives `BuildFailed` after a restart.",
+			fails: true,
+		},
+		{
+			name:  "an older build with no reason",
+			text:  "An older build of the catalog is on core 2, and the controller does not use it.",
+			fails: true,
+		},
+		{
+			name: "an older build that gives CoreMajorMismatch",
+			text: "The controller builds on core 1, and an older build of the catalog is on core 2. " +
+				"With an older build the Platform reports `READY` `False` with reason `CoreMajorMismatch`; " +
+				"its message names the catalog and both core majors, " +
+				"and a running controller keeps the last good platform in use. " +
+				"After a restart of the controller no platform is held until the Platform builds again, " +
+				"and an instance reports `PlatformNotReady` when its inputs change " +
+				"or once `--drift-render-interval` has passed.",
+			fails: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			step := pageStep{title: "Create the cluster Platform.", paragraphs: paragraphs(tc.text)}
+			problems := coreMajorProblems(step)
+			if tc.fails && len(problems) == 0 {
+				t.Errorf("the check accepts a step that it must refuse: %q", tc.text)
+			}
+			if !tc.fails && len(problems) > 0 {
+				t.Errorf("the check refuses a step that it must accept: %s", strings.Join(problems, "; "))
+			}
+		})
+	}
+}
+
+// TestRestartCheckJudgesBothWordings runs the check of the subtest "a restart
+// of the controller after a core major refusal" on fixed steps, so that the
+// check itself is held on both sides of each edge: each fact that the restart
+// paragraph must hold, and the bound in time of a skipped render.
+func TestRestartCheckJudgesBothWordings(t *testing.T) {
+	// Scenario: A restart of the controller after a core major refusal
+	// Fails when: the restart check accepts a step that leaves out the hold, PlatformNotReady, a change of inputs
+	// or --drift-render-interval, or keeps a render unbounded, or refuses a step that bounds it with the interval
+	const (
+		refusal = "With an older build the Platform reports `READY` `False` with reason `CoreMajorMismatch`. "
+		held    = "After a restart of the controller no platform is held until the Platform builds again, "
+		both    = "and an instance reports `PlatformNotReady` when its inputs change " +
+			"or once `--drift-render-interval` has passed."
+	)
+	for _, tc := range []struct {
+		name  string
+		text  string
+		fails bool
+	}{
+		{
+			name: "the current page wording, with no bound in time",
+			text: refusal + held + "and only an instance whose inputs change reports `PlatformNotReady`; " +
+				"an unchanged instance keeps its last render.",
+			fails: true,
+		},
+		{
+			name:  "nothing of a restart",
+			text:  refusal + "A running controller keeps the last good platform in use.",
+			fails: true,
+		},
+		{
+			name:  "every fact, but in a paragraph that speaks of no restart",
+			text:  refusal + "While the build is refused no platform is held until the Platform builds again, " + both,
+			fails: true,
+		},
+		{
+			name:  "a restart with no word of how long no platform is held",
+			text:  refusal + "After a restart of the controller no platform is held, " + both,
+			fails: true,
+		},
+		{
+			name: "a restart with no PlatformNotReady",
+			text: refusal + held + "and an instance renders when its inputs change " +
+				"or once `--drift-render-interval` has passed.",
+			fails: true,
+		},
+		{
+			name:  "a restart with no word of a change of inputs",
+			text:  refusal + held + "and an instance reports `PlatformNotReady` once `--drift-render-interval` has passed.",
+			fails: true,
+		},
+		{
+			name:  "a restart with no word of the drift-render interval",
+			text:  refusal + held + "and an instance reports `PlatformNotReady` when its inputs change.",
+			fails: true,
+		},
+		{
+			name: "the drift-render interval only in another paragraph",
+			text: refusal + held + "and an instance reports `PlatformNotReady` when its inputs change.\n\n" +
+				"The flag `--drift-render-interval` sets how often an unchanged instance renders.",
+			fails: true,
+		},
+		{
+			name:  "a restart with every fact",
+			text:  refusal + held + both,
+			fails: false,
+		},
+		{
+			name:  "every fact, and an unchanged instance keeps its last render with no bound",
+			text:  refusal + held + both + " An unchanged instance keeps its last render.",
+			fails: true,
+		},
+		{
+			name: "every fact, and an unchanged instance keeps its last render until the interval",
+			text: refusal + held + both +
+				" An unchanged instance keeps its last render until `--drift-render-interval` has passed.",
+			fails: false,
+		},
+		{
+			name:  "every fact, and an unchanged instance skips its render with no bound",
+			text:  refusal + held + both + " An unchanged instance skips its render.",
+			fails: true,
+		},
+		{
+			name: "every fact, and an unchanged instance skips its render until the interval",
+			text: refusal + held + both +
+				" An unchanged instance skips its render until `--drift-render-interval` has passed.",
+			fails: false,
+		},
+		{
+			name: "every instance reports PlatformNotReady once the interval has passed",
+			text: refusal + held + both +
+				" Once `--drift-render-interval` has passed, every instance reports `PlatformNotReady`.",
+			fails: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			step := pageStep{title: "Create the cluster Platform.", paragraphs: paragraphs(tc.text)}
+			problems := restartProblems(step)
+			if tc.fails && len(problems) == 0 {
+				t.Errorf("the check accepts a step that it must refuse: %q", tc.text)
+			}
+			if !tc.fails && len(problems) > 0 {
+				t.Errorf("the check refuses a step that it must accept: %s", strings.Join(problems, "; "))
+			}
+		})
+	}
 }
 
 // TestInstallPageDocumentsTheSharedRegistryLogin holds the install page to the
@@ -294,6 +462,88 @@ var sentenceEnd = regexp.MustCompile(`[.!?](\s+|$)`)
 
 // sentences splits a paragraph at the end of each sentence.
 func sentences(p string) []string { return sentenceEnd.Split(p, -1) }
+
+// coreMajorProblems returns what step gets wrong about a build of the opm
+// catalog on another core major: no paragraph that names `CoreMajorMismatch`
+// for an older build, or a sentence that says an older build gives
+// `Generated`, `RenderFailed` or `BuildFailed`.
+func coreMajorProblems(step pageStep) []string {
+	var problems []string
+	named := false
+	for _, p := range step.paragraphs {
+		if strings.Contains(p, "`CoreMajorMismatch`") && speaksOfAnOlderBuild(p) {
+			named = true
+		}
+		for _, s := range sentences(p) {
+			if !speaksOfAnOlderBuild(s) {
+				continue
+			}
+			for _, reason := range []string{"Generated", "RenderFailed", "BuildFailed"} {
+				if strings.Contains(s, reason) {
+					problems = append(problems, fmt.Sprintf("says that an older build of the catalog gives %s: %q", reason, s))
+				}
+			}
+		}
+	}
+	if !named {
+		problems = append(problems, "no paragraph names `CoreMajorMismatch` for an older build of the catalog")
+	}
+	return problems
+}
+
+// unboundedRenderRe matches words that say an instance keeps its last render
+// or skips its render.
+var unboundedRenderRe = regexp.MustCompile(`(?i)\b(keeps?|skips?)\s+its\s+(last\s+)?render\b`)
+
+// driftRenderInterval is the flag that bounds how long an unchanged instance
+// skips its render.
+const driftRenderInterval = "`--drift-render-interval`"
+
+// restartProblems returns what step gets wrong about a restart of the
+// controller after a core major refusal: no paragraph that speaks of a restart
+// and says that no platform is held until the Platform builds and that an
+// instance reports `PlatformNotReady` on a change of its inputs and once
+// `--drift-render-interval` has passed, or a sentence that says an instance
+// keeps its last render or skips its render and names no
+// `--drift-render-interval`.
+func restartProblems(step pageStep) []string {
+	var problems []string
+	told := false
+	for _, p := range step.paragraphs {
+		if strings.Contains(strings.ToLower(p), "restart") && namesTheHoldAndBothRenderTriggers(p) {
+			told = true
+		}
+		for _, s := range sentences(p) {
+			if m := unboundedRenderRe.FindString(s); m != "" && !strings.Contains(s, driftRenderInterval) {
+				problems = append(problems,
+					fmt.Sprintf("says that an instance %q with no bound in time (no %s): %q", m, driftRenderInterval, s))
+			}
+		}
+	}
+	if !told {
+		problems = append(problems, "no paragraph says of a restart of the controller that no platform is held "+
+			"until the Platform builds and that an instance reports `PlatformNotReady` when its inputs change "+
+			"or once "+driftRenderInterval+" has passed")
+	}
+	return problems
+}
+
+// namesTheHoldAndBothRenderTriggers reports whether p says that no platform
+// is held until the Platform builds, and names `PlatformNotReady`, a change of
+// inputs and `--drift-render-interval`.
+func namesTheHoldAndBothRenderTriggers(p string) bool {
+	return strings.Contains(p, "no platform is held until the Platform builds") &&
+		strings.Contains(p, "`PlatformNotReady`") &&
+		strings.Contains(p, "inputs change") &&
+		strings.Contains(p, driftRenderInterval)
+}
+
+// speaksOfAnOlderBuild reports whether s speaks of a build of the catalog on
+// another core major, in the words older or another core major.
+func speaksOfAnOlderBuild(s string) bool {
+	lower := strings.ToLower(s)
+	return strings.Contains(lower, "older") || strings.Contains(lower, "another core major")
+}
 
 var secretNameRe = regexp.MustCompile(`registryAuth:\s*secretName:\s*"([^"]+)"`)
 

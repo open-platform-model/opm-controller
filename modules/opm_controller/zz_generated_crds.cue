@@ -1237,8 +1237,12 @@ package opm_controller
 	BuildFailed (a pinned build does not exist, a key disagrees with its
 	imported catalog, the module did not build, or its contract inventory
 	could not be read; the message names the dependency, the entry or the
-	field), GenerateFailed (the module could not be written to the
-	controller's disk), ContractCollisions (the module built, but more than
+	field), CoreMajorMismatch (a module of the platform is built on
+	another core major than the controller's, so the controller refuses
+	the platform; the message names each such module and the core it
+	imports, and the fix is to pin a version of that module that is built
+	on the controller's core major), GenerateFailed (the module could not
+	be written to the controller's disk), ContractCollisions (the module built, but more than
 	one enabled registry entry defines a contract key, as two majors of one
 	catalog sharing keys do; the message names each key and the defining
 	entries), OverSubscribedContracts (the module built, but a
