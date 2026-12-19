@@ -39,7 +39,7 @@ The full log of each decision, with its options and who decided, is in `decision
 ### What a restart shows
 **Context**: The install page must say what an operator sees after a controller restart while the Platform is refused.
 **Explored**: The render skip in `internal/reconcile/inputs.go` and `docs/RENDERING.md`.
-**Decision**: An instance reports `PlatformNotReady` when its inputs change, or at the latest once `--drift-render-interval` has passed.
+**Decision**: An instance reports `PlatformNotReady` at its next render: when its inputs change, or on the first reconcile after `--drift-render-interval` has passed. With unchanged inputs the wait is at most `--drift-render-interval` and `--instance-reconcile-interval` together.
 **Rationale**: The skip lasts only until the interval since the last render has passed.
 
 ## Reconcile phase impact
@@ -71,7 +71,7 @@ func platformBuildRefusal(err error) (string, string) {
 
 - A message with several modules is long. Tools that show one line may cut it. The first module and both majors come first.
 - The library diagnostics page says that the controller reports `BuildFailed` with a prefix. It needs a follow-up in the library after this change ships.
-- After a controller restart, no last good platform exists until the Platform builds. An instance reports `PlatformNotReady` at its next render: when its inputs change, or at the latest once `--drift-render-interval` (default `30m`) has passed since its last render. Until then an unchanged instance skips its render, because `status.packageIdentity` survives. The install page says so.
+- After a controller restart, no last good platform exists until the Platform builds. An instance reports `PlatformNotReady` at its next render: when its inputs change, or on the first reconcile after `--drift-render-interval` (default `30m`) has passed since its last render. A skipped instance requeues on `--instance-reconcile-interval` (default `10m`, plus up to 10 percent), so the wait is at most the two intervals together, and with that interval at `0` only another trigger renders it. Until then an unchanged instance skips its render, because `status.packageIdentity` survives. The install page says so.
 
 ## Seam map
 
