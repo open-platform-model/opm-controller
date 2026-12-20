@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.3](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v0.2.2...opm_controller-v0.2.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* **controller:** give a core major mismatch its own Platform reason ([#390](https://github.com/open-platform-model/opm-controller/issues/390)) ([addab6a](https://github.com/open-platform-model/opm-controller/commit/addab6af6a41ea79422278bf0944fd4d6b73dcc1))
+* **deps:** deploy controller v1.0.0-beta.14 from the controller module ([#393](https://github.com/open-platform-model/opm-controller/issues/393)) ([61764c5](https://github.com/open-platform-model/opm-controller/commit/61764c5b5aaf65176a5d7fc37c4fe354f52297aa))
+
 ## [0.2.2](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v0.2.1...opm_controller-v0.2.2) (2026-12-16)
 
 
