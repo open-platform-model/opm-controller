@@ -457,6 +457,7 @@ func ReconcileModuleInstance(
 			log.Info("Render timed out", "timeout", params.RenderTimeout.String(), "reason", waitErr.Error())
 			params.EventRecorder.Eventf(&mi, nil, corev1.EventTypeWarning, status.RenderTimedOutReason, "Render", "%s", msg)
 			status.MarkRenderTimedOut(&mi, "%s", msg)
+			status.MarkModuleUnresolved(&mi, status.RenderTimedOutReason, status.ModuleRef(mi.Spec.Module.Path, mi.Spec.Module.Version))
 			outcome, errMsg = FailedTransient, msg
 			retryAfter = retryIntervalFor(outcome, reconcileFailureCount(mi.Status.FailureCounters))
 			return ctrl.Result{RequeueAfter: retryAfter}, nil
@@ -485,7 +486,7 @@ func ReconcileModuleInstance(
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
 
-	status.MarkModuleResolved(&mi, fmt.Sprintf("%s@%s", mi.Spec.Module.Path, mi.Spec.Module.Version))
+	status.MarkModuleResolved(&mi, status.ModuleRef(mi.Spec.Module.Path, mi.Spec.Module.Version))
 	reportRenderDiagnostics(ctx, params.Warnings, params.EventRecorder, &mi, renderResult)
 
 	if convErr != nil {
@@ -1615,24 +1616,31 @@ func refuseIdentityChange(
 // failure the library did not classify, such as an unparsable version),
 // SkewRefused, DuplicateIdentities or RenderFailed. No error is classified by
 // its message text.
+//
+// Every branch also sets ModuleResolved=Unknown with the reason of Ready and
+// the spec version, so a failed render never leaves a stale True.
 func classifyRenderError(
 	mi *releasesv1alpha1.ModuleInstance,
 	recorder events.EventRecorder,
 	err error,
 ) (Outcome, string) {
+	ref := status.ModuleRef(mi.Spec.Module.Path, mi.Spec.Module.Version)
 	if errors.Is(err, render.ErrPlatformNotReady) {
 		recorder.Eventf(mi, nil, corev1.EventTypeWarning, status.PlatformNotReadyReason, "Render", "%s", err)
 		status.MarkNotReady(mi, status.PlatformNotReadyReason, "%s", err)
+		status.MarkModuleUnresolved(mi, status.PlatformNotReadyReason, ref)
 		return FailedTransient, err.Error()
 	}
 	if IsTransientFailure(err) {
 		recorder.Eventf(mi, nil, corev1.EventTypeWarning, status.ResolutionFailedReason, "Render", "%s", err)
 		status.MarkNotReady(mi, status.ResolutionFailedReason, "%s", err)
+		status.MarkModuleUnresolved(mi, status.ResolutionFailedReason, ref)
 		return FailedTransient, err.Error()
 	}
 	reason := renderFailureReason(err)
 	recorder.Eventf(mi, nil, corev1.EventTypeWarning, reason, "Render", "%s", render.EventNote(err))
 	status.MarkStalled(mi, reason, "%s", err)
+	status.MarkModuleUnresolved(mi, reason, ref)
 	return FailedStalled, err.Error()
 }
 

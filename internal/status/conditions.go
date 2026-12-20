@@ -1,6 +1,8 @@
 package status
 
 import (
+	"strings"
+
 	"github.com/fluxcd/pkg/apis/meta"
 	"github.com/fluxcd/pkg/runtime/conditions"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -412,4 +414,19 @@ func ClearDrifted(obj conditions.Setter) {
 // successfully resolved from the OCI registry.
 func MarkModuleResolved(obj conditions.Setter, moduleRef string) {
 	conditions.MarkTrue(obj, ModuleResolvedCondition, "ModuleResolved", "module resolved: %s", moduleRef)
+}
+
+// ModuleRef forms the module reference of the ModuleResolved message in the
+// CUE form: the full version in place of the trailing major of the path.
+func ModuleRef(path, version string) string {
+	if i := strings.LastIndex(path, "@v"); i >= 0 && i+2 < len(path) && strings.Trim(path[i+2:], "0123456789") == "" {
+		path = path[:i]
+	}
+	return path + "@" + version
+}
+
+// MarkModuleUnresolved sets ModuleResolved=Unknown after a render that did
+// not succeed, with the caller's reason and the module reference.
+func MarkModuleUnresolved(obj conditions.Setter, reason, moduleRef string) {
+	conditions.MarkUnknown(obj, ModuleResolvedCondition, reason, "module not confirmed: %s: the render did not succeed", moduleRef)
 }

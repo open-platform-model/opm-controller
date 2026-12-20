@@ -2394,6 +2394,152 @@ var _ = Describe("ModuleInstance Reconcile Loop", func() {
 		})
 	})
 
+	Context("ModuleResolved after a render", func() {
+		// createAt creates a controller-owned instance of path and version in
+		// a namespace of its own, so the stub ConfigMap meets no other spec.
+		createAt := func(ctx context.Context, prefix, path, version string) types.NamespacedName {
+			ns := newRenderTestNamespace(ctx, prefix)
+			mi := &releasesv1alpha1.ModuleInstance{
+				ObjectMeta: metav1.ObjectMeta{Name: prefix, Namespace: ns},
+				Spec: releasesv1alpha1.ModuleInstanceSpec{
+					Module: releasesv1alpha1.ModuleReference{Path: path, Version: version},
+				},
+			}
+			Expect(k8sClient.Create(ctx, mi)).To(Succeed())
+			return types.NamespacedName{Name: prefix, Namespace: ns}
+		}
+
+		newReconciler := func(renderer render.ModuleRenderer) *ModuleInstanceReconciler {
+			return &ModuleInstanceReconciler{
+				Client:          k8sClient,
+				Scheme:          k8sClient.Scheme(),
+				ResourceManager: apply.NewResourceManager(k8sClient, "opm-controller"),
+				EventRecorder:   events.NewFakeRecorder(32),
+				Renderer:        renderer,
+			}
+		}
+
+		// reconcileOnce runs one reconcile and returns the stored instance.
+		reconcileOnce := func(ctx context.Context, r *ModuleInstanceReconciler, nn types.NamespacedName) releasesv1alpha1.ModuleInstance {
+			_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: nn})
+			Expect(err).NotTo(HaveOccurred())
+			var mi releasesv1alpha1.ModuleInstance
+			Expect(k8sClient.Get(ctx, nn, &mi)).To(Succeed())
+			return mi
+		}
+
+		// firstRender adds the finalizer, then runs the first reconcile that
+		// renders.
+		firstRender := func(ctx context.Context, r *ModuleInstanceReconciler, nn types.NamespacedName) releasesv1alpha1.ModuleInstance {
+			reconcileOnce(ctx, r, nn)
+			return reconcileOnce(ctx, r, nn)
+		}
+
+		setVersion := func(ctx context.Context, nn types.NamespacedName, version string) {
+			var mi releasesv1alpha1.ModuleInstance
+			Expect(k8sClient.Get(ctx, nn, &mi)).To(Succeed())
+			mi.Spec.Module.Version = version
+			Expect(k8sClient.Update(ctx, &mi)).To(Succeed())
+		}
+
+		conditionOf := func(mi releasesv1alpha1.ModuleInstance, t string) *metav1.Condition {
+			c := apimeta.FindStatusCondition(mi.Status.Conditions, t)
+			Expect(c).NotTo(BeNil(), "condition %s is set", t)
+			return c
+		}
+
+		It("sets ModuleResolved to Unknown with the Ready reason and the spec version after a failed upgrade", func() {
+			// Scenario: A failed render after an upgrade
+			// Fails when: ModuleResolved stays True after the failed render, takes a reason other than Ready's, or names the version of the last success
+			ctx := context.Background()
+			nn := createAt(ctx, "mr-upgrade-fail", "opmodel.dev/modules/hello@v1", "v1.1.0")
+			r := newReconciler(&stubRenderer{})
+			mi := firstRender(ctx, r, nn)
+			Expect(conditionOf(mi, status.ModuleResolvedCondition).Status).To(Equal(metav1.ConditionTrue))
+
+			setVersion(ctx, nn, "v1.0.6")
+			r.Renderer = &stubRenderer{err: errors.New(`rendering module instance: component "web": field not allowed`)}
+			mi = reconcileOnce(ctx, r, nn)
+
+			ready := conditionOf(mi, status.ReadyCondition)
+			Expect(ready.Reason).To(Equal(status.RenderFailedReason), "the stalled render error sets Ready to RenderFailed")
+			resolved := conditionOf(mi, status.ModuleResolvedCondition)
+			Expect(resolved.Status).To(Equal(metav1.ConditionUnknown))
+			Expect(resolved.Reason).To(Equal(ready.Reason))
+			Expect(resolved.Message).To(ContainSubstring("opmodel.dev/modules/hello@v1.0.6"))
+			Expect(resolved.Message).NotTo(ContainSubstring("v1.1.0"))
+		})
+
+		DescribeTable("sets ModuleResolved to Unknown with the Ready reason on a failed first render",
+			func(prefix string, renderer *stubRenderer, wantReason string) {
+				// Scenario: A failed first render
+				// Fails when: the first failed render leaves no ModuleResolved, or sets it with a reason other than Ready's
+				ctx := context.Background()
+				nn := createAt(ctx, prefix, "opmodel.dev/test", "v0.1.0")
+				mi := firstRender(ctx, newReconciler(renderer), nn)
+
+				ready := conditionOf(mi, status.ReadyCondition)
+				Expect(ready.Reason).To(Equal(wantReason))
+				resolved := conditionOf(mi, status.ModuleResolvedCondition)
+				Expect(resolved.Status).To(Equal(metav1.ConditionUnknown))
+				Expect(resolved.Reason).To(Equal(ready.Reason))
+				Expect(resolved.Message).To(ContainSubstring("opmodel.dev/test@v0.1.0"))
+			},
+			Entry("a platform that is not ready", "mr-first-platform",
+				&stubRenderer{err: fmt.Errorf("rendering module instance: %w", render.ErrPlatformNotReady)},
+				status.PlatformNotReadyReason),
+			Entry("a transient registry failure", "mr-first-transient",
+				acquireFailureRenderer(), status.ResolutionFailedReason),
+			Entry("a stalled render error", "mr-first-stalled",
+				&stubRenderer{err: errors.New(`rendering module instance: component "web": field not allowed`)},
+				status.RenderFailedReason),
+		)
+
+		It("sets ModuleResolved to Unknown with RenderTimedOut and the spec version on a render timeout", func() {
+			// Scenario: A render timeout
+			// Fails when: a render timeout leaves ModuleResolved unset or True, gives it a reason other than RenderTimedOut, or omits the spec version
+			ctx := context.Background()
+			nn := createAt(ctx, "mr-timeout", "opmodel.dev/test", "v0.1.0")
+			stuck := &stuckModuleRenderer{release: make(chan struct{})}
+			DeferCleanup(func() { close(stuck.release) })
+			r := newReconciler(stuck)
+			r.RenderSlots = render.NewSlots(1)
+			r.RenderTimeout = 50 * time.Millisecond
+
+			mi := firstRender(ctx, r, nn)
+
+			Expect(conditionOf(mi, status.ReadyCondition).Reason).To(Equal(status.RenderTimedOutReason))
+			resolved := conditionOf(mi, status.ModuleResolvedCondition)
+			Expect(resolved.Status).To(Equal(metav1.ConditionUnknown))
+			Expect(resolved.Reason).To(Equal(status.RenderTimedOutReason))
+			Expect(resolved.Message).To(ContainSubstring("opmodel.dev/test@v0.1.0"))
+		})
+
+		It("sets ModuleResolved to True with the module in the CUE form after a render that succeeds", func() {
+			// Scenario: A render that succeeds
+			// Fails when: a successful render does not set ModuleResolved=True with the message module resolved: opmodel.dev/test@v0.1.0
+			ctx := context.Background()
+			nn := createAt(ctx, "mr-success", "opmodel.dev/test", "v0.1.0")
+			mi := firstRender(ctx, newReconciler(&stubRenderer{}), nn)
+
+			resolved := conditionOf(mi, status.ModuleResolvedCondition)
+			Expect(resolved.Status).To(Equal(metav1.ConditionTrue))
+			Expect(resolved.Message).To(Equal("module resolved: opmodel.dev/test@v0.1.0"))
+		})
+
+		It("puts the full version in place of the major of the path after a render that succeeds", func() {
+			// Scenario: A render that succeeds
+			// Fails when: the True message keeps the major on the path, as in module resolved: opmodel.dev/modules/hello@v1@v1.0.6
+			ctx := context.Background()
+			nn := createAt(ctx, "mr-success-major", "opmodel.dev/modules/hello@v1", "v1.0.6")
+			mi := firstRender(ctx, newReconciler(&stubRenderer{}), nn)
+
+			resolved := conditionOf(mi, status.ModuleResolvedCondition)
+			Expect(resolved.Status).To(Equal(metav1.ConditionTrue))
+			Expect(resolved.Message).To(Equal("module resolved: opmodel.dev/modules/hello@v1.0.6"))
+		})
+	})
+
 	Context("Event emission", func() {
 		It("should emit Applied and ReconciliationSucceeded events after successful reconcile", func() {
 			ctx := context.Background()

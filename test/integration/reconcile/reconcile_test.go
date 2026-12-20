@@ -165,10 +165,16 @@ var _ = Describe("Reconcile Error Paths", func() {
 			Expect(stalled.Status).To(Equal(metav1.ConditionTrue))
 			Expect(stalled.Reason).To(Equal(status.ResolutionFailedReason))
 
-			// ModuleResolved condition should not be set when resolution fails
-			// (it's only set on successful resolution).
+			// Scenario: A failed first render
+			// Fails when: the failed first render leaves no ModuleResolved, or sets it with a reason other than Ready's
+			ready := apimeta.FindStatusCondition(updated.Status.Conditions, status.ReadyCondition)
+			Expect(ready).NotTo(BeNil())
 			moduleResolved := apimeta.FindStatusCondition(updated.Status.Conditions, status.ModuleResolvedCondition)
-			Expect(moduleResolved).To(BeNil())
+			Expect(moduleResolved).NotTo(BeNil(), "a failed first render sets ModuleResolved")
+			Expect(moduleResolved.Status).To(Equal(metav1.ConditionUnknown))
+			Expect(moduleResolved.Reason).To(Equal(ready.Reason))
+			Expect(moduleResolved.Reason).To(Equal(status.ResolutionFailedReason))
+			Expect(moduleResolved.Message).To(ContainSubstring("opmodel.dev/test@v0.1.0"))
 
 			// Cleanup
 			Expect(k8sClient.Delete(ctx, mr)).To(Succeed())

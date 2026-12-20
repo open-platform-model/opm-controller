@@ -1,0 +1,28 @@
+{
+  "plan": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": [
+      "contract",
+      "assumption"
+    ],
+    "reason": "The change alters the ModuleResolved condition, a public status contract. Two choices rest on no owner answer: the words of the Unknown message, and Unknown also on a first failed render.",
+    "result": "approve",
+    "comments": [],
+    "datetime": "2026-12-20T14:59:41Z"
+  },
+  "result": {
+    "outcome": "reviewed",
+    "source": "criteria",
+    "criteria": [
+      "fix-round",
+      "report",
+      "open-finding"
+    ],
+    "reason": "Verify needed a fix round for a missing design section, the build report names one stop (the build moved from a fork to the main session), and six smell leads stay open in the debt log.",
+    "result": "approve",
+    "comments": [],
+    "commit": "92cbc57c2dc6244e8cb9bb7858d424e4516fc17c",
+    "datetime": "2026-12-20T18:27:58Z"
+  }
+}
