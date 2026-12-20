@@ -18,9 +18,72 @@ The render also fetches the module. Only a registry fetch failure that the libra
 - The change MUST NOT add a status field or a reason constant.
 - The change MUST NOT change how a render failure is classified for `Ready` and `Stalled`.
 
-## Decisions
+## Research & Decisions
 
-The decisions, with their options and who made them, are in `decisions.md`.
+The full record of the options and who chose them is in `decisions.md`.
+
+### What ModuleResolved says after a failed render
+
+**Context**: After a failed render the condition kept the `True` and the version of the last success, which is wrong when a later render fails.
+**Explored**: Three options in the run's record: `Unknown` with a message that names the version in the spec; `False` with the reason of the failure; removal of the condition.
+**Decision**: `Unknown`, with a message that names the version in the spec. The owner chose it.
+**Rationale**: `False` is wrong when the module resolved and only the render failed. Removal makes the condition vanish for tools that wait for it.
+
+### The form of the module reference in the message
+
+**Context**: The message of `ModuleResolved` named path and version apart, with a double at sign that the issue calls unclear.
+**Explored**: Three options: the CUE form (the full version in place of the major); path and version apart; the form of today.
+**Decision**: The CUE form. The owner chose it. `status.ModuleRef(path, version)` cuts a trailing major (`v` and digits) off the path and joins path, at sign and version.
+**Rationale**: No tool takes path and version apart as one argument, and the form of today keeps the double at sign. One pure function serves both the `True` and the `Unknown` message.
+
+### The reason that ModuleResolved carries
+
+**Context**: A failed render needs a reason on `ModuleResolved=Unknown`.
+**Explored**: One new reason for every failure, or the same reason as `Ready`.
+**Decision**: The same reason as `Ready`: `PlatformNotReady`, `ResolutionFailed`, the stalled render reason and `RenderTimedOut`. The owner chose it.
+**Rationale**: A new reason is a new public reason, and the cause would be found only on `Ready`. The doubt on record: `PlatformNotReady` fails before the module is fetched, so `Unknown` there names a version that was never tried. The message claims nothing about the fetch, so it stays true.
+
+### Unknown also on a first failed render
+
+**Context**: On a first reconcile whose render fails, no `ModuleResolved` exists yet.
+**Explored**: Set `Unknown` only when a condition exists, or after every failed render.
+**Decision**: After every failed render. The agent chose it, on the owner's answer that the condition names the spec version after a failed render.
+**Rationale**: Two behaviours for one failure are harder to read and to test.
+
+### The wording of the Unknown message
+
+**Context**: The `Unknown` state needs a message that is true on every failed path.
+**Explored**: The run's record gives one message and one doubt: the words may read oddly for a timeout, where the render did not end at all.
+**Decision**: `module not confirmed: <ref>: the render did not succeed`, set by `status.MarkModuleUnresolved(obj, reason, moduleRef)`.
+**Rationale**: The reason comes from the caller, as the owner chose the reason of `Ready`. The message names the spec version and claims nothing about the fetch.
+
+### Where the Unknown state is set
+
+**Context**: Only two paths end in a render that did not succeed.
+**Explored**: The deferred status commit for every failed outcome, or `classifyRenderError` and the render timeout branch.
+**Decision**: `classifyRenderError` and the render timeout branch of `ReconcileModuleInstance`.
+**Rationale**: Both already know the reason of `Ready`. The deferred commit no longer knows which failure was a render failure, and an apply failure after a good render would also clear the condition.
+
+### Where the helpers live
+
+**Context**: The change adds the helpers `ModuleRef` and `MarkModuleUnresolved`.
+**Explored**: The record names `internal/status`, beside `MarkModuleResolved`.
+**Decision**: `internal/status`.
+**Rationale**: The constitution puts condition helpers in `internal/status`, and every other `Mark` helper lives there.
+
+### How the seams are tested
+
+**Context**: The change needs tests for the helpers and for the condition after a failed render.
+**Explored**: Unit tests of `classifyRenderError`, against envtest specs of `ReconcileModuleInstance` with stub renderers.
+**Decision**: Unit tests of `internal/status` for the helpers; envtest specs for the reconcile. The conditions page is checked by `task docs:bundle:check` and `openspec validate --strict`, not by a test.
+**Rationale**: Unit tests of `classifyRenderError` miss the timeout branch and the status patch, and only envtest shows the patched condition after an earlier success. No test reads the rows of the diagnostics page.
+
+### The integration test of a failed first render
+
+**Context**: An integration test asserts that no `ModuleResolved` exists after a failed first render.
+**Explored**: The record gives one option.
+**Decision**: The test asserts `Unknown` with the reason of `Ready`.
+**Rationale**: The product decision sets `Unknown` after every failed render.
 
 ## Reconcile phase impact
 
