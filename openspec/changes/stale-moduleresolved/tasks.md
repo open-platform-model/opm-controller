@@ -10,6 +10,6 @@
 
 ## 2. Describe ModuleResolved in the docs
 
-- [ ] 2.1 Rewrite the `ModuleResolved` row of `docs/site/diagnostics/controller-conditions.md` for the CUE form, and add a row for `Unknown` after a failed render
-- [ ] 2.2 Search all of `docs/` for other sentences that say `ModuleResolved` stays `True` after a failure or show the old form, and correct each
-- [ ] 2.3 Run `task docs:bundle:check` and the gates `task dev:fmt dev:vet dev:lint dev:test`
+- [x] 2.1 Rewrite the `ModuleResolved` row of `docs/site/diagnostics/controller-conditions.md` for the CUE form, and add a row for `Unknown` after a failed render
+- [x] 2.2 Search all of `docs/` for other sentences that say `ModuleResolved` stays `True` after a failure or show the old form, and correct each
+- [x] 2.3 Run `task docs:bundle:check` and the gates `task dev:fmt dev:vet dev:lint dev:test`
