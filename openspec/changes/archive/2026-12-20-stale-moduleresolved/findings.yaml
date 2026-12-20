@@ -40,6 +40,55 @@ passes:
     sub-agents); the only replaced code is the inline fmt.Sprintf module reference,
     now status.ModuleRef, no remaining caller or stale comment or doc: No dead code
     detected.'
+- number: 2
+  kind: scoped
+  base: main
+  rules: openspec/verify.md
+  from: 28c3ceaa1ea3b7af7d29e33f7a32435bd3b0b40a
+  to: 92cbc57c2dc6244e8cb9bb7858d424e4516fc17c
+  at: '2026-12-20T18:17:10Z'
+  ran:
+  - smell
+  - code_review
+  - decisions
+  - unasked
+  - docs
+  - verify_rules
+  - openspec
+  - check
+  - test_lock
+  - retired_name
+  - removed_link
+  - scenario_line
+  - fails_when_line
+  - libraries
+  - past_commits
+  - test
+  notes:
+  - patch holds only OpenSpec text (design, build report, findings); no code to judge
+  - 'Project rules: i2c.yaml repo.rules.written_standards repo.rules.decision_records
+    repo.rules.commit'
+  - Research & Decisions restates every owner answer and agent choice with the right
+    option, reason and decider
+  - patch is OpenSpec text alone (build-report.md, design.md, findings.yaml); no product
+    behaviour added
+  - scoped patch touches only change-folder files (design.md, build-report.md, findings.yaml);
+    no code or repo doc changed, so no repo doc made false
+  - 'Scoped patch changes only build-report.md, design.md and findings.yaml; tasks.md
+    unchanged, no delivery-operation task; no code changed: No dead code detected.'
+  - 'scoped: only design.md Research & Decisions and build-report changed; each recorded
+    decision matches internal/status/conditions.go and moduleinstance.go call sites;
+    8/8 tasks done'
+  - golangci-lint 0 issues; 62 of 62 items pass
+  - no offence, no uncommitted change; no build-report Answer records, so no ignored
+    record lines
+  - 'docs refused? no: docs ran, exit 0, no retired name line'
+  - docs ran, exit 0, no link to removed line
+  - all added tests carry a Scenario line before the first statement
+  - all added tests carry a Fails when line; no two identical
+  - go.mod unchanged in the diff; design Libraries section is none
+  - no past answer lines in build-report
+  - go test ./... exit 0; every package ok or no test files
 findings:
 - id: F1
   pass: 1
