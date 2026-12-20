@@ -170,6 +170,69 @@ func TestMarkModuleResolved_Overwrite(t *testing.T) {
 	assert.True(t, conditions.IsTrue(obj, ModuleResolvedCondition))
 }
 
+func TestModuleRef_PathEndsInMajor(t *testing.T) {
+	// Scenario: A path that ends in its major
+	// Fails when: the major stays on the path, so the reference has two at signs (opmodel.dev/modules/hello@v1@v1.0.6)
+	assert.Equal(t, "opmodel.dev/modules/hello@v1.0.6", ModuleRef("opmodel.dev/modules/hello@v1", "v1.0.6"))
+}
+
+func TestModuleRef_PathWithNoMajor(t *testing.T) {
+	// Scenario: A path with no major
+	// Fails when: a path with no major is cut or not joined to the version with exactly one at sign
+	assert.Equal(t, "opmodel.dev/test@v0.2.0", ModuleRef("opmodel.dev/test", "v0.2.0"))
+}
+
+func TestMarkModuleUnresolved_UnknownAfterTrue(t *testing.T) {
+	// Scenario: Unknown after True
+	// Fails when: ModuleResolved stays True, takes another reason, or its message does not name the reference
+	obj := newModuleInstance()
+	MarkModuleResolved(obj, "opmodel.dev/test@v0.1.0")
+	assert.True(t, conditions.IsTrue(obj, ModuleResolvedCondition))
+
+	MarkModuleUnresolved(obj, RenderFailedReason, "opmodel.dev/test@v0.2.0")
+
+	assert.True(t, conditions.IsUnknown(obj, ModuleResolvedCondition))
+	assert.Equal(t, RenderFailedReason, conditions.GetReason(obj, ModuleResolvedCondition))
+	assert.Equal(t, "module not confirmed: opmodel.dev/test@v0.2.0: the render did not succeed",
+		conditions.GetMessage(obj, ModuleResolvedCondition))
+}
+
+func TestMarkModuleUnresolved_DoesNotSayFailedToResolve(t *testing.T) {
+	// Scenario: Unknown after True
+	// Fails when: the message says that the module failed to resolve, which the controller cannot know
+	obj := newModuleInstance()
+	MarkModuleUnresolved(obj, RenderFailedReason, "opmodel.dev/test@v0.2.0")
+
+	msg := conditions.GetMessage(obj, ModuleResolvedCondition)
+	assert.NotContains(t, msg, "failed to resolve")
+	assert.NotContains(t, msg, "not resolved")
+}
+
+func TestMarkModuleUnresolved_TouchesNoOtherCondition(t *testing.T) {
+	// Scenario: Unknown after True
+	// Fails when: the helper sets, changes or removes any condition other than ModuleResolved
+	obj := newModuleInstance()
+	MarkStalled(obj, RenderFailedReason, "render error")
+	MarkHealthy(obj, metav1.ConditionTrue, RolledOutReason, "all healthy")
+	MarkModuleResolved(obj, "opmodel.dev/test@v0.1.0")
+	before := make(map[string]metav1.Condition)
+	for _, c := range obj.GetConditions() {
+		if c.Type != ModuleResolvedCondition {
+			before[c.Type] = c
+		}
+	}
+
+	MarkModuleUnresolved(obj, RenderFailedReason, "opmodel.dev/test@v0.2.0")
+
+	after := make(map[string]metav1.Condition)
+	for _, c := range obj.GetConditions() {
+		if c.Type != ModuleResolvedCondition {
+			after[c.Type] = c
+		}
+	}
+	assert.Equal(t, before, after)
+}
+
 func TestConditionConstants(t *testing.T) {
 	assert.Equal(t, "Ready", ReadyCondition)
 	assert.Equal(t, "Reconciling", ReconcilingCondition)

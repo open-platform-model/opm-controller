@@ -413,3 +413,15 @@ func ClearDrifted(obj conditions.Setter) {
 func MarkModuleResolved(obj conditions.Setter, moduleRef string) {
 	conditions.MarkTrue(obj, ModuleResolvedCondition, "ModuleResolved", "module resolved: %s", moduleRef)
 }
+
+// ModuleRef forms the module reference of the ModuleResolved message in the
+// CUE form: the full version in place of the trailing major of the path.
+func ModuleRef(path, version string) string {
+	panic("not implemented")
+}
+
+// MarkModuleUnresolved sets ModuleResolved=Unknown after a render that did
+// not succeed, with the caller's reason and the module reference.
+func MarkModuleUnresolved(obj conditions.Setter, reason, moduleRef string) {
+	panic("not implemented")
+}
