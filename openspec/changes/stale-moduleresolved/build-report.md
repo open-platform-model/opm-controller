@@ -74,3 +74,14 @@ No doc changed in the docs pass. S2 changed `docs/site/diagnostics/controller-co
 | Set-up | 91.3 |
 | Whole suite and docs | 105.1 |
 | Whole suite and docs | 107.9 |
+
+## Fix round
+
+Round 1, after verify pass 1. Base: main.
+
+- F1, code_review: `design.md` had no Research and Decisions section. Route: fix. Outcome: fixed by `a269433a` chore(openspec): add the research and decisions of stale-moduleresolved.
+- Leads F2 to F7 (smell): listed in the verify report, debt entries D15 to D20. No route.
+- Test lock: no test file changed since `28c3ceaa`.
+- Test command `task dev:test`: passes. Check command `task check:commit`: passes, 62 of 62.
+- Questions to the owner: none.
+- Project rules: `i2c.yaml` at the repo root.

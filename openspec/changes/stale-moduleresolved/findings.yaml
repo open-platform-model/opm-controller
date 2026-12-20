@@ -1,0 +1,147 @@
+passes:
+- number: 1
+  kind: full
+  base: main
+  rules: openspec/verify.md
+  from: 67e27b57cdbe76005f1d0b46db48030b95e67e27
+  to: 28c3ceaa1ea3b7af7d29e33f7a32435bd3b0b40a
+  at: '2026-12-20T18:03:01Z'
+  ran:
+  - code_review
+  - smell
+  - unasked
+  - docs
+  - decisions
+  - openspec
+  - verify_rules
+  - test
+  - check
+  - test_lock
+  - retired_name
+  - removed_link
+  - scenario_line
+  - fails_when_line
+  - libraries
+  - past_commits
+  notes:
+  - 'Project rules: i2c.yaml repo.rules.written_standards repo.rules.decision_records
+    repo.rules.commit'
+  - six leads, no CWE finding
+  - each added behaviour (ModuleRef, MarkModuleUnresolved, Unknown in timeout and
+    classifyRenderError branches, CUE-form True message, docs rows) maps to a requirement,
+    scenario, task or Done when line
+  - controller-conditions.md True and Unknown rows match MarkModuleResolved, MarkModuleUnresolved
+    and ModuleRef; no other doc names ModuleResolved
+  - every owner answer and agent choice is kept by the code
+  - 8/8 tasks done; 3 requirements and 7 scenarios implemented and covered by tests;
+    design followed; docs updated
+  - 'Task hygiene: no delivery-operation task. Cleanliness: repo skill openspec-cleanup-change
+    read and followed in change-aware mode, its Explore step done inline (brief forbids
+    sub-agents); the only replaced code is the inline fmt.Sprintf module reference,
+    now status.ModuleRef, no remaining caller or stale comment or doc: No dead code
+    detected.'
+findings:
+- id: F1
+  pass: 1
+  check: code_review
+  kind: finding
+  cites: 'openspec/config.yaml rules.design: MUST include "Research & Decisions" section
+    when exploration was done; CONSTITUTION.md OpenSpec Artifact Rules, Design'
+  why: The design records decisions made by exploration and grilling (decisions.md)
+    but has no 'Research & Decisions' section with Context, Explored, Decision and
+    Rationale; its '## Decisions' section only points to decisions.md.
+  where: openspec/changes/stale-moduleresolved/design.md:21
+  introduced_by: f10cb04b308550cb0670ac471e307ac14bb75109
+  type: docs
+  route: fix
+  outcome: fixed
+  debt: null
+- id: F2
+  pass: 1
+  check: smell
+  kind: lead
+  cites: null
+  why: 'Possible Duplicated Code: ModuleRef strips the trailing major with its own
+    rule (`strings.LastIndex(path, "@v")` plus a digit check), while internal/reconcile/owninstance.go:50
+    strips it with `strings.Cut(mi.Spec.Module.Path, "@")`, so the form of a path
+    with a major is parsed in two places by two different rules.'
+  where: internal/status/conditions.go:422
+  introduced_by: 58bbab88
+  type: code
+  route: null
+  outcome: null
+  debt: D15
+- id: F3
+  pass: 1
+  check: smell
+  kind: lead
+  cites: null
+  why: 'Possible Shotgun Surgery and Data Clumps: every failed-render branch now pairs
+    a Ready mark with `status.MarkModuleUnresolved(mi, <same reason>, ref)` (three
+    times in classifyRenderError and again after MarkRenderTimedOut at line 460),
+    so the reason is passed twice and a new failure branch must remember both calls.'
+  where: internal/reconcile/moduleinstance.go:1627
+  introduced_by: 58bbab88
+  type: code
+  route: null
+  outcome: null
+  debt: D16
+- id: F4
+  pass: 1
+  check: smell
+  kind: lead
+  cites: null
+  why: 'Possible Primitive Obsession and Feature Envy: `status.ModuleRef(mi.Spec.Module.Path,
+    mi.Spec.Module.Version)` is built from two loose strings at lines 460, 489 and
+    1627; the reference is a property of ModuleReference and could be one method on
+    it.'
+  where: internal/reconcile/moduleinstance.go:460
+  introduced_by: 58bbab88
+  type: code
+  route: null
+  outcome: null
+  debt: D17
+- id: F5
+  pass: 1
+  check: smell
+  kind: lead
+  cites: null
+  why: 'Possible Test Code Duplication: the new Context adds one more local `newReconciler
+    := func(renderer render.ModuleRenderer) *ModuleInstanceReconciler {...}` that
+    repeats the field set of the closures at lines 839, 1280 and 1440 with only the
+    recorder size and renderer type changed.'
+  where: internal/controller/moduleinstance_reconcile_test.go:2412
+  introduced_by: 7f1b4103
+  type: test
+  route: null
+  outcome: null
+  debt: D18
+- id: F6
+  pass: 1
+  check: smell
+  kind: lead
+  cites: null
+  why: 'Possible Duplicate Assert: `Expect(moduleResolved.Reason).To(Equal(ready.Reason))`
+    is followed by `Expect(moduleResolved.Reason).To(Equal(status.ResolutionFailedReason))`,
+    and the test already asserts the stalled reason above, so the second line checks
+    a fact the others imply.'
+  where: test/integration/reconcile/reconcile_test.go:176
+  introduced_by: 7f1b4103
+  type: test
+  route: null
+  outcome: null
+  debt: D19
+- id: F7
+  pass: 1
+  check: smell
+  kind: lead
+  cites: null
+  why: 'Possible Test Code Duplication: TestMarkModuleUnresolved_TouchesNoOtherCondition
+    builds `before` and `after` with two copies of the same loop over obj.GetConditions()
+    that skips ModuleResolved; one small helper would remove the copy.'
+  where: internal/status/conditions_test.go:218
+  introduced_by: 7f1b4103
+  type: test
+  route: null
+  outcome: null
+  debt: D20
