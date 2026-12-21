@@ -1,6 +1,6 @@
 # opm_controller
 
-The opm-controller's own OPM module, `opmodel.dev/modules/opm_controller@v0`. It renders the controller's whole install through the first-party catalog (`opmodel.dev/catalogs/opm@v4`), on a version train of its own: the module version (`identity/identity.cue`) is not the controller version.
+The opm-controller's own OPM module, `opmodel.dev/modules/opm_controller@v1`. It renders the controller's whole install through the first-party catalog (`opmodel.dev/catalogs/opm@v4`), on a version train of its own: the module version (`identity/identity.cue`) is not the controller version.
 
 Each module release, tagged `opm_controller-vX.Y.Z`, publishes the module to GHCR and attaches its render at default values as `install.yaml`; a controller release attaches no install manifest. `config/` still installs the controller in development and e2e (`task controller:installer`, `task controller:install`), and the render test keeps the two equal.
 
