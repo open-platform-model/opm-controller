@@ -16,7 +16,7 @@
       "exclude-paths": ["modules/opm_controller"],
       "extra-files": ["internal/version/version.go"],
       "versioning": "prerelease",
-      "prerelease": true,
+      "prerelease": false,
       "prerelease-type": "beta",
       "changelog-sections": [
         { "type": "feat", "section": "Features" },
