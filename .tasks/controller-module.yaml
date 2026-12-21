@@ -1,6 +1,6 @@
 version: '3'
 
-# The controller's own OPM module, modules/opm_controller (opmodel.dev/modules/opm_controller@v0).
+# The controller's own OPM module, modules/opm_controller (opmodel.dev/modules/opm_controller).
 # Its CRD and RBAC data are generated from config/ with `cue import`
 # (hack/controller-module/generate.sh); the drift check keeps them equal.
 # Both scripts need a `cue` CLI at CI's CUE_VERSION (.github/workflows/test.yml),
