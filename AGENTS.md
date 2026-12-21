@@ -6,7 +6,7 @@ The OPM Kubernetes controller, Go, built with Kubebuilder. It reconciles the CRD
 
 | Branch | Purpose |
 | --- | --- |
-| `main` | All work. It lands by PR. release-please cuts releases from it (controller `1.0.0-beta.N`, module `0.x`). |
+| `main` | All work. It lands by PR. release-please cuts releases from it (controller `vX.Y.Z`, module `opm_controller-vX.Y.Z`). |
 
 Authority, in order: this file, `CONSTITUTION.md`, `openspec/config.yaml` (the normative OpenSpec source). `Taskfile.yml` and `.tasks/` win on how a command runs.
 
@@ -17,7 +17,7 @@ Authority, in order: this file, `CONSTITUTION.md`, `openspec/config.yaml` (the n
 - **Type doc comments are public text.** They become the CRD descriptions and the resource reference on the site, so write them for a site reader.
 - **A PR that changes `modules/opm_controller` changes nothing else.** Otherwise its squash commit releases both units. The one forced exception is a CRD or RBAC change, which regenerates the module's `zz_generated_*` in the same PR. The other is a move of the kernel across a core major: that PR also moves the module's pins, with the `cue` module commands. Otherwise the module's pins move only through `task -x deps:cascade:module`.
 - **Commit type decides the release.** `docs`, `chore`, `test`, `ci` and `build` release nothing. A pin bump in `config/samples`, `hack`, `test/fixtures` or `internal/source/testdata` is `test(fixtures)`. Tooling under `hack/controller-module/` is `ci` or `build`, never `fix` or `feat`.
-- **A breaking change is `feat!` in the PR title** (beta rule), and it never moves the module path.
+- **A breaking change is `!` in the PR title.** From 1.0.0, release-please then proposes the next major.
 - **Never hold a lock while calling the Kernel.** The process has one library Kernel and no gate. Every kernel verb builds in its own context and is safe to call concurrently (library ADR-007). Concurrency is bounded by one render slot pool (`--max-concurrent-renders`, default 1) and by the Platform reconciler building one generation at a time. `--render-timeout` (default 10m) lets a render outlive its reconcile: the slot pool returns a timeout error while the render keeps its slot. A caller copies its inputs before the call, never reads what the render writes after that error, and lets the render own the files it reads. Detail: the rendering note in `docs/`.
 - **`reconciledBy` in `docs-kit.cue` names the controller of each kind.** A renamed controller or a new kind needs its entry. `task dev:test` fails until it has one.
 - **The opm CLI pin lives only in `.opm-cli-version`.** No workflow carries a version literal, so the release cascade moves it without editing workflows.

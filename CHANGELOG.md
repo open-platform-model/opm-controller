@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.0.0](https://github.com/open-platform-model/opm-controller/compare/v1.0.0-beta.14...v1.0.0) (2026-12-21)
+
+
+### Features
+
+* release opm-controller 1.0.0 ([#398](https://github.com/open-platform-model/opm-controller/issues/398)) ([9a952a9](https://github.com/open-platform-model/opm-controller/commit/9a952a995c60bbee2db03ebc8f412f38e6c95658))
+
+
+### Bug Fixes
+
+* **controller:** set ModuleResolved to Unknown after a failed render ([#394](https://github.com/open-platform-model/opm-controller/issues/394)) ([51d8feb](https://github.com/open-platform-model/opm-controller/commit/51d8feb6044dcbc57c3b0cc1d623131c094a4b99))
+* **deps:** bump library to v1.0.0 ([#397](https://github.com/open-platform-model/opm-controller/issues/397)) ([3a662f1](https://github.com/open-platform-model/opm-controller/commit/3a662f1f96691265a8e68cf6c3b044fb4a351d7c))
+
 ## [1.0.0-beta.14](https://github.com/open-platform-model/opm-controller/compare/v1.0.0-beta.13...v1.0.0-beta.14) (2026-12-19)
 
 
