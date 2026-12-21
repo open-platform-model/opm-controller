@@ -7,6 +7,7 @@ Covers which commit type releases the controller, the two release units (control
 - Commit type decides the release
 - Two release units
 - Module release gate and bot PRs
+- Stable line
 - Beta line
 - Release gate G1 and immutable releases
 - Versions on site pages
@@ -31,8 +32,8 @@ release-please hides `docs`, `chore`, `test`, `ci` and `build` (`release-please-
 
 | Unit | Tag | Changelog | Version rule |
 | --- | --- | --- | --- |
-| Controller | `vX.Y.Z` | root `CHANGELOG.md` | beta line, see below |
-| Controller module `modules/opm_controller` | `opm_controller-vX.Y.Z` | `modules/opm_controller/CHANGELOG.md` | 0.x rule while the path is the v0 major: a break raises the minor, everything else the patch |
+| Controller | `vX.Y.Z` | root `CHANGELOG.md` | stable line from `v1.0.0`, beta line before it; see below |
+| Controller module `modules/opm_controller` | `opm_controller-vX.Y.Z` | `modules/opm_controller/CHANGELOG.md` | 0.x rule while the path is the v0 major: a break raises the minor, everything else the patch. On the v1 path, the stable rule: a break raises the major, a feature the minor, everything else the patch |
 
 Each unit has its own release PR (`separate-pull-requests`). The controller package excludes `modules/opm_controller`.
 
@@ -54,9 +55,16 @@ Each unit has its own release PR (`separate-pull-requests`). The controller pack
 - The bot PR script in `hack/controller-module/` pushes both bot branches with the release App token. It and the two `publish` jobs write plain files only and refuse a symlink, a hard link or a mode change.
 - A module draft stranded by a broken script at its tag: dispatch `release.yml` on `main` with `module_tag=opm_controller-vX.Y.Z`. Only the module jobs run, with `main`'s scripts against the tag's tree; "Re-run failed jobs" would replay the tag's script. The dispatch has its own concurrency group per tag, so it never replaces a pending push run. Dispatch only when no Release run is queued or running.
 
+## Stable line
+
+From `v1.0.0` the controller is a stable line (`prerelease: false` on the package `.`).
+
+- A `feat` proposes the next minor, `fix` and the other releasing types the next patch, and `!` in the PR title the next major.
+- The cli refuses to apply against a controller whose MAJOR.MINOR is newer than its own. A user who upgrades the controller to a new minor also needs a cli of that minor.
+
 ## Beta line
 
-From its first beta, a prerelease line (`opmodel.dev/core@v2`, library, cli, opm-controller) is on the path to GA.
+The beta rules of this section held up to `v1.0.0`; its last item, on a forced version and the squash merge, still holds. From its first beta, a prerelease line (`opmodel.dev/core@v2`, library, cli, opm-controller) is on the path to GA.
 
 - A breaking change is allowed during beta only as `!` in the PR title (`feat!:`). The squash commit carries only the title (`squash_merge_commit_message: BLANK`), so the title is the CHANGELOG entry. The migration note goes in the PR body, which that entry links.
 - It advances the `-beta.N` counter and never moves the module path to a new major.
