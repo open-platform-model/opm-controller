@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.0.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v0.2.3...opm_controller-v1.0.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* **module:** the install module path is now opmodel.dev/modules/opm_controller@v1, in place of the v0 path. Import the new path. An upgrade from module 0.2.3 changes the module.opmodel.dev/uuid label on every object of the install.
+
+### Features
+
+* **module:** move the install module to major 1 ([#402](https://github.com/open-platform-model/opm-controller/issues/402)) ([279eeb1](https://github.com/open-platform-model/opm-controller/commit/279eeb112ae16ae79ead8cd092288aa97ff427f4))
+
+
+### Bug Fixes
+
+* **deps:** deploy controller v1.0.0 from the controller module ([#399](https://github.com/open-platform-model/opm-controller/issues/399)) ([e7d1fee](https://github.com/open-platform-model/opm-controller/commit/e7d1fee339ad4ff4889cbf58a2dcda3d99780584))
+
 ## [0.2.3](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v0.2.2...opm_controller-v0.2.3) (2026-12-20)
 
 
