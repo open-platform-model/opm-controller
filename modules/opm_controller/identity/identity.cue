@@ -3,7 +3,7 @@
 package identity
 
 // ModulePath is byte-identical to cue.mod's `module:` field.
-ModulePath: "opmodel.dev/modules/opm_controller@v0"
+ModulePath: "opmodel.dev/modules/opm_controller@v1"
 
 // Version is the module's bare SemVer, on its own train: it is not the
 // controller's version (that is controller.Version).
