@@ -27,7 +27,7 @@ Without the CLI, apply the `install.yaml` of a controller module release, tagged
 kubectl apply --server-side -f https://github.com/open-platform-model/opm-controller/releases/download/<tag>/install.yaml
 ```
 
-Do not use the `releases/latest` alias: module releases never take the Latest mark, and every controller release is flagged Pre-release, which GitHub's Latest skips, so it serves a retired manifest.
+Do not use the `releases/latest` alias: module releases never take the Latest mark, so the alias never names a module release.
 
 The manifest is the controller module rendered at its default values, and it pins the controller image by tag and digest (`ghcr.io/open-platform-model/opm-controller:vX.Y.Z@sha256:...`), so the exact bytes from the release are pulled regardless of future tag movement.
 
@@ -53,7 +53,7 @@ cosign verify ghcr.io/open-platform-model/opm-controller:pr-123 \
 | --- | --- | --- |
 | `:v<version>` | Immutable | Exact release version; points at a specific manifest-list digest. |
 | `:<digest>` (`@sha256:...`) | Immutable | Cryptographic pin, always the same bytes. |
-| `:latest` | Moves | Tracks the newest published release, betas included. |
+| `:latest` | Moves | Tracks the newest published release. |
 | `:pr-<N>` | Mutable | Preview for PR `N`; overwrites on force-push. Not for production. |
 | `:sha-<short7>` | Effectively immutable | Commit-pinned build; published on both PR and release runs. |
 
