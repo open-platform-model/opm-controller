@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # bot-pr.sh <branch> <title> <body-file>: open or update the controller module's
-# bot pull request (module/controller-image, module/deps) from the working tree.
+# bot pull request into BASE (module/controller-image, module/controller-image-v1
+# or module/deps) from the working tree.
 #
-# Run in a checkout of main whose working tree holds the bot's change, by the
+# Run in a checkout of BASE whose working tree holds the bot's change, by the
 # publish jobs of module-image.yml and module-deps.yml. The checkout stores no
 # credential; the release App's token reaches the script only in GH_TOKEN and
 # inside PUSH_REMOTE. The change must lie under modules/opm_controller/ only,
@@ -10,10 +11,10 @@
 # refused before git is touched. Only plain files are written: a symlink, a
 # hard link or a mode change is refused.
 #
-#   - no remote branch: create it from main with one commit;
-#   - the branch holds only commits by BOT_EMAIL: rebuild it from main with
+#   - no remote branch: create it from BASE with one commit;
+#   - the branch holds only commits by BOT_EMAIL: rebuild it from BASE with
 #     one commit and push with --force-with-lease on the fetched tip;
-#   - a commit by anyone else is on it: merge main into it, add a commit when
+#   - a commit by anyone else is on it: merge BASE into it, add a commit when
 #     the tree differs, and push without force; a human's commits are never
 #     rewritten.
 # Then create the PR, or edit the open one's title and body. A change already

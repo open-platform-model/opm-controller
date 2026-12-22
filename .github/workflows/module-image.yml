@@ -1,20 +1,22 @@
 name: Controller module image PR
 
-# Opens or updates the PR on module/controller-image that moves the controller
-# module to a published controller release (controller-module-release, "A
-# controller release opens one pull request on module/controller-image"). release.yml's
-# module-image-pr job starts it by dispatch after every controller release; it
-# does not call it. Dispatch it by hand with the release tag to recover a missed
-# or failed run:
+# Opens or updates the PR that moves the controller module to a published
+# controller release (controller-module-release, "A controller release opens one
+# pull request on module/controller-image"). release.yml's module-image-pr job
+# starts it by dispatch after every controller release, on the branch that made
+# the release; it does not call it. The run clones that branch, compares with it
+# and opens its PR into it: from module/controller-image on main, and from
+# module/controller-image-v1 on v1. Dispatch it by hand with the release tag, on
+# the branch that holds the tag, to recover a missed or failed run:
 #
-#   gh workflow run module-image.yml --repo open-platform-model/opm-controller -f tag=v1.0.0-beta.7
+#   gh workflow run module-image.yml --repo open-platform-model/opm-controller --ref main -f tag=v1.0.0-beta.7
 #
 # Two jobs, as the cascade receiver splits its work: compute runs
 # hack/controller-module/image.sh with no App token and hands the changed module
 # file on as an artifact; publish mints the release App token and only runs
 # hack/controller-module/bot-pr.sh, which pushes the branch and opens the PR. A
 # PR opened with the App's token runs its CI on its own. publish reads the
-# key from the main-only Environment release.
+# key from the Environment release, which admits the release branches only.
 
 on:
   workflow_dispatch:
@@ -49,10 +51,10 @@ jobs:
           [[ ${TAG} =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
             || { echo "::error::'${TAG}' is not a controller release tag"; exit 1; }
 
-      - name: Clone main
+      - name: Clone the dispatched branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ github.ref_name }}
           # image.sh reads config/ and CHANGELOG.md at the controller tags.
           fetch-depth: 0
           persist-credentials: false
@@ -69,7 +71,7 @@ jobs:
           TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          MAIN_REF: origin/main
+          MAIN_REF: origin/${{ github.ref_name }}
         run: |
           hack/controller-module/image.sh set "${TAG}" | tee -a "${GITHUB_OUTPUT}"
 
@@ -104,7 +106,9 @@ jobs:
   publish:
     name: Open or update the module image PR
     needs: compute
-    if: needs.compute.outputs.changed == 'true' && github.ref == 'refs/heads/main'
+    if: >-
+      needs.compute.outputs.changed == 'true'
+      && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/v1')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # It reads the release App key.
@@ -112,7 +116,7 @@ jobs:
     permissions:
       contents: read
     concurrency:
-      group: module-controller-image-pr
+      group: module-controller-image-pr-${{ github.ref_name }}
       cancel-in-progress: false
     steps:
       - name: Mint the release App token
@@ -124,10 +128,10 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      - name: Clone main
+      - name: Clone the dispatched branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -137,8 +141,11 @@ jobs:
           name: module-image-change
           path: ${{ runner.temp }}/change
 
-      - name: Push module/controller-image and open or update its PR
+      - name: Push the bot branch and open or update its PR
         env:
+          # v1 has a bot branch of its own, so it never collides with main's.
+          BOT_BRANCH: ${{ github.ref_name == 'v1' && 'module/controller-image-v1' || 'module/controller-image' }}
+          BASE: ${{ github.ref_name }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_REPO: ${{ github.repository }}
           PUSH_REMOTE: https://x-access-token:${{ steps.app-token.outputs.token }}@github.com/${{ github.repository }}.git
@@ -157,4 +164,4 @@ jobs:
           tar -xf "${RUNNER_TEMP}/change/module.tar" --no-same-owner
           id=$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)
           BOT_NAME="${APP_SLUG}[bot]" BOT_EMAIL="${id}+${APP_SLUG}[bot]@users.noreply.github.com" \
-            hack/controller-module/bot-pr.sh module/controller-image "${TITLE}" "${RUNNER_TEMP}/change/body.md"
+            hack/controller-module/bot-pr.sh "${BOT_BRANCH}" "${TITLE}" "${RUNNER_TEMP}/change/body.md"

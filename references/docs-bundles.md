@@ -27,7 +27,7 @@ The reference is the section `reference/controller/`, one page per kind. The doc
 
 - `Docs / check` builds and lints the bundle on every pull request.
 - A push to `main` publishes it as `edge`.
-- Every release publishes it from the `publish-docs` job of `release.yml`, after `image-release` (`publish-release` does not wait for it), to `ghcr.io/open-platform-model/docs/opm-controller`.
+- Every release publishes it, after `image-release` (`publish-release` does not wait for it), to `ghcr.io/open-platform-model/docs/opm-controller`. On `main` the `publish-docs` job of `release.yml` does it. A release on `v1` starts `docs.yml` on `main` with the tag, because bundles publish from `main` only.
 - Preview: `task docs:bundle` writes `out/opm-controller/`. `opm-docs serve` works once `.opm-docs-version` names a docs-kit release that has it.
 - Recover a release with no bundle, or backfill one cut before adoption (from `v1.0.0-beta.4`): `gh workflow run docs.yml --ref main -f mode=release -f tag=vX.Y.Z`.
 
@@ -37,7 +37,7 @@ A site page names the current version of an OPM project (the release that the pa
 
 The bundle records the version of the controller module under `units` in `docs-kit.cue` (the unit `opm-controller-module`, read from `.release-please-manifest.json`). Every build records it. The site fills `opm-controller-module` from that record.
 
-A release of the module starts a docs revision. The job `module-docs-refresh` of `release.yml` runs after the module release is public. It refreshes the recorded module version in the bundle of the controller release that the module deploys. A failed refresh holds no release. "Re-run failed jobs" recovers it. A second refresh with the same values stops with "units already current".
+A release of the module starts a docs revision. The job `module-docs-refresh` of `release.yml` runs after the module release is public. It refreshes the recorded module version in the bundle of the controller release that the module deploys. A failed refresh holds no release. "Re-run failed jobs" recovers it. On `v1` the job `module-docs-refresh-from-v1` starts `docs.yml` on `main` with `refresh-units=true`; dispatch `docs.yml` again to recover a failed run. A second refresh with the same values stops with "units already current".
 
 ## Fix a released page
 

@@ -99,7 +99,7 @@ if [ -n "$tag" ]; then
     bad "cannot read the digest GHCR serves under $IMAGE_REPO:$tag"
   fi
 
-  # Minimum controller version, by ancestry: controller tags are cut from main in order.
+  # Minimum controller version, by ancestry: the controller tags of a release branch are cut in order.
   min=$(tr -d '[:space:]' <"$MIN_CONTROLLER_VERSION_FILE" 2>/dev/null) || min=
   if [ -z "$min" ]; then
     bad "$MIN_CONTROLLER_VERSION_FILE is missing or empty"
@@ -115,7 +115,7 @@ if [ -n "$tag" ]; then
   if "$DRIFT_CHECK" --ref "$tag"; then
     ok "CRDs and RBAC match config/ at $tag"
   else
-    bad "the module's CRDs or RBAC differ from config/ at $tag; module releases wait for the image PR of a controller release carrying main's config/"
+    bad "the module's CRDs or RBAC differ from config/ at $tag; module releases wait for the image PR of a controller release carrying this branch's config/"
   fi
 fi
 

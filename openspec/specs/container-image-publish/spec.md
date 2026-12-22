@@ -62,7 +62,7 @@ Every image manifest pushed by either the PR or release workflow SHALL be signed
 
 #### Scenario: Signature verification recipe
 - **WHEN** a consumer runs `cosign verify` against a release image with the repository's documented `--certificate-identity-regexp` and `--certificate-oidc-issuer=https://token.actions.githubusercontent.com`
-- **THEN** verification SHALL succeed for images produced by the release workflow
+- **THEN** verification SHALL succeed for images produced by the release workflow on `main` and on `v1`
 
 ### Requirement: SBOM and SLSA provenance on release builds
 
@@ -126,7 +126,7 @@ As in requirement "The PR image workflow runs on pull request events and skips b
 - **THEN** the build does not use the GitHub Actions cache
 
 ### Requirement: A gated release run pushes three tags
-On a gated release run, the image-release job SHALL push, for a release version `v<MAJOR>.<MINOR>.<PATCH>`, `:sha-<short>` (7-character short SHA of the release commit), `:v<MAJOR>.<MINOR>.<PATCH>` (exact release version including leading `v`) and `:latest`. `:latest` and `:sha-<short>` are mutable by design. (Requirement: The release image carries the release commit and the release tag)
+On a gated release run, the image-release job SHALL push, for a release version `v<MAJOR>.<MINOR>.<PATCH>`, `:sha-<short>` (7-character short SHA of the release commit), `:v<MAJOR>.<MINOR>.<PATCH>` (exact release version including leading `v`) and, as in requirement "Only the highest final version takes the image tag latest", `:latest`. `:latest` and `:sha-<short>` are mutable by design. (Requirement: The release image carries the release commit and the release tag)
 
 #### Scenario: First release v0.1.0
 - **WHEN** release-please cuts `v0.1.0` at commit `abcd123...`
@@ -135,6 +135,10 @@ On a gated release run, the image-release job SHALL push, for a release version 
 #### Scenario: Subsequent release v0.2.0
 - **WHEN** release-please cuts `v0.2.0` at commit `ef01234...`
 - **THEN** the job SHALL push `:sha-ef01234`, `:v0.2.0`, and update `:latest` to point at the new manifest list
+
+#### Scenario: A patch of an older major
+- **WHEN** `v2.0.0` is released and the release `v1.0.2` is cut after it
+- **THEN** the job SHALL push `:sha-<short>` and `:v1.0.2`, and `:latest` SHALL stay on `v2.0.0`
 
 ### Requirement: The release image carries the release commit and the release tag
 The release commit is the commit the release tag names, read from the checked-out tag, not the pushed commit; the image's `org.opencontainers.image.revision` label SHALL carry it and its `org.opencontainers.image.version` label SHALL be the release tag.
@@ -170,3 +174,10 @@ The existing `task controller:installer` target SHALL remain unchanged in behavi
 #### Scenario: Default build-installer unchanged
 - **WHEN** a developer runs `task controller:installer` locally without an `IMG` override
 - **THEN** the rendered `dist/install.yaml` SHALL continue to reference `controller:latest` as before this change
+
+### Requirement: Only the highest final version takes the image tag latest
+The image-release job SHALL push or move `:latest` only when `release-line.sh latest` names the release the highest final version, also when it reuses an already pushed version tag. A prerelease and a patch of an older major SHALL leave `:latest` where it is.
+
+#### Scenario: A patch released after the next major
+- **WHEN** `v2.0.0` is released and the job for `v1.0.2` reuses its pushed version tag
+- **THEN** the job re-points `:sha-<short>` alone, and `:latest` stays on `v2.0.0`

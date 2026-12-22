@@ -35,9 +35,11 @@ Verify the release image signature with cosign:
 
 ```sh
 cosign verify ghcr.io/open-platform-model/opm-controller:vX.Y.Z \
-  --certificate-identity-regexp='^https://github.com/open-platform-model/opm-controller/\.github/workflows/release\.yml@refs/heads/main$' \
+  --certificate-identity-regexp='^https://github.com/open-platform-model/opm-controller/\.github/workflows/release\.yml@refs/heads/(main|v1)$' \
   --certificate-oidc-issuer=https://token.actions.githubusercontent.com
 ```
+
+The ref is the branch that made the release: `main`, or `v1` for a later 1.x release.
 
 For a PR preview image, swap the workflow path to `image-pr.yml` and adjust the ref:
 
@@ -53,7 +55,7 @@ cosign verify ghcr.io/open-platform-model/opm-controller:pr-123 \
 | --- | --- | --- |
 | `:v<version>` | Immutable | Exact release version; points at a specific manifest-list digest. |
 | `:<digest>` (`@sha256:...`) | Immutable | Cryptographic pin, always the same bytes. |
-| `:latest` | Moves | Tracks the newest published release. |
+| `:latest` | Moves | The highest final version. A patch of an older major and a prerelease leave it. |
 | `:pr-<N>` | Mutable | Preview for PR `N`; overwrites on force-push. Not for production. |
 | `:sha-<short7>` | Effectively immutable | Commit-pinned build; published on both PR and release runs. |
 

@@ -2,7 +2,7 @@ name: E2E Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, v1]
   pull_request:
 
 permissions:
@@ -30,7 +30,7 @@ env:
 jobs:
   # The only job here that holds packages: write. It publishes the fixtures
   # under a per-commit pre-release tag and runs nothing else, and it runs only
-  # on a push to main or a same-repo PR whose head is not deps/cascade,
+  # on a push to main or v1, or a same-repo PR whose head is not deps/cascade,
   # release-please--*, module/* (the controller module's bot heads) or
   # dependabot/*: code on those heads has had no human
   # review yet (a Dependabot head can carry a new upstream action release), and

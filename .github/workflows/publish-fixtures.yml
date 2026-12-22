@@ -41,7 +41,8 @@ jobs:
   publish:
     name: Publish fixture modules
     # Forks have no access to GITHUB_TOKEN with packages:write — skip cleanly.
-    if: github.event.repository.fork == false
+    # Main only, also for a manual run: v1 publishes its fixtures with a release.
+    if: github.event.repository.fork == false && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
