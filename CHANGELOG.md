@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/open-platform-model/opm-controller/compare/v1.0.0...v1.0.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **leader:** give up the leader lease when the controller stops ([#407](https://github.com/open-platform-model/opm-controller/issues/407)) ([41fce41](https://github.com/open-platform-model/opm-controller/commit/41fce414c64e01d44d6c576e456c33cc3b9ab6b6))
+
 ## [1.0.0](https://github.com/open-platform-model/opm-controller/compare/v1.0.0-beta.14...v1.0.0) (2026-12-21)
 
 
