@@ -6,7 +6,8 @@ The OPM Kubernetes controller, Go, built with Kubebuilder. It reconciles the CRD
 
 | Branch | Purpose |
 | --- | --- |
-| `main` | All work. It lands by PR. release-please cuts releases from it (controller `vX.Y.Z`, module `opm_controller-vX.Y.Z`). |
+| `main` | All work. It lands by PR. release-please cuts releases from it (controller `vX.Y.Z`, module `opm_controller-vX.Y.Z`). Once `v1` exists, `main` releases only the next major. |
+| `v1` | Fixes and minors of major 1, of the controller and the module. It lands by PR. A fix lands on `main` first and reaches `v1` as a cherry-pick. See `references/release-units.md`. |
 
 Authority, in order: this file, `CONSTITUTION.md`, `openspec/config.yaml` (the normative OpenSpec source). `Taskfile.yml` and `.tasks/` win on how a command runs.
 
@@ -63,9 +64,10 @@ test/           e2e (build tag e2e), integration, fixtures, rbac, collector, doc
 | `task docs:bundle:check` | Pins check, then build and lint the docs bundle | After `docs/site/`, `api/v1alpha1`, `config/samples`, `docs-kit.cue` or a docs-kit pin |
 | `task docs:bundle` | Build the bundle into `out/opm-controller/` | Preview |
 | `task cascade:wiring:check` | Offline check of the cascade workflows | After any edit under `.github/workflows/` |
-| `task workflows:scan` | Scan `.github/workflows/` and `.github/dependabot.yml` with the pinned zizmor, offline; `DIR=<tree>` scans another tree. The required `Lint` job runs it on every pull request and push to `main` | After any edit under `.github/` |
+| `task workflows:scan` | Scan `.github/workflows/` and `.github/dependabot.yml` with the pinned zizmor, offline; `DIR=<tree>` scans another tree. The required `Lint` job runs it on every pull request and push to `main` or `v1` | After any edit under `.github/` |
 | `task workflows:scan:install DIR=<folder>` | Download zizmor at the pin into `<folder>` (linux amd64, needs the network, sha256 checked) | When `workflows:scan` says the scanner is not the pinned version |
 | `task workflows:scan:test` | Scenario test of the scan, the install and `.github/zizmor.yml` (offline, needs the pinned zizmor on `PATH`). The required `Lint` job runs it too | After a change to the scan, its config or a workflow rule |
+| `task release-line:test` | Offline test of the script that keeps each release branch on its major | After editing `.github/scripts/release-line.sh` |
 | `task cite-lint` | Comment rule on Go and CUE files | Before a PR that adds comments |
 | `task controller:binary` / `controller:run` | Build `bin/manager` / run against the current kubeconfig | Local run |
 | `task controller:installer` | Render the install manifest into `dist/` from `config/default` | After manifest or RBAC changes |

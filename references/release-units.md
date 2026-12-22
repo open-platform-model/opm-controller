@@ -6,6 +6,7 @@ Covers which commit type releases the controller, the two release units (control
 
 - Commit type decides the release
 - Two release units
+- Release branches
 - Module release gate and bot PRs
 - Stable line
 - Beta line
@@ -44,16 +45,30 @@ Each unit has its own release PR (`separate-pull-requests`). The controller pack
 - The module names one controller release by version, tag and digest in the module's `controller/` package, never below the minimum-controller-version file in `hack/controller-module/` (the first controller that refuses to reconcile its own instance). The render test refuses an older one.
 - The module's core and catalog pins move only through `task -x deps:cascade:module` and its `module/deps` PR, never through `task deps:cascade`. The one exception is the move of the kernel across a core major, above. A pin that changes the rendered Deployment selector fails the render test.
 
+## Release branches
+
+`release.yml` is one file for `main` and `v1`. A push to either releases from that branch.
+
+- `v1` releases major 1 only. `main` releases no major that has a branch of its own, so once `v1` exists, `main` releases again with its first breaking change. `.github/scripts/release-line.sh check` refuses any other version, in `Lint` on every pull request and in `release.yml` before release-please.
+- A fix lands on `main` first, then on `v1` as a cherry-pick in its own pull request. When `main` no longer has the code, it goes to `v1` directly and the pull request says so.
+- The image tag `latest` and GitHub's Latest mark go to the highest final version only (`release-line.sh latest`).
+- A release on `v1` starts `module-image.yml` on `v1`. It opens its pull request into `v1` from `module/controller-image-v1`.
+- Docs bundles publish from `main` only. A release on `v1` starts `docs.yml` on `main` with the controller tag.
+- On `v1` the pins move by hand: the cascade receivers (`deps-cascade.yml`, `module-deps.yml`) work on `main` only. Dependabot opens no pull request for `v1`.
+- `publish-fixtures.yml` runs on `main` only. A fixture changed on `v1` reaches GHCR with the next controller release of `v1`; give it a version that `main` does not use.
+
 ## Module release gate and bot PRs
+
+The rules below name `main`; they hold the same way on `v1` for its own tree.
 
 - Module releases wait while `main`'s `config/` differs from the controller release the module deploys. `task controller-module:release-check` (a `Lint` step on the module's release PR) refuses them until the image PR of a controller release carrying that `config/` merges.
 - The module's release PR gains an identity-advance commit from `release.yml` (`opm module version set`, the only writer of the module version). Wait for it before merging.
 - Only the `module-publish` job of `release.yml` publishes `opmodel.dev/modules/opm_controller`. It lands at `ghcr.io/open-platform-model/opmodel.dev/modules/opm_controller`; `publish.sh` takes every reference from `cue mod resolve`, and `task controller-module:publish:test` checks them offline. A module release is published with `make_latest=false` (enhancement 0021, the controller install artifact is a registry module on its own version train).
 - The install manifest is rendered by the renderer under `hack/controller-module/manifest` (`go run ./hack/controller-module/manifest/cmd`), with the kernel that `go.mod` pins. No opm CLI renders it, in the `controller-module.yml` proof or in the release. A bump of library can change the manifest, so a `go.mod` or `go.sum` change starts the proof. A recovery run uses the tag's renderer, with `main`'s order and image checks.
-- Every controller release opens or updates the `module/controller-image` PR (`fix(deps)`, or `fix(deps)!` for a breaking controller release). The release run starts a run of `module-image.yml` by dispatch and does not wait for it; a failed run shows under the workflow "Controller module image PR". A dispatch of `module-image.yml` by hand with the release tag recovers it.
+- Every controller release opens or updates the `module/controller-image` PR (`fix(deps)`, or `fix(deps)!` for a breaking controller release). The release run starts a run of `module-image.yml` by dispatch and does not wait for it; a failed run shows under the workflow "Controller module image PR". A dispatch of `module-image.yml` by hand with the release tag, on the branch that holds the tag (`--ref`), recovers it.
 - `module-deps.yml` runs `task -x deps:cascade:module` on the same `upstream-released` dispatch (dry while `CASCADE_DRY_RUN` is not `false`).
 - The bot PR script in `hack/controller-module/` pushes both bot branches with the release App token. It and the two `publish` jobs write plain files only and refuse a symlink, a hard link or a mode change.
-- A module draft stranded by a broken script at its tag: dispatch `release.yml` on `main` with `module_tag=opm_controller-vX.Y.Z`. Only the module jobs run, with `main`'s scripts against the tag's tree; "Re-run failed jobs" would replay the tag's script. The dispatch has its own concurrency group per tag, so it never replaces a pending push run. Dispatch only when no Release run is queued or running.
+- A module draft stranded by a broken script at its tag: dispatch `release.yml` with `module_tag=opm_controller-vX.Y.Z`, on `main` or `v1`, whichever holds the tag. Only the module jobs run, with that branch's scripts against the tag's tree; "Re-run failed jobs" would replay the tag's script. The dispatch has its own concurrency group per tag, so it never replaces a pending push run. Dispatch only when no Release run is queued or running.
 
 ## Stable line
 

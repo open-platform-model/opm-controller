@@ -50,7 +50,7 @@ The controller is the OPM module `opmodel.dev/modules/opm_controller`; each modu
 
    ```sh
    cosign verify ghcr.io/open-platform-model/opm-controller@sha256:<digest> \
-     --certificate-identity-regexp='^https://github.com/open-platform-model/opm-controller/\.github/workflows/release\.yml@refs/heads/main$' \
+     --certificate-identity-regexp='^https://github.com/open-platform-model/opm-controller/\.github/workflows/release\.yml@refs/heads/(main|v1)$' \
      --certificate-oidc-issuer=https://token.actions.githubusercontent.com
    kubectl apply --server-side -f install.yaml
    ```
