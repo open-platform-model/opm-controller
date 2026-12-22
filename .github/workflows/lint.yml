@@ -2,7 +2,7 @@ name: Lint
 
 on:
   push:
-    branches: [main]
+    branches: [main, v1]
   pull_request:
 
 permissions:
@@ -53,6 +53,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash .tasks/cascade/wiring-check.sh --pin-on-main
 
+      # A release branch keeps to its own major: v1 releases 1.x only, and main
+      # releases no major that has a branch. It refuses a release PR that
+      # proposes another version; release.yml checks again before release-please.
+      - name: Release line (pull requests)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: bash .github/scripts/release-line.sh check "${BASE_REF}"
+
+      - name: Release line script (offline test)
+        run: task release-line:test
+
       # The controller's release PRs only: the controller module's release PR
       # ships none of go.mod or the fixtures, and its own pins are checked by
       # the module release gate below.
@@ -60,6 +72,7 @@ jobs:
         if: >-
           startsWith(github.head_ref || github.ref_name, 'release-please--')
           && (github.head_ref || github.ref_name) != 'release-please--branches--main--components--opm_controller'
+          && (github.head_ref || github.ref_name) != 'release-please--branches--v1--components--opm_controller'
         run: task deps:release-check
 
       # The controller module's release gate (controller-module-release, "The module
@@ -67,7 +80,9 @@ jobs:
       # release PR only. A step, not a job: a
       # skipped job reports as passing, a failing step fails Lint.
       - name: Controller module release gate (module release PR only)
-        if: (github.head_ref || github.ref_name) == 'release-please--branches--main--components--opm_controller'
+        if: >-
+          (github.head_ref || github.ref_name) == 'release-please--branches--main--components--opm_controller'
+          || (github.head_ref || github.ref_name) == 'release-please--branches--v1--components--opm_controller'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

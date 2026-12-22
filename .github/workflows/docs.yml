@@ -23,6 +23,10 @@ name: Docs
 #                      A release of the controller module also starts a
 #                      revision, with no fix: release.yml's module-docs-refresh
 #                      job refreshes the module version that the bundle records.
+#                      With refresh-units: true, this dispatch does the same.
+#                      A release on v1 comes through here: release.yml starts,
+#                      on main, a release dispatch for a controller tag and a
+#                      refresh for a module release.
 #                      Dispatch either on main; publish.yml refuses any other ref:
 #                      gh workflow run docs.yml --ref main -f mode=release -f tag=vX.Y.Z
 #                      gh workflow run docs.yml --ref main -f mode=revision -f tag=vX.Y.Z -f fix=<40-hex sha>
@@ -57,6 +61,10 @@ on:
         description: "revision only: the full 40-hex commit on main to apply"
         type: string
         default: ""
+      refresh-units:
+        description: "revision only, in place of fix: record the controller module's current version"
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -94,3 +102,4 @@ jobs:
       mode: ${{ inputs.mode }}
       tag: ${{ inputs.tag }}
       fix: ${{ inputs.fix }}
+      refresh-units: ${{ inputs.refresh-units }}

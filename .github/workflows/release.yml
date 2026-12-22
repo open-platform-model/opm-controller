@@ -1,13 +1,20 @@
 name: Release
 
+# One file serves both release branches: main, and v1 for the fixes and minors
+# of major 1. A push releases from the branch it lands on. Two things stay on
+# main: docs bundles publish only from refs/heads/main, so a release on v1
+# starts docs.yml there; and the module's cascade (module-deps.yml).
+
 on:
   push:
     branches:
       - main
+      - v1
   # Recovery for a controller module release whose run left the draft
   # unpublished (controller-module-release, "The release workflow
-  # accepts a module recovery dispatch"). Only the module jobs run: they take main's
-  # scripts and run them against the tag's tree. Dispatch from main.
+  # accepts a module recovery dispatch"). Only the module jobs run: they take the
+  # scripts of the dispatched branch and run them against the tag's tree.
+  # Dispatch from main or v1, whichever holds the tag.
   workflow_dispatch:
     inputs:
       module_tag:
@@ -42,12 +49,35 @@ env:
   CUE_VERSION: 'v0.17.1'
 
 jobs:
-  # Reads the release App key, so it runs in the main-only Environment
-  # release (as do module-identity-advance here and the publish jobs of
+  # Refuses, before release-please can tag, a version that this branch may not
+  # release: v1 releases major 1 only, and main releases no major that has a
+  # branch of its own (.github/scripts/release-line.sh). The required Lint job
+  # makes the same check on every pull request.
+  release-line:
+    name: Release line
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the release line of this branch
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: bash .github/scripts/release-line.sh check "${BRANCH}"
+
+  # Reads the release App key, so it runs in the Environment release, which
+  # admits the release branches only (as do module-identity-advance here and the publish jobs of
   # module-image.yml and module-deps.yml). Both steps act as the App, so the
   # job token gets no grant.
   release-please:
     name: Release Please
+    needs: release-line
     # Never on the recovery dispatch: every controller job needs this one, so
     # they are all skipped with it.
     if: github.event_name == 'push'
@@ -85,6 +115,8 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          # The release pull requests of a branch target that branch.
+          target-branch: ${{ github.ref_name }}
 
   # The controller module's identity.Version has one writer: this job, on the
   # module's open release PR (controller-module-release, "The identity-advance
@@ -109,7 +141,7 @@ jobs:
     permissions:
       contents: read
     env:
-      BRANCH: release-please--branches--main--components--opm_controller
+      BRANCH: release-please--branches--${{ github.ref_name }}--components--opm_controller
     steps:
       - name: Find the controller module's release PR branch
         id: module-branch
@@ -234,6 +266,17 @@ jobs:
         if: steps.probe.outputs.state == 'absent'
         uses: docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8 # v4.2.0
 
+      # latest goes to the highest final version alone, so a patch of an older
+      # major and a prerelease leave it where it is. The reuse path below moves
+      # only the tags listed here, so it follows the same answer.
+      - name: Highest final version or not
+        id: latest
+        env:
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          latest=$(bash .github/scripts/release-line.sh latest "${TAG}")
+          echo "latest=${latest}" >> "${GITHUB_OUTPUT}"
+
       - name: Extract image metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -247,7 +290,7 @@ jobs:
           tags: |
             type=sha,prefix=sha-,format=short
             type=raw,value=${{ needs.release-please.outputs.tag_name }}
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ steps.latest.outputs.latest == 'true' }}
 
       # No Actions cache: a main-ref run of untrusted code could have written
       # it, and this image is signed and attested.
@@ -283,7 +326,8 @@ jobs:
           .github/scripts/image-tag-guard.sh verify "${REF}" "${DIGEST}"
 
       # A cancelled first attempt may have pushed the version tag without the
-      # mutable ones; point sha-<short> and latest at the reused digest.
+      # mutable ones; point sha-<short>, and latest when this release takes it,
+      # at the reused digest.
       - name: Re-point the mutable tags to the reused image
         if: steps.probe.outputs.state == 'reuse'
         env:
@@ -428,13 +472,14 @@ jobs:
 
   # The controller docs bundle of the release (docs-kit.cue, opm-controller), built
   # from the released tag and published as <version>.0 by docs-kit's
-  # publish.yml (docs-kit docs/contracts.md C5). It runs here, in the run the
-  # release-PR merge starts, because publish.yml publishes only from
-  # refs/heads/main: a `release: published` trigger would run on the tag ref
-  # and be refused. It waits for image-release, so the reference never
-  # describes a release whose image failed; publish-release does not wait for
-  # it, so a docs failure never holds the release a draft; it can therefore
-  # promote the bundle while the GitHub release is still a draft (accepted in
+  # publish.yml (docs-kit docs/contracts.md C5). On main it runs here, in the run
+  # the release-PR merge starts, because publish.yml publishes only from
+  # refs/heads/main (publish-docs-from-v1 is the path of v1): a `release:
+  # published` trigger would run on the tag ref and be refused. It waits for
+  # image-release, so the reference never describes a release whose image
+  # failed; publish-release does not wait for it, so a docs failure never holds
+  # the release a draft; it can therefore promote the bundle while the GitHub
+  # release is still a draft (accepted in
   # publish-crd-bundle's design). When this job does not run or fails,
   # docs.yml's dispatch publishes the release instead. No
   # version is passed: opm-docs reads it from the tag.
@@ -444,7 +489,7 @@ jobs:
   publish-docs:
     name: Publish the controller docs bundle
     needs: [release-please, image-release]
-    if: needs.release-please.outputs.release_created == 'true'
+    if: needs.release-please.outputs.release_created == 'true' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
       packages: write
@@ -454,6 +499,25 @@ jobs:
       project: opm-controller
       mode: release
       tag: ${{ needs.release-please.outputs.tag_name }}
+
+  # A release on v1 starts docs.yml on main with its tag, in place of
+  # publish-docs, and does not wait for it. A failed run shows under the
+  # workflow "Docs"; dispatch it again by hand to recover.
+  publish-docs-from-v1:
+    name: Start the controller docs bundle run on main
+    needs: [release-please, image-release]
+    if: needs.release-please.outputs.release_created == 'true' && github.ref == 'refs/heads/v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start docs.yml
+    steps:
+      - name: Start the docs workflow for the release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: gh workflow run docs.yml --ref main -f mode=release -f "tag=${TAG}"
 
   publish-release:
     name: Publish the draft release
@@ -503,11 +567,11 @@ jobs:
   # The module release the module jobs act on. On a push, the one
   # release-please just created (none for a controller-only release). On the
   # recovery dispatch, the input tag, refused unless it is a module release
-  # tag whose release is still a draft and the dispatch runs on main. The
-  # module jobs run release scripts from scripts_ref: the tag on a push, so
-  # the push path runs the tag's own scripts as before; main's commit on the
-  # dispatch, so a script fixed since the tag (the first module
-  # release's read-back) is the one that runs, against the tag's tree.
+  # tag whose release is still a draft, and the dispatch runs on main or v1 and
+  # that branch holds the tag. The module jobs run release scripts from
+  # scripts_ref: the tag on a push, so the push path runs the tag's own scripts;
+  # the dispatched branch's commit on the dispatch, so a script fixed there
+  # since the tag is the one that runs, against the tag's tree.
   module-target:
     name: Resolve the controller module release
     needs: release-please
@@ -527,7 +591,7 @@ jobs:
       version: ${{ steps.target.outputs.version }}
       scripts_ref: ${{ steps.target.outputs.scripts_ref }}
     steps:
-      - name: Checkout main's release guard (recovery only)
+      - name: Checkout the dispatched branch's release guard (recovery only)
         if: github.event_name == 'workflow_dispatch'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -539,6 +603,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
+          BRANCH: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
           PUSHED_TAG: ${{ needs.release-please.outputs.module_tag_name }}
           PUSHED_VERSION: ${{ needs.release-please.outputs.module_version }}
@@ -557,16 +622,18 @@ jobs:
           fi
           [ "${REPO}" = open-platform-model/opm-controller ] \
             || { echo "::error::the controller module recovers only in open-platform-model/opm-controller, not ${REPO}"; exit 1; }
-          [ "${REF}" = refs/heads/main ] \
-            || { echo "::error::dispatch the recovery from main (its scripts run), not ${REF}"; exit 1; }
+          case "${REF}" in
+            refs/heads/main|refs/heads/v1) ;;
+            *) echo "::error::dispatch the recovery from main or v1 (the branch's scripts run), not ${REF}"; exit 1 ;;
+          esac
           [[ ${INPUT_TAG} =~ ^opm_controller-v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
             || { echo "::error::'${INPUT_TAG}' is not a controller module release tag"; exit 1; }
           gh api "repos/${GH_REPO}/git/ref/tags/${INPUT_TAG}" --silent \
             || { echo "::error::no tag ${INPUT_TAG}"; exit 1; }
-          status=$(gh api "repos/${GH_REPO}/compare/main...${INPUT_TAG}" --jq .status)
+          status=$(gh api "repos/${GH_REPO}/compare/${BRANCH}...${INPUT_TAG}" --jq .status)
           case "${status}" in
             behind|identical) ;;
-            *) echo "::error::${INPUT_TAG} is not on main (compare: ${status})"; exit 1 ;;
+            *) echo "::error::${INPUT_TAG} is not on ${BRANCH} (compare: ${status})"; exit 1 ;;
           esac
           .github/scripts/release-guard.sh assert-draft "${INPUT_TAG}"
           {
@@ -632,8 +699,8 @@ jobs:
           persist-credentials: false
 
       # TOOLS holds the release scripts: the checked-out tag itself on a push;
-      # on the recovery dispatch, main's hack/controller-module and
-      # .github/scripts, unpacked outside the tag's tree so it stays clean.
+      # on the recovery dispatch, the dispatched branch's hack/controller-module
+      # and .github/scripts, unpacked outside the tag's tree so it stays clean.
       - name: Resolve the release scripts
         run: |
           set -euo pipefail
@@ -641,7 +708,7 @@ jobs:
             echo "TOOLS=${GITHUB_WORKSPACE}" >> "${GITHUB_ENV}"
             exit 0
           fi
-          # Fetch main's commit only when the checkout lacks it: a shallow
+          # Fetch that commit only when the checkout lacks it: a shallow
           # fetch into module-publish's full clone would make it shallow and
           # break the release check's ancestry test.
           git cat-file -e "${SCRIPTS_REF}^{commit}" 2>/dev/null \
@@ -726,8 +793,8 @@ jobs:
           persist-credentials: false
 
       # TOOLS holds the release scripts: the checked-out tag itself on a push;
-      # on the recovery dispatch, main's hack/controller-module and
-      # .github/scripts, unpacked outside the tag's tree so it stays clean.
+      # on the recovery dispatch, the dispatched branch's hack/controller-module
+      # and .github/scripts, unpacked outside the tag's tree so it stays clean.
       - name: Resolve the release scripts
         run: |
           set -euo pipefail
@@ -735,7 +802,7 @@ jobs:
             echo "TOOLS=${GITHUB_WORKSPACE}" >> "${GITHUB_ENV}"
             exit 0
           fi
-          # Fetch main's commit only when the checkout lacks it: a shallow
+          # Fetch that commit only when the checkout lacks it: a shallow
           # fetch into module-publish's full clone would make it shallow and
           # break the release check's ancestry test.
           git cat-file -e "${SCRIPTS_REF}^{commit}" 2>/dev/null \
@@ -803,7 +870,7 @@ jobs:
     permissions:
       contents: write # publish the draft release
     steps:
-      - name: Checkout the release guard at the module release tag (main's on recovery)
+      - name: Checkout the release guard at the module release tag (the branch's on recovery)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.module-target.outputs.scripts_ref }}
@@ -821,7 +888,8 @@ jobs:
   # Refreshes the module version that the controller docs bundle records
   # (units in docs-kit.cue): a revision of the bundle of the controller release
   # that the module deploys, built from the commit of main this run is on,
-  # whose release manifest holds the new module version. It runs on the
+  # whose release manifest holds the new module version (on v1,
+  # module-docs-refresh-from-v1 starts docs.yml on main instead). It runs on the
   # recovery dispatch too, so the status check is explicit. No job needs it, so
   # a failed refresh never holds a release; the bundle keeps its module version
   # until "Re-run failed jobs" recovers the refresh (a second refresh with the
@@ -830,7 +898,7 @@ jobs:
   module-docs-refresh:
     name: Refresh the module version in the controller docs bundle
     needs: [module-manifest, module-publish-release]
-    if: ${{ !cancelled() && needs.module-publish-release.result == 'success' }}
+    if: ${{ !cancelled() && needs.module-publish-release.result == 'success' && github.ref == 'refs/heads/main' }}
     permissions:
       contents: read
       packages: write
@@ -842,8 +910,30 @@ jobs:
       tag: ${{ needs.module-manifest.outputs.controller_tag }}
       refresh-units: true
 
-  # After every published controller release, starts a run of module-image.yml,
-  # which opens the PR that moves the controller module to it
+  # The same refresh for a module release on v1, through docs.yml on main. It
+  # does not wait for that run; a failed one shows under the workflow "Docs".
+  module-docs-refresh-from-v1:
+    name: Start the module version refresh on main
+    needs: [module-manifest, module-publish-release]
+    if: ${{ !cancelled() && needs.module-publish-release.result == 'success' && github.ref == 'refs/heads/v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start docs.yml
+    steps:
+      - name: Start the docs workflow for the deployed controller tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.module-manifest.outputs.controller_tag }}
+        run: |
+          [ -n "${TAG}" ] \
+            || { echo "::error::module-manifest named no controller release, so there is no bundle to refresh"; exit 1; }
+          gh workflow run docs.yml --ref main -f mode=revision -f "tag=${TAG}" -f refresh-units=true
+
+  # After every published controller release, starts a run of module-image.yml on
+  # the branch that made the release, which opens the PR that moves the module of
+  # that branch to it
   # (controller-module-release, "A controller release opens one pull request on
   # module/controller-image"). This job only starts that run and does not wait
   # for it; it produces no release artifact. A failed run shows under the
@@ -864,4 +954,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.release-please.outputs.tag_name }}
-        run: gh workflow run module-image.yml --ref main -f "tag=${TAG}"
+        run: gh workflow run module-image.yml --ref "${GITHUB_REF_NAME}" -f "tag=${TAG}"

@@ -458,9 +458,11 @@ else
 fi
 
 # The release run reaches the module image pull request: one step of
-# release.yml starts module-image.yml on main with the field tag, the
-# publish job of module-image.yml runs on that ref, mints the release App
-# token, and runs bot-pr.sh on module/controller-image with that token.
+# release.yml starts module-image.yml on the branch that released, with the
+# field tag; the publish job of module-image.yml runs on main and v1 only,
+# mints the release App token, and runs bot-pr.sh into that branch with that
+# token, from module/controller-image on main and module/controller-image-v1
+# on v1.
 count=$((count + 1))
 problems=''
 starts=$(yq '.jobs // {} | to_entries | .[] | .key as $job | (.value.steps // []) | .[]
@@ -469,8 +471,8 @@ if [ "$starts" != module-image-pr ]; then
   problems+="the jobs of steps in $release that run 'gh workflow run module-image.yml' are '${starts//$'\n'/ }', want one step, in module-image-pr"$'\n'
 else
   cmd=$(yq '[.jobs["module-image-pr"].steps[] | select((.run // "") | test("gh\\s+workflow\\s+run\\s+module-image\\.yml"))][0].run' "$release")
-  if ! grep -Eq -- '(^|[[:space:]])--ref[[:space:]]+main([[:space:]]|$)' <<<"$cmd"; then
-    problems+="the dispatch '$cmd' does not name --ref main"$'\n'
+  if ! grep -Eq -- '(^|[[:space:]])--ref[[:space:]]+"\$\{GITHUB_REF_NAME\}"([[:space:]]|$)' <<<"$cmd"; then
+    problems+="the dispatch '$cmd' does not name --ref \"\${GITHUB_REF_NAME}\""$'\n'
   fi
   if ! grep -Eq -- '(^|[[:space:]])-f[[:space:]]+"?tag=' <<<"$cmd"; then
     problems+="the dispatch '$cmd' does not pass the field tag"$'\n'
@@ -481,8 +483,8 @@ else
   fi
 fi
 cond=$(yq '.jobs.publish.if // ""' "$image")
-if ! grep -Eq "github\\.ref *== *'refs/heads/main'" <<<"$cond"; then
-  problems+="the if of the publish job of $image is '$cond', want a condition on github.ref == 'refs/heads/main'"$'\n'
+if ! grep -Fq "(github.ref == 'refs/heads/main' || github.ref == 'refs/heads/v1')" <<<"$cond"; then
+  problems+="the if of the publish job of $image is '$cond', want a condition on github.ref being refs/heads/main or refs/heads/v1"$'\n'
 fi
 id=$(yq '[.jobs.publish.steps[] | select((.uses // "") | test("^actions/create-github-app-token@"))][0].id // ""' "$image")
 cid=$(yq '[.jobs.publish.steps[] | select((.uses // "") | test("^actions/create-github-app-token@"))][0].with.client-id // ""' "$image")
@@ -496,12 +498,23 @@ else
   if ! grep -Eq '^\$\{\{ *secrets\.RELEASE_APP_PRIVATE_KEY *\}\}$' <<<"$key"; then
     problems+="private-key of the App token step is '$key', want \${{ secrets.RELEASE_APP_PRIVATE_KEY }}"$'\n'
   fi
-  bot=$(yq '[.jobs.publish.steps[] | select((.run // "") | test("hack/controller-module/bot-pr\\.sh\\s+module/controller-image(\\s|$)"))] | length' "$image")
-  gh=$(yq '[.jobs.publish.steps[] | select((.run // "") | test("hack/controller-module/bot-pr\\.sh\\s+module/controller-image(\\s|$)"))][0].env.GH_TOKEN // ""' "$image")
+  sel='[.jobs.publish.steps[] | select((.run // "") | test("hack/controller-module/bot-pr\\.sh\\s+\"\\$\\{BOT_BRANCH\\}\"(\\s|$)"))]'
+  bot=$(yq "$sel | length" "$image")
+  gh=$(yq "$sel"'[0].env.GH_TOKEN // ""' "$image")
   if [ "$bot" != 1 ]; then
-    problems+="$bot steps of the publish job run bot-pr.sh on module/controller-image, want 1"$'\n'
+    problems+="$bot steps of the publish job run bot-pr.sh on \${BOT_BRANCH}, want 1"$'\n'
   elif ! grep -Eq "^\\\$\\{\\{ *steps\\.$id\\.outputs\\.token *\\}\\}\$" <<<"$gh"; then
     problems+="GH_TOKEN of the bot-pr.sh step is '$gh', want the output token of step $id"$'\n'
+  else
+    got=$(yq "$sel"'[0].env.BOT_BRANCH // ""' "$image")
+    want="\${{ github.ref_name == 'v1' && 'module/controller-image-v1' || 'module/controller-image' }}"
+    if [ "$got" != "$want" ]; then
+      problems+="BOT_BRANCH of the bot-pr.sh step is '$got', want '$want'"$'\n'
+    fi
+    got=$(yq "$sel"'[0].env.BASE // ""' "$image")
+    if ! grep -Eq '^\$\{\{ *github\.ref_name *\}\}$' <<<"$got"; then
+      problems+="BASE of the bot-pr.sh step is '$got', want \${{ github.ref_name }}"$'\n'
+    fi
   fi
 fi
 problems=${problems%$'\n'}
@@ -555,8 +568,8 @@ else
     fi
     got=$(yq "$j.steps[0].run // \"\"" "$release" | trim)
     # shellcheck disable=SC2016 # ${TAG} is text of the step, expanded by its shell
-    if [ "$got" != 'gh workflow run module-image.yml --ref main -f "tag=${TAG}"' ]; then
-      problems+="the step runs '$got', want 'gh workflow run module-image.yml --ref main -f \"tag=\${TAG}\"'"$'\n'
+    if [ "$got" != 'gh workflow run module-image.yml --ref "${GITHUB_REF_NAME}" -f "tag=${TAG}"' ]; then
+      problems+="the step runs '$got', want 'gh workflow run module-image.yml --ref \"\${GITHUB_REF_NAME}\" -f \"tag=\${TAG}\"'"$'\n'
     fi
     got=$(yq "$j.steps[0].env.TAG // \"\"" "$release")
     if ! grep -Eq '^\$\{\{ *needs\.release-please\.outputs\.tag_name *\}\}$' <<<"$got"; then

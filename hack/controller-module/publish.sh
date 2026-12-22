@@ -2,8 +2,8 @@
 # publish.sh <version>: publish the controller module's tagged tree to GHCR, once.
 #
 # Run only by release.yml's module-publish job, against the checked-out module
-# release tag, after the release check: the tag's copy on a release, main's on
-# the recovery dispatch (workflow_dispatch module_tag). The registry mapping
+# release tag, after the release check: the tag's copy on a release, the
+# dispatched branch's on the recovery dispatch (workflow_dispatch module_tag). The registry mapping
 # comes from the job's OPM_REGISTRY (opmodel.dev -> ghcr.io/open-platform-model).
 #
 # Repositories are never spelled out here: `cue mod resolve` maps the module

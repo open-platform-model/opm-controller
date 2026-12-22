@@ -10,6 +10,8 @@
 #                         manifest is the module's render, published by the module release.
 #                         A controller module release is published with make_latest=false:
 #                         it never takes the repository's "latest" mark (enhancement 0021, "The controller's install artifact is a registry module on its own version train").
+#                         So is a controller release whose tag release-line.sh
+#                         latest does not name the highest final version.
 set -euo pipefail
 [ $# -eq 2 ] || { echo "::error::usage: $0 assert-draft|assert-published|publish TAG"; exit 2; }
 mode=$1 tag=$2
@@ -29,7 +31,9 @@ publish)
   latest=()
   case $tag in
   opm_controller-v*) required=(install.yaml) latest=(-f make_latest=false) ;;
-  v*) required=(opm-examples.tar.gz) ;;
+  v*) required=(opm-examples.tar.gz)
+    highest=$(bash "$(dirname "$0")/release-line.sh" latest "$tag")
+    [ "$highest" = true ] || latest=(-f make_latest=false) ;;
   *) echo "::error::${tag} is neither a controller nor a controller module tag"; exit 1 ;;
   esac
   for a in "${required[@]}"; do

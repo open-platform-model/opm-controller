@@ -158,6 +158,11 @@ tasks:
     cmds:
       - task --list
 
+  release-line:test:
+    desc: Offline test of the release-line script (.github/scripts/release-line.sh) against a throwaway origin
+    cmds:
+      - bash .github/scripts/release-line-test.sh
+
   ## Docs bundle
   #
   # docs-kit.cue declares one docs bundle, opm-controller: the authored pages

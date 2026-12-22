@@ -13,12 +13,15 @@
 #                        version it served at the previous tag
 #   title=<PR title>     fix(deps): deploy controller <tag> from the controller module
 #                        (fix(deps)!: when breaking=1)
-# It refuses a controller tag whose release is not published, a tag that is
-# not a descendant of the module's current controller tag, and a tag whose
-# config/ (CRDs, RBAC) differs from MAIN_REF's: the module's generated data
-# follow main's config/ on every PR, so the module release gate would refuse
-# such a module. Network calls go through RELEASE_GUARD, IMAGE_TAG_GUARD and
-# DRIFT_CHECK, which the offline test (test-image.sh) replaces with stubs.
+# MAIN_REF (default origin/main) is the branch the run compares with and opens
+# the PR into: origin/main or origin/v1.
+# It refuses a controller tag whose release is not published, a tag that is not
+# on MAIN_REF (a release of another branch), a tag that is not a descendant of
+# the module's current controller tag, and a tag whose config/ (CRDs, RBAC)
+# differs from MAIN_REF's: the module's generated data follow that branch's
+# config/ on every PR, so the module release gate would refuse such a module.
+# Network calls go through RELEASE_GUARD, IMAGE_TAG_GUARD and DRIFT_CHECK,
+# which the offline test (test-image.sh) replaces with stubs.
 set -euo pipefail
 
 [ $# -eq 2 ] && [ "$1" = set ] || { echo "usage: $0 set <controller-tag>" >&2; exit 2; }
@@ -39,6 +42,9 @@ git rev-parse --verify --quiet "$tag^{commit}" >/dev/null || die "cannot resolve
 git rev-parse --verify --quiet "$MAIN_REF^{commit}" >/dev/null || die "cannot resolve $MAIN_REF"
 
 "$RELEASE_GUARD" assert-published "$tag" >&2 || die "$tag is not a published controller release"
+
+git merge-base --is-ancestor "$tag" "$MAIN_REF" ||
+  die "$tag is not on $MAIN_REF; a module deploys a controller of its own branch"
 
 # The module's CRD and RBAC data equal MAIN_REF's config/; they must equal the tag's too.
 if ! "$DRIFT_CHECK" --ref "$tag" >&2; then

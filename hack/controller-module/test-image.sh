@@ -118,6 +118,19 @@ if run tag-behind-main "$d" 1; then
   fi
 fi
 
+# beta.2 is tagged on a branch that main does not hold: a release of another
+# branch, which the run refuses.
+d=$(scratch off-branch crd.yaml changelog-plain.md)
+(cd "$d" && gitq branch -q -f other v1.0.0-beta.2 && gitq reset -q --hard v1.0.0-beta.1)
+if run off-branch "$d" 1; then
+  if ! grep -qF "v1.0.0-beta.2 is not on main" "$TMP/off-branch.log" ||
+    [ -n "$(cd "$d" && git status --porcelain)" ] || [ -s "$TMP/off-branch.out" ]; then
+    fail off-branch "not refused for the branch, or the tree or outputs changed"
+  else
+    printf 'PASS off-branch\n'
+  fi
+fi
+
 d=$(scratch write-outside crd.yaml changelog-plain.md)
 printf 'stray\n' >>"$d/modules/opm_controller/identity/identity.cue"
 if run write-outside "$d" 1; then
