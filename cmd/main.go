@@ -255,17 +255,14 @@ func main() {
 		HealthProbeBindAddress: probeAddr,
 		LeaderElection:         enableLeaderElection,
 		LeaderElectionID:       "4cc9e43e.opmodel.dev",
-		// LeaderElectionReleaseOnCancel defines if the leader should step down voluntarily
-		// when the Manager ends. This requires the binary to immediately end when the
-		// Manager is stopped, otherwise, this setting is unsafe. Setting this significantly
-		// speeds up voluntary leader transitions as the new leader don't have to wait
-		// LeaseDuration time first.
-		//
-		// In the default scaffold provided, the program ends immediately after
-		// the manager stops, so would be fine to enable this option. However,
-		// if you are doing or is intended to do any operation such as perform cleanups
-		// after the manager stops then its usage might be unsafe.
-		// LeaderElectionReleaseOnCancel: true,
+		// A stopping controller gives up its lease, so the next pod takes over
+		// at once and does not wait for the lease to expire. The manager
+		// releases it only after the reconcilers have returned, or after its
+		// graceful shutdown timeout (30 seconds). The pod's termination grace
+		// period (10 seconds) must stay below that timeout, and nothing may
+		// write to the cluster after mgr.Start returns: either would let two
+		// controllers write at the same time.
+		LeaderElectionReleaseOnCancel: true,
 	})
 	if err != nil {
 		setupLog.Error(err, "Failed to start manager")
