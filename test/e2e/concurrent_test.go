@@ -58,6 +58,8 @@ const (
 	managerDeployment = "opm-controller-manager"
 	// managerSelector selects the controller pods.
 	managerSelector = "control-plane=manager"
+	// leaderLease is the name of the lease that the active controller holds.
+	leaderLease = "4cc9e43e.opmodel.dev"
 	// ownerUUIDLabel is the label that carries the instance's UUID on every
 	// object the controller applies for it.
 	ownerUUIDLabel = "module-instance.opmodel.dev/uuid"
@@ -255,6 +257,25 @@ data:
 			g.Expect(out).To(BeEmpty(), "hello-stale is deleted")
 		}, 3*time.Minute, 2*time.Second).Should(Succeed())
 		expectRestartConverged(stagedAt, uidsBefore, rendered)
+	})
+
+	It("should give up the leader lease when it stops", func() {
+		holder := func(g Gomega) string {
+			out, err := utils.Run(exec.Command("kubectl", "-n", namespace, "get", "lease",
+				leaderLease, "-o", "jsonpath={.spec.holderIdentity}"))
+			g.Expect(err).NotTo(HaveOccurred())
+			return strings.TrimSpace(out)
+		}
+		Eventually(func(g Gomega) {
+			g.Expect(holder(g)).NotTo(BeEmpty(), "the running controller holds no lease")
+		}, time.Minute, 2*time.Second).Should(Succeed())
+
+		stopController()
+		// An expired lease keeps its last holder, so an empty holder shows that
+		// the controller gave the lease up, however long the read takes.
+		Expect(holder(Default)).To(BeEmpty(), "the stopped controller still holds the lease")
+
+		startController()
 	})
 
 	It("should converge correctly after a controller restart mid-reconcile", func() {
