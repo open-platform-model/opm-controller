@@ -503,6 +503,10 @@ The `extra-files` of the root package in `release-please-config.json` SHALL NOT 
 - **WHEN** the branch `v1` exists and a release pull request into `main` proposes `v1.0.1`
 - **THEN** its `Lint` check fails, and a push of that manifest to `main` stops before release-please
 
+#### Scenario: main proposes a version that v1 released
+- **WHEN** `v1.0.1` is tagged on `v1` and a release pull request into `main` proposes `v1.0.1`
+- **THEN** its `Lint` check fails, because the tag is not in the history of `main`
+
 ### Requirement: The latest mark goes to the highest final version
 The publish job SHALL publish a controller release with `make_latest=false` when `release-line.sh latest` does not name its tag the highest final version. A controller module release SHALL never take the mark.
 

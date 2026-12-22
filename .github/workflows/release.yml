@@ -25,7 +25,7 @@ on:
 # Every job declares its own grant (workflow-hardening spec).
 permissions: {}
 
-# One release run at a time. Draft releases defeat release-please's duplicate
+# One release run at a time for each branch. Draft releases defeat release-please's duplicate
 # guard (GitHub accepts several drafts for one tag), and two image jobs could
 # both find the version tag absent. A queued run is never cancelled mid-flight;
 # GitHub replaces an older pending run, which is safe because release-please
@@ -64,6 +64,8 @@ jobs:
       - name: Clone the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # release-line.sh reads whether a tag is in the history.
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Check the release line of this branch

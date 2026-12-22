@@ -23,7 +23,9 @@ No reconcile phase, API type or controller code changes.
 
 - A release of an older major can start while a release of a newer one runs, since the concurrency
   group is per branch. Both answers about `latest` are read from the tags, which release-please
-  creates before the jobs, so the newer tag is visible to the older run.
+  creates before the jobs. One window stays: a 1.x run that reads the tags just before the next
+  major is tagged, and pushes its image after it, takes `latest` back. Check `latest` by hand on the
+  day a new major is final.
 - The release-gate statuses of the cascade are read for pull requests into `main` only. A release
   pull request into `v1` gets none. They are warnings, not required checks. The fix belongs to the
   `.github` repository.
