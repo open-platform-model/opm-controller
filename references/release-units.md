@@ -72,7 +72,7 @@ The rules below name `main`; they hold the same way on `v1` for its own tree.
 
 ## Stable line
 
-From `v1.0.0` the controller is a stable line (`prerelease: false` on the package `.`).
+From `v1.0.0` the controller is a stable line that releases from the branch `v1` (`prerelease: false` on the package `.`). On `main` the setting is `prerelease: true`, so the first breaking change there gives `2.0.0-beta` and not `2.0.0`. Never cherry-pick that setting to `v1`. On `v1`:
 
 - A `feat` proposes the next minor, `fix` and the other releasing types the next patch, and `!` in the PR title the next major.
 - The cli refuses to apply against a controller whose MAJOR.MINOR is newer than its own. A user who upgrades the controller to a new minor also needs a cli of that minor.
