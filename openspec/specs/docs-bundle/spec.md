@@ -7,7 +7,7 @@ The controller's docs bundle, `docs/opm-controller`: the authored pages under `d
 
 ### Requirement: Every controller release publishes its docs bundle
 
-`release.yml` SHALL run a `publish-docs` job that calls docs-kit's `publish.yml` with `project: opm-controller`, `mode: release` and the controller release's tag, in the workflow run of the push that merged the controller's release PR, only when the controller package `"."` created a release and only after `image-release` succeeded. A release created only by the controller module's package SHALL NOT run it. `publish-release` SHALL NOT wait for it.
+On `main`, `release.yml` SHALL run a `publish-docs` job that calls docs-kit's `publish.yml` with `project: opm-controller`, `mode: release` and the release's tag, only when the controller package `"."` created a release and only after `image-release` succeeded. A module-only release SHALL NOT run it. `publish-release` SHALL NOT wait for it. On `v1`, see "A release on v1 publishes its docs through main".
 
 #### Scenario: A release publishes its bundle
 
@@ -26,7 +26,7 @@ The controller's docs bundle, `docs/opm-controller`: the authored pages under `d
 
 ### Requirement: Pull requests check the bundle and main publishes edge
 
-`.github/workflows/docs.yml` SHALL run `publish.yml` in `check` mode on every pull request (permissions `contents: read`, `packages: read`), in `edge` mode on every push to `main`, and on `workflow_dispatch` in the `release` or `revision` mode with a `tag` and, for `revision`, a `fix` commit; the publishing jobs SHALL hold only `contents: read`, `packages: write` and `id-token: write`, and the workflow SHALL declare `permissions: {}` at the top.
+`.github/workflows/docs.yml` SHALL run `publish.yml` in `check` mode on every pull request (permissions `contents: read`, `packages: read`), in `edge` mode on every push to `main`, and on `workflow_dispatch` in the `release` or `revision` mode with a `tag` and, for `revision`, a `fix` commit or the boolean `refresh-units` (default false); the publishing jobs SHALL hold only `contents: read`, `packages: write` and `id-token: write`, and the workflow SHALL declare `permissions: {}` at the top.
 
 #### Scenario: A pull request that breaks the bundle fails its check
 
@@ -37,6 +37,11 @@ The controller's docs bundle, `docs/opm-controller`: the authored pages under `d
 
 - **WHEN** a commit lands on `main`
 - **THEN** the `edge` job publishes that commit as the `edge` build of `docs/opm-controller`
+
+#### Scenario: A dispatch refreshes the module version
+
+- **WHEN** `docs.yml` is dispatched on `main` with `mode=revision`, a `tag` and `refresh-units=true`
+- **THEN** the dispatch job passes `refresh-units: true` to `publish.yml`
 
 ### Requirement: The docs-kit release is pinned once per form and the forms agree
 
@@ -114,7 +119,7 @@ As in requirement "The opm-controller docs project is placed in the docs tree an
 
 ### Requirement: A release of the controller module refreshes its version in the docs bundle
 
-`release.yml` SHALL run a job `module-docs-refresh` that calls docs-kit's `publish.yml` with `project: opm-controller`, `mode: revision`, `refresh-units: true` and, as `tag`, the tag of the controller release that the released module deploys. The job SHALL run only when the job that makes the module's release public has succeeded, on a push and on the recovery dispatch of a module release. It SHALL hold only `contents: read`, `packages: write` and `id-token: write`. No other job SHALL need it.
+On `main`, `release.yml` SHALL run a job `module-docs-refresh` that calls `publish.yml` with `mode: revision`, `refresh-units: true` and the tag of the controller release that the released module deploys. It SHALL run only after the module's release is public, on a push and on the recovery dispatch. It SHALL hold only `contents: read`, `packages: write` and `id-token: write`. No other job SHALL need it. On `v1`, see "A module release on v1 refreshes through main".
 
 #### Scenario: A module release refreshes the bundle of the controller that it deploys
 
@@ -219,3 +224,17 @@ The install page SHALL NOT say that a controller release is marked Pre-release, 
 
 - **WHEN** the install page is read
 - **THEN** it holds no sentence on a Pre-release mark, and it names the forms of `--version` as `X.Y.Z` and `vN`
+
+### Requirement: A release on v1 publishes its docs through main
+A controller release on `v1`, where `publish.yml` refuses to publish, SHALL start `docs.yml` on `main` with `mode=release` and the tag, after `image-release` succeeded, in a job that holds `actions: write` alone.
+
+#### Scenario: A release on v1
+- **WHEN** the release PR for `v1.0.1` merges into `v1` and `image-release` succeeds
+- **THEN** `publish-docs` is skipped, and the run starts `docs.yml` on `main` with `mode=release` and `tag=v1.0.1`
+
+### Requirement: A module release on v1 refreshes through main
+A module release on `v1` SHALL start `docs.yml` on `main` with `mode=revision`, the deployed controller tag and `refresh-units=true`, after the module release is public, in a job that holds `actions: write` alone and that no job needs. The job SHALL fail when no tag was named.
+
+#### Scenario: A module release on v1
+- **WHEN** the release of `opm_controller-v1.0.1` on `v1` becomes public, and that module deploys `v1.0.1`
+- **THEN** the run starts `docs.yml` on `main` with `mode=revision`, `tag=v1.0.1` and `refresh-units=true`
