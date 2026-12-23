@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.3](https://github.com/open-platform-model/opm-controller/compare/v1.0.2...v1.0.3) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump library to v1.0.1, opm catalog to v4.9.1 and opm CLI to v1.0.2 ([#430](https://github.com/open-platform-model/opm-controller/issues/430)) ([6d8ceeb](https://github.com/open-platform-model/opm-controller/commit/6d8ceebd7714d9c0e1bab821ed34a33ffc6ee642))
+
 ## [1.0.2](https://github.com/open-platform-model/opm-controller/compare/v1.0.1...v1.0.2) (2026-12-23)
 
 
