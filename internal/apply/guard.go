@@ -60,8 +60,9 @@ type GuardResult struct {
 	// OtherRuntime are the allowed objects of the inventory whose live
 	// managed-by label names another OPM runtime than the render does: the
 	// cli, or the value OPM stamped before each runtime had its own. An
-	// apply of them updates the label. A value that names no OPM runtime,
-	// and a removed label, are drift and not listed here.
+	// apply of them updates the label. A value that names no OPM runtime, a
+	// removed label, and any value on an object that carries another
+	// instance's UUID label, are drift and not listed here.
 	OtherRuntime []*unstructured.Unstructured
 
 	// LetGo are the objects whose adopt annotation names another instance.
@@ -158,7 +159,7 @@ func Guard(ctx context.Context, c client.Reader, in GuardInput) (*GuardResult, e
 				result.TakenIn = append(result.TakenIn, resource)
 				result.Pins = append(result.Pins, Pin{Object: obj, UID: live.GetUID()})
 			}
-			if live != nil && inInventory && namesOtherRuntime(live, resource) {
+			if live != nil && inInventory && namesOtherRuntime(live, resource) && !namesOtherInstance(live, in.Identity) {
 				result.OtherRuntime = append(result.OtherRuntime, resource)
 			}
 		case verdict.Refuse == ownership.RefuseAdoptedElsewhere:
@@ -177,6 +178,16 @@ func Guard(ctx context.Context, c client.Reader, in GuardInput) (*GuardResult, e
 func namesOtherRuntime(live, rendered *unstructured.Unstructured) bool {
 	was, is := live.GetLabels()[labels.ManagedBy], rendered.GetLabels()[labels.ManagedBy]
 	return was != is && labels.IsOPMManagedBy(was) && labels.IsOPMManagedBy(is)
+}
+
+// namesOtherInstance reports whether the UUID label of live names an instance
+// other than identity. Without the label it is false. Two instances can list
+// one object: if each updated the managed-by label of the other's write, they
+// would overwrite each other, so the difference stays drift. It decides no
+// ownership either.
+func namesOtherInstance(live *unstructured.Unstructured, identity string) bool {
+	uuid := live.GetLabels()[labels.ModuleInstanceUUID]
+	return uuid != "" && uuid != identity
 }
 
 func judged(resource *unstructured.Unstructured, verdict ownership.ApplyVerdict, inInventory bool) Judged {

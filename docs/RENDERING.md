@@ -353,6 +353,9 @@ after a changed digest. That also corrects other drift on the instance and
 clears `Drifted`. The next reconcile is a `NoOp` again.
 
 - Any other value, and a removed label, is drift: reported, not corrected.
+- An object that carries the UUID label of another instance does not count, so
+  two instances that list one object do not overwrite each other in turn. Its
+  label is drift too. An object without a UUID label counts.
 - An object that is being deleted, or that another instance adopted, does not
   count and is not written. An expired Job is not created again.
 - If drift detection fails, nothing is applied and the next render decides.

@@ -1,7 +1,8 @@
 ## ADDED Requirements
 
 ### Requirement: The managed-by label names the controller after a takeover
-When a ModuleInstance reconcile renders, finds every digest unchanged, and reads on an object of `status.inventory` a managed-by label with the value of another OPM runtime (the cli, or the value that OPM stamped before each runtime had its own), the controller SHALL apply the whole render, as it does when a digest changed. The render digest leaves the value of this label out, so a takeover from the cli changes no digest.
+When a ModuleInstance reconcile renders, finds every digest unchanged, and reads on its own object of `status.inventory` a managed-by label with the value of another OPM runtime (the cli, or the value that OPM stamped before each runtime had its own), the controller SHALL apply the whole render, as it does when a digest changed.
+An object is the instance's own when its UUID label holds the identity of the instance, or when it has no UUID label.
 
 #### Scenario: A takeover updates the label once
 
@@ -15,6 +16,12 @@ When a ModuleInstance reconcile renders, finds every digest unchanged, and reads
 
 - **GIVEN** a Ready ModuleInstance with unchanged digests
 - **WHEN** a person or another tool changes the label of an object to a value that names no OPM runtime, or removes the label
+- **THEN** the controller applies nothing and `Drifted=True` reports the object
+
+#### Scenario: An object with another instance's UUID does not count
+
+- **GIVEN** a Ready ModuleInstance with unchanged digests, and an object of its inventory that carries the value of the cli and the UUID label of another instance
+- **WHEN** the controller reconciles, and no other object needs the label update
 - **THEN** the controller applies nothing and `Drifted=True` reports the object
 
 ### Requirement: The label update writes only allowed objects and runs no expired Job

@@ -1,12 +1,12 @@
 ## MODIFIED Requirements
 
 ### Requirement: Drift detection is informational only
-Drift detection MUST NOT trigger automatic correction in v1alpha1. Creating a rendered object that does not exist ("A missing object is restored") is not a correction of drift: it never applies an object that exists. The value of another OPM runtime in the managed-by label is not left as drift: it makes the reconcile apply the whole render (`module-instance-ownership`, "The managed-by label names the controller after a takeover"). Every other value of that label, and its removal, is drift.
+Drift detection MUST NOT trigger automatic correction in v1alpha1. Creating a rendered object that does not exist ("A missing object is restored") is not a correction of drift: it never applies an object that exists. One label difference is corrected: a managed-by label that names another OPM runtime on the instance's own object (`module-instance-ownership`). Every other difference of that label is drift.
 
 #### Scenario: Drifted resources are not re-applied
 - **GIVEN** a ModuleRelease with detected drift and unchanged digests (no-op)
 - **AND** no restorable rendered object is missing from the cluster
-- **AND** no object of the inventory carries the managed-by value of another OPM runtime
+- **AND** no object of the inventory needs an update of its managed-by label
 - **WHEN** the controller completes Phase 4
 - **THEN** Phase 5 (Apply) is skipped (no-op behavior preserved)
 - **AND** `Drifted=True` condition remains set

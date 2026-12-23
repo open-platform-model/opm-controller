@@ -40,7 +40,8 @@ type guardedApply struct {
 	pins    []apply.Pin
 
 	// otherRuntime are the allowed objects of the inventory whose live
-	// managed-by label names another OPM runtime (apply.GuardResult).
+	// managed-by label names another OPM runtime and has to be updated
+	// (apply.GuardResult).
 	otherRuntime []*unstructured.Unstructured
 
 	// letGo are the objects another instance adopted; refused are the ones

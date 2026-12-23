@@ -41,7 +41,7 @@ The reconciler MUST detect no-op reconciliations and skip apply/prune when nothi
 - **WHEN** source, config, render, and inventory digests all match the last applied values
 - **AND** no restorable rendered object is missing from the cluster
 - **AND** every rendered object that exists is in `status.inventory` or is adopted by another instance
-- **AND** no object of the inventory carries the managed-by value of another OPM runtime
+- **AND** no object of the inventory needs an update of its managed-by label
 - **THEN** the controller skips apply and prune, keeps `Ready=True`, and does not record a new history entry
 
 #### Scenario: All digests match and an object is missing

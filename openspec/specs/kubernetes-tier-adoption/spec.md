@@ -178,7 +178,7 @@ Every write of a cluster object that the controller makes on behalf of a ModuleI
 
 ### Requirement: The controller declares no ownership rule of its own for an apply
 The controller MUST declare no ownership rule of its own for an apply: it compares no managed-by label, no UUID label and no adopt annotation itself to decide which object it may write.
-It reads the managed-by label for one other question: whether an apply of an unchanged render has to update that label. It asks this only for objects the verdict allows, and it MUST take the values from the library's `opm/k8s/labels` package.
+It reads the managed-by and UUID labels for one other question: whether an unchanged render is applied to update the managed-by label. That decides no permission to write: it asks only for objects the verdict allows. The keys and values MUST come from the library's `opm/k8s/labels`.
 **Source**: enhancement 0012 ("The library owns the whole deletion sequence but only the per-object verdict and the order for apply" and "The apply guard runs on every apply, refusing foreign objects outside the inventory and any object adopted by another instance; a per-object adopt annotation is its only override").
 
 #### Scenario: No ownership rule of the controller's own
