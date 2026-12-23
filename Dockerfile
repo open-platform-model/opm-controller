@@ -3,7 +3,7 @@
 # CI runners) and cross-compiles to the target arch via GOARCH. The binary is pure
 # Go (CGO_ENABLED=0), so this avoids running the toolchain under QEMU emulation for
 # non-native targets — the dominant cost of multi-arch builds.
-FROM --platform=$BUILDPLATFORM golang:1.27.3@sha256:e519d3b0a5b285e5aa53ab9eef02bc6bbb9cb04608389b743a136a9ce75f0d1e AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS builder
 ARG TARGETOS
 ARG TARGETARCH
 
