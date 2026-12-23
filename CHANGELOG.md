@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.4](https://github.com/open-platform-model/opm-controller/compare/v1.0.3...v1.0.4) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** require go 1.27.5 and check for known vulnerabilities ([#439](https://github.com/open-platform-model/opm-controller/issues/439)) ([8a2cd94](https://github.com/open-platform-model/opm-controller/commit/8a2cd9405c004e4677d007869bc2ee9e9e5266c1))
+
 ## [1.0.3](https://github.com/open-platform-model/opm-controller/compare/v1.0.2...v1.0.3) (2026-12-23)
 
 
