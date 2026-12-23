@@ -52,9 +52,14 @@ tasks:
       - cue eval {{.MODULE_DIR}}/identity --out text -e Version
 
   check:
-    desc: 'Run every publish gate over the example modules and test catalogs (dry run against GHCR) and enforce changed-implies-bumped against BASE_REF (default origin/main)'
+    desc: 'Run every publish gate over the example modules and test catalogs (dry run against GHCR) and enforce changed-implies-bumped against BASE_REF (default origin/main); a changed fixture at a published version passes only when the published files are the same'
     cmds:
       - FIXTURES_DIR={{.MODULES_DIR}} OPM_BIN={{.OPM}} hack/fixtures.sh check
+
+  check:test:
+    desc: Offline test of the changed-implies-bumped rule of hack/fixtures.sh check, against a throwaway repo
+    cmds:
+      - hack/fixtures-test.sh
 
   seed:
     desc: 'Publish the tree''s example modules and test catalogs into the LOCAL registry CUE_REGISTRY maps testing.opmodel.dev to (PR CI and local iteration; refuses a ghcr.io mapping)'
