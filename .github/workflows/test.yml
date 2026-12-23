@@ -7,7 +7,8 @@ name: Tests
 # catalogs still come from GHCR. A fixture bump and every consumer of its
 # version therefore land in ONE PR; publish-fixtures.yml publishes the same
 # coordinate to GHCR on merge. `hack/fixtures.sh check` keeps the two equal: a
-# fixture changed in the PR must carry a version GHCR does not hold yet.
+# fixture changed in the PR must carry a version GHCR does not hold yet, or one
+# it holds with the same files.
 # `hack/fixtures.sh consumers` then checks each modulepackage pins what CUE resolves.
 
 on:
