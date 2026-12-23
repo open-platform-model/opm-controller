@@ -548,11 +548,15 @@ jobs:
           .github/scripts/release-guard.sh publish "${TAG}"
 
   # Caller-owned: this job declares environment: cascade and passes the App key
-  # to the SHA-pinned cascade-notify action as an input.
+  # to the SHA-pinned cascade-notify action as an input. It runs after a
+  # published controller release and after a published module release, because
+  # the cli pins both. The action accepts only a controller tag, so a module
+  # release sends the tag of the controller that the module deploys: the notice
+  # makes the cli read every pin again, and the tag names no pin to move.
   notify-downstream:
     name: Notify downstream
-    needs: [release-please, publish-release]
-    if: needs.release-please.outputs.release_created == 'true' && vars.CASCADE_NOTIFY != 'off'
+    needs: [release-please, publish-release, module-manifest, module-publish-release]
+    if: ${{ !cancelled() && vars.CASCADE_NOTIFY != 'off' && (needs.publish-release.result == 'success' || needs.module-publish-release.result == 'success') }}
     runs-on: ubuntu-latest
     environment: cascade
     timeout-minutes: 20
@@ -562,7 +566,7 @@ jobs:
       - name: Notify downstream
         uses: open-platform-model/.github/.github/actions/cascade-notify@38b9c834bc71233a0e7ddf50a0a4595a3b285273 # .github main
         with:
-          tag: ${{ needs.release-please.outputs.tag_name }}
+          tag: ${{ needs.release-please.outputs.release_created == 'true' && needs.release-please.outputs.tag_name || needs.module-manifest.outputs.controller_tag }}
           client-id: ${{ vars.CASCADE_APP_CLIENT_ID }}
           private-key: ${{ secrets.CASCADE_APP_PRIVATE_KEY }}
 

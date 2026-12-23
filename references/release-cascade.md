@@ -27,7 +27,7 @@ Contract: workspace `RELEASING.md` (the cascade, pinning, gates and stop switche
 
 | Workflow | What it does |
 | --- | --- |
-| `release.yml`, job `notify-downstream` | Dispatches `upstream-released` to the cli once `publish-release` has published the draft. `publish-docs` never gates it. The repo variable `CASCADE_NOTIFY=off` stops it. |
+| `release.yml`, job `notify-downstream` | Dispatches `upstream-released` to the cli once `publish-release` has published a controller release or `module-publish-release` a module release. For a module release it sends the tag of the controller that the module deploys, because the action accepts no module tag. `publish-docs` never gates it. The repo variable `CASCADE_NOTIFY=off` stops it. |
 | `deps-cascade.yml` | Runs on an upstream dispatch, daily at 05:47 UTC and by hand (`gh workflow run deps-cascade.yml -f dry_run=true`). Job `cascade` calls the reusable `cascade-receive.yml` (compute, which runs `task -x deps:cascade`, and the gates; it holds no secret). Job `publish` pushes `deps/cascade` and opens the PR. |
 | `cascade-gates.yml` | Calls the reusable `cascade-gates.yml` to post `cascade/freshness` (G2) and `cascade/settled` (G3) on every PR, in `warn` mode until `CASCADE_G2_MODE` and `CASCADE_G3_MODE` say `enforce`. Neither is a required check yet. |
 
