@@ -258,6 +258,15 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### Controller 1.0.4
+
+This version fixes known vulnerabilities in the standard library of Go and in a tracing library, which every older version contains. Upgrade soon in these two cases:
+
+- The controller reaches its registry through a proxy whose own address starts with `https://`. The proxy could read a request that should be private ([GO-2026-7049](https://pkg.go.dev/vuln/GO-2026-7049)).
+- The controller reads modules from a registry that you do not trust. Wrong JSON from it could use much memory ([GO-2026-7038](https://pkg.go.dev/vuln/GO-2026-7038)).
+
+There is nothing to prepare. Install the CLI 1.0.4 and run `opm controller install`.
+
 ### Controller 1.0.2
 
 After the upgrade, the controller applies some instances once. These are the instances that moved from the `opm` CLI to the controller and still carry `app.kubernetes.io/managed-by: opm-cli` on their objects. The apply sets the label to `opm-controller`. It also undoes every change that somebody made by hand on those objects.

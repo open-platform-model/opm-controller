@@ -1,0 +1,37 @@
+# Fails on a known Go vulnerability that the shipped program can reach
+# (./cmd/...). The weekly run exists because advisories appear with no code
+# change. It also scans v1, which holds the released 1.x line: a schedule runs only on main. No allow list: fix the dependency or the Go version.
+name: govulncheck
+
+on:
+  pull_request:
+  push:
+    branches: [main, v1]
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # An empty ref is the ref that started the run.
+        ref: ${{ fromJSON(github.event_name == 'schedule' && '["main", "v1"]' || '[""]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./cmd/...
