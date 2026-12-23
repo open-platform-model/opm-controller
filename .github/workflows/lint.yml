@@ -65,6 +65,9 @@ jobs:
       - name: Release line script (offline test)
         run: task release-line:test
 
+      - name: Test the fixture check
+        run: task examples:check:test
+
       # The controller's release PRs only: the controller module's release PR
       # ships none of go.mod or the fixtures, and its own pins are checked by
       # the module release gate below.

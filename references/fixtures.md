@@ -38,7 +38,7 @@ Workspace registry policy applies: reads of `opmodel.dev/*` resolve from GHCR. T
 - Fixtures publish through `opm module publish` (the cli's gated pipeline, installed in CI from a pinned release), not raw `cue mod publish`.
 - Bump a fixture with `opm module version set`, then `task examples:pin`. The pin task re-pins the instance manifest, the sibling modulepackage's `deps` and `config/samples`.
 - The modulepackage's core and catalog pins follow the module. `task examples:consumers` checks that in CI.
-- A changed fixture carries one new version per PR, with its consumers (`task examples:check`).
+- A changed fixture carries one new version per PR, with its consumers (`task examples:check`). A version that GHCR already holds passes only when the published files are the same, as when `v1` takes a bump that `main` published.
 
 ## Catalog fixtures
 
