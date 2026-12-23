@@ -39,6 +39,11 @@ type guardedApply struct {
 	takenIn []*unstructured.Unstructured
 	pins    []apply.Pin
 
+	// otherRuntime are the allowed objects of the inventory whose live
+	// managed-by label names another OPM runtime and has to be updated
+	// (apply.GuardResult).
+	otherRuntime []*unstructured.Unstructured
+
 	// letGo are the objects another instance adopted; refused are the ones
 	// that refuse a reconcile that would write them.
 	letGo, refused []apply.Judged
@@ -89,6 +94,8 @@ func guardApply(
 		letGo:   result.LetGo,
 		refused: result.Refused,
 		adopted: len(result.LetGo),
+
+		otherRuntime: result.OtherRuntime,
 	}
 }
 
@@ -112,6 +119,19 @@ func (g guardedApply) changesInventory() bool {
 		}
 	}
 	return false
+}
+
+// updatesManagedBy reports whether a ModuleInstance reconcile with unchanged
+// digests applies the rendered set to update the managed-by label: an object
+// of the inventory still names another OPM runtime, as after a move of the
+// instance from the cli to the controller. The render digest leaves the value
+// of the label out, so the digests do not tell.
+//
+// After a failed drift detection it reports false: the missing set is
+// unknown, and an apply of the rendered set could run an expired Job again.
+// The next render decides.
+func (g guardedApply) updatesManagedBy(driftFailed bool) bool {
+	return len(g.otherRuntime) > 0 && !driftFailed
 }
 
 // refusedToWrite returns the refusals of the apply verdict that refuse this

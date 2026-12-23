@@ -10,6 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/open-platform-model/library/opm/k8s/labels"
 	"github.com/open-platform-model/library/opm/k8s/ownership"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
@@ -55,6 +56,14 @@ type GuardResult struct {
 	// order of TakenIn. An apply that is handed them (ApplyOptions.TakenIn)
 	// writes that object and no other of the same name.
 	Pins []Pin
+
+	// OtherRuntime are the allowed objects of the inventory whose live
+	// managed-by label names another OPM runtime than the render does: the
+	// cli, or the value OPM stamped before each runtime had its own. An
+	// apply of them updates the label. A value that names no OPM runtime, a
+	// removed label, and any value on an object that carries another
+	// instance's UUID label, are drift and not listed here.
+	OtherRuntime []*unstructured.Unstructured
 
 	// LetGo are the objects whose adopt annotation names another instance.
 	// They are not applied and the reconcile goes on.
@@ -150,6 +159,9 @@ func Guard(ctx context.Context, c client.Reader, in GuardInput) (*GuardResult, e
 				result.TakenIn = append(result.TakenIn, resource)
 				result.Pins = append(result.Pins, Pin{Object: obj, UID: live.GetUID()})
 			}
+			if live != nil && inInventory && namesOtherRuntime(live, resource) && !namesOtherInstance(live, in.Identity) {
+				result.OtherRuntime = append(result.OtherRuntime, resource)
+			}
 		case verdict.Refuse == ownership.RefuseAdoptedElsewhere:
 			result.LetGo = append(result.LetGo, judged(resource, verdict, inInventory))
 		default:
@@ -157,6 +169,25 @@ func Guard(ctx context.Context, c client.Reader, in GuardInput) (*GuardResult, e
 		}
 	}
 	return result, nil
+}
+
+// namesOtherRuntime reports whether the managed-by label of live names an OPM
+// runtime other than the one rendered names. It is false when rendered names
+// none, because an apply would not change the label then. It decides no
+// ownership: the verdict already allowed the object.
+func namesOtherRuntime(live, rendered *unstructured.Unstructured) bool {
+	was, is := live.GetLabels()[labels.ManagedBy], rendered.GetLabels()[labels.ManagedBy]
+	return was != is && labels.IsOPMManagedBy(was) && labels.IsOPMManagedBy(is)
+}
+
+// namesOtherInstance reports whether the UUID label of live names an instance
+// other than identity. Without the label it is false. Two instances can list
+// one object: if each updated the managed-by label of the other's write, they
+// would overwrite each other, so the difference stays drift. It decides no
+// ownership either.
+func namesOtherInstance(live *unstructured.Unstructured, identity string) bool {
+	uuid := live.GetLabels()[labels.ModuleInstanceUUID]
+	return uuid != "" && uuid != identity
 }
 
 func judged(resource *unstructured.Unstructured, verdict ownership.ApplyVerdict, inInventory bool) Judged {
