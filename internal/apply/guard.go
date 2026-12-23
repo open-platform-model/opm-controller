@@ -10,6 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/open-platform-model/library/opm/k8s/labels"
 	"github.com/open-platform-model/library/opm/k8s/ownership"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
@@ -157,6 +158,9 @@ func Guard(ctx context.Context, c client.Reader, in GuardInput) (*GuardResult, e
 				result.TakenIn = append(result.TakenIn, resource)
 				result.Pins = append(result.Pins, Pin{Object: obj, UID: live.GetUID()})
 			}
+			if live != nil && inInventory && namesOtherRuntime(live, resource) {
+				result.OtherRuntime = append(result.OtherRuntime, resource)
+			}
 		case verdict.Refuse == ownership.RefuseAdoptedElsewhere:
 			result.LetGo = append(result.LetGo, judged(resource, verdict, inInventory))
 		default:
@@ -164,6 +168,15 @@ func Guard(ctx context.Context, c client.Reader, in GuardInput) (*GuardResult, e
 		}
 	}
 	return result, nil
+}
+
+// namesOtherRuntime reports whether the managed-by label of live names an OPM
+// runtime other than the one rendered names. It is false when rendered names
+// none, because an apply would not change the label then. It decides no
+// ownership: the verdict already allowed the object.
+func namesOtherRuntime(live, rendered *unstructured.Unstructured) bool {
+	was, is := live.GetLabels()[labels.ManagedBy], rendered.GetLabels()[labels.ManagedBy]
+	return was != is && labels.IsOPMManagedBy(was) && labels.IsOPMManagedBy(is)
 }
 
 func judged(resource *unstructured.Unstructured, verdict ownership.ApplyVerdict, inInventory bool) Judged {
