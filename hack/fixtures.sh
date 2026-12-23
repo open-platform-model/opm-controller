@@ -23,16 +23,20 @@
 #   all else            GHCR, via the canonical mapping
 #
 # `check` keeps the two equivalent: a fixture whose directory changed since
-# BASE_REF must carry a version that GHCR does not hold yet, because published
-# CUE module versions are immutable and a same-version edit would test one
-# thing at PR time and ship another. "Changed since" is measured from the
+# BASE_REF must carry a version that GHCR does not hold yet, or one that GHCR
+# holds with the same files. Published CUE module versions are immutable, so a
+# same-version edit would test one thing at PR time and ship another. The same
+# files appear when a release branch takes a bump that main already published.
+# "Changed since" is measured from the
 # merge-base of BASE_REF and HEAD, so a branch that merely lags main (a
 # release-please branch after a fixture bump landed) is not "changed".
 #
 # Subcommands
 #   pins     print "<ModulePath>=<Version>" per fixture (from identity.cue)
 #   check    run every publish gate (dry run) against UPSTREAM_REGISTRY and
-#            enforce changed-implies-bumped against BASE_REF
+#            enforce changed-implies-bumped against BASE_REF; a changed
+#            fixture at a published version passes only when the published
+#            files are the tree's
 #   seed     publish the tree's fixtures into the LOCAL registry CUE_REGISTRY
 #            maps testing.opmodel.dev to (refuses a ghcr.io mapping)
 #   publish  publish the tree's fixtures to CUE_REGISTRY (default: GHCR);
@@ -170,6 +174,25 @@ only_already_published() {
   grep -q 'already holds' <<<"$1" && grep -q '1 refusal' <<<"$1"
 }
 
+# same_as_published <dir> <tag>: 0 when the published version holds exactly the
+# files of the tree. cue loads the import-free identity package of the
+# published module into a scratch cache, which holds the whole module then. A
+# version that cannot be read is not the same. The body is a subshell, so the
+# trap removes the cache on every way out; cue makes it read-only.
+same_as_published() (
+  dir=$1 tag=$2
+  mod=$(identity "$dir" ModulePath)
+  mod=${mod%@*}
+  cache=$(mktemp -d)
+  trap 'chmod -R u+w "$cache"; rm -rf "$cache"' EXIT
+  if ! out=$(CUE_CACHE_DIR=$cache cue eval "$mod/identity@$tag" --out text -e Version 2>&1); then
+    echo "$out" >&2
+    echo "     cannot read the published ${tag} to compare it with the tree" >&2
+    exit 1
+  fi
+  diff -r "$cache/mod/extract/$mod@$tag" "$dir" >&2
+)
+
 # publish_one <dir> <mode>: publish a fixture at its declared version (plus
 # PRERELEASE). Prints the outcome; returns non-zero on a real failure.
 publish_one() {
@@ -269,7 +292,11 @@ cmd_check() {
       continue
     fi
     if changed_since "$BASE_REF" "$dir"; then
-      echo "FAIL ${name}: changed since ${BASE_REF} but ${tag} is already published upstream." >&2
+      if same_as_published "$dir" "$tag"; then
+        echo "    ${tag} already published with the same content; ok"
+        continue
+      fi
+      echo "FAIL ${name}: changed since ${BASE_REF} but ${tag} is already published upstream with other content." >&2
       echo "     Published versions are immutable: bump it (opm ${kind} version set <semver> $dir)" >&2
       echo "     so PR CI (tree) and post-merge (registry) test the same content." >&2
       rc=1
