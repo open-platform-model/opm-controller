@@ -229,9 +229,12 @@ var _ = Describe("KernelModuleRenderer Integration", func() {
 			}),
 			Entry("a workload module with traits", "hello_web", []string{
 				"opmodel.dev/catalogs/opm/resources/container@v1beta1",
+				"opmodel.dev/catalogs/opm/traits/host-ipc@v1beta1",
+				"opmodel.dev/catalogs/opm/traits/host-pid@v1beta1",
 				"opmodel.dev/catalogs/opm/traits/init-containers@v1beta1",
 				"opmodel.dev/catalogs/opm/traits/restart-policy@v1beta1",
 				"opmodel.dev/catalogs/opm/traits/scaling@v1beta1",
+				"opmodel.dev/catalogs/opm/traits/security-context@v1beta1",
 				"opmodel.dev/catalogs/opm/traits/sidecar-containers@v1beta1",
 				"opmodel.dev/catalogs/opm/traits/update-strategy@v1beta1",
 			}),
