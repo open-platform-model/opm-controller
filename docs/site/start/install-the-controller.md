@@ -270,16 +270,34 @@ After the upgrade, the controller applies some instances once. These are the ins
 
 2. Look at each instance where `DRIFTED` is `True` and `OWNER` is not `cli`. If somebody changed one of its objects by hand and you want to keep the change, put it in `spec.values` of the instance before you upgrade.
 
-### Catalog 4.9.1
+### The catalog
 
-An upgrade of the controller does not move the catalog. The Platform decides which catalog build renders every instance of the cluster, and `opm controller install` leaves an existing Platform alone. To get the fixes of catalog `4.9.1`, set the version yourself:
+An upgrade of the controller does not move the catalog. The Platform decides which catalog build renders every instance of the cluster, and `opm controller install` leaves an existing Platform alone. To get the fixes of a newer catalog, set the version yourself:
 
 ```sh
 kubectl patch platform cluster --type merge \
-  -p '{"spec":{"registry":{"opmodel.dev/catalogs/opm@v4":{"version":"4.9.1"}}}}'
+  -p '{"spec":{"registry":{"opmodel.dev/catalogs/opm@v4":{"version":"4.9.2"}}}}'
 ```
 
-This edit reaches every instance at once. Before you make it, check three things:
+This edit reaches every instance at once. Before you make it, read the notes of each version between yours and the new one.
+
+### Catalog 4.9.2
+
+The render now stops on a restart or update setting that Kubernetes refuses for the workload. The cluster refused such an object before, so an instance that runs well has none of them:
+
+| Workload | Refused settings |
+| --- | --- |
+| stateless | update strategy `OnDelete`, `partition`, restart policy `OnFailure` or `Never` |
+| stateful | update strategy `Recreate`, `maxSurge`, restart policy `OnFailure` or `Never` |
+| daemon | update strategy `Recreate`, `partition`, restart policy `OnFailure` or `Never` |
+| task, scheduled task | restart policy `Always` |
+
+- **`gotify` and `ntfy`.** Version `3.1.0` of both has this mistake. Move them to `3.1.1` first.
+- **Your own modules.** For a stateful workload with `Recreate`, use `RollingUpdate`. With one replica, it also stops the old pod before it starts the new one.
+
+### Catalog 4.9.1
+
+Check three things:
 
 - **Security settings of stateless workloads.** Older builds dropped `securityContext`, `hostPid` and `hostIpc` under `statelessWorkload`. With `4.9.1` they take effect, and the pods of such a component restart.
 - **TLS and TCP routes.** They now render at `gateway.networking.k8s.io/v1`. TLS routes need Gateway API 1.5 or newer, TCP routes 1.6 or newer. A TLS route also needs at least one entry in `hostnames`, or the instance fails its render.
