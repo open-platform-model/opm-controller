@@ -363,7 +363,7 @@ As in requirement "Forced version via the release-as config key": A `Release-As:
 - **THEN** the squash commit on `main` carries only the PR title (`squash_merge_commit_message: BLANK`), so the footer never reaches `main`
 
 ### Requirement: The notify-downstream job needs release-please and publish-release
-The release workflow SHALL contain a job `notify-downstream`, owned by this repo, that needs `release-please` and `publish-release`, runs on `ubuntu-latest`, declares `environment: cascade`, has a 20-minute timeout, grants `contents: read` and no other permission.
+The release workflow SHALL contain a job `notify-downstream`, owned by this repo, that needs `release-please`, `publish-release`, `module-manifest` and `module-publish-release`, runs on `ubuntu-latest`, declares `environment: cascade`, has a 20-minute timeout, grants `contents: read` and no other permission.
 It SHALL NOT wait for, or be skipped by, `publish-docs`.
 (Requirement: The notify-downstream job has exactly one step, the cascade action)
 
@@ -372,15 +372,15 @@ It SHALL NOT wait for, or be skipped by, `publish-docs`.
 - **THEN** `notify-downstream` still runs
 
 ### Requirement: The notify-downstream job has exactly one step, the cascade action
-The release workflow SHALL contain a job `notify-downstream`, owned by this repo, that has exactly one step: the action `open-platform-model/.github/.github/actions/cascade-notify` at the repo's pinned `.github` `main` SHA, with the inputs `tag: ${{ needs.release-please.outputs.tag_name }}`, `client-id: ${{ vars.CASCADE_APP_CLIENT_ID }}` and `private-key: ${{ secrets.CASCADE_APP_PRIVATE_KEY }}` and no other input.
+The release workflow SHALL contain a job `notify-downstream`, owned by this repo, that has exactly one step: the action `open-platform-model/.github/.github/actions/cascade-notify` at the repo's pinned `.github` `main` SHA, with the inputs `tag`, `client-id: ${{ vars.CASCADE_APP_CLIENT_ID }}` and `private-key: ${{ secrets.CASCADE_APP_PRIVATE_KEY }}` and no other input.
 (Requirement: The notify-downstream job needs release-please and publish-release)
 
 #### Scenario: A step added beside the action is refused
 - **WHEN** a pull request adds a checkout or a `run:` step to `notify-downstream`
 - **THEN** the `Lint` job's "Verify the cascade wiring" step fails naming `release.yml:notify-downstream step count`
 
-### Requirement: The notify-downstream job runs only after a published controller release
-As in requirement "The notify-downstream job needs release-please and publish-release": Its `if` SHALL be `needs.release-please.outputs.release_created == 'true' && vars.CASCADE_NOTIFY != 'off'`: it SHALL run only when the controller package `"."` created a release, never for a release created only by the controller module's package, `publish-release` succeeded, and the repo variable `CASCADE_NOTIFY` is not `off`.
+### Requirement: The notify-downstream job runs only after a published release
+As in requirement "The notify-downstream job needs release-please and publish-release": It SHALL run only when `publish-release` or `module-publish-release` succeeded and the repo variable `CASCADE_NOTIFY` is not `off`. A skipped or failed job of the other release SHALL NOT hold it.
 
 #### Scenario: Release left a draft does not notify
 - **WHEN** `publish-examples` fails, so `publish-release` does not run and the release stays a draft
@@ -401,6 +401,14 @@ As in requirement "The notify-downstream job needs release-please and publish-re
 #### Scenario: Module-only release does not notify
 - **WHEN** a push to `main` creates only `opm_controller-v0.2.0`
 - **THEN** `notify-downstream` is skipped, and no dispatch carries an empty tag
+
+#### Scenario: A module release notifies
+- **WHEN** a run releases only the controller module and `module-publish-release` succeeds
+- **THEN** `notify-downstream` runs, although `publish-release` is skipped
+
+#### Scenario: A module release left a draft does not notify
+- **WHEN** `module-manifest` fails, so `module-publish-release` does not run
+- **THEN** `notify-downstream` does not run, and the recovery dispatch that publishes the module release runs it
 
 ### Requirement: The cascade action dispatches upstream-released only to the cli
 As in requirement "The notify-downstream job has exactly one step, the cascade action": The action mints the App token and SHALL dispatch `upstream-released` only to `cli` (Phase 3 wiring contract (version 3.1) §3.1, §4.3, §4.6, §10.1 item 9; workspace RELEASING.md, "Notify after publish").
@@ -517,3 +525,10 @@ The publish job SHALL publish a controller release with `make_latest=false` when
 #### Scenario: A patch while the next major is a prerelease
 - **WHEN** the highest tags are `v2.0.0-beta.1` and `v1.0.1`
 - **THEN** `v1.0.1` takes the mark
+
+### Requirement: The notify-downstream job sends a controller tag
+The `tag` input SHALL be the controller tag that the run released, else the tag of the controller release that the released module deploys. The cascade action refuses a module tag.
+
+#### Scenario: A module release sends a controller tag
+- **WHEN** a run releases only the module `opm_controller-v1.0.3`, which deploys the controller `v1.0.3`
+- **THEN** the action gets the tag `v1.0.3`
