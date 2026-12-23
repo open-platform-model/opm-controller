@@ -164,7 +164,8 @@ func TestGuardJudgesEveryRow(t *testing.T) {
 
 // OtherRuntime lists the allowed objects of the inventory whose live label
 // names another OPM runtime than the render. Every other value is drift, and
-// an object the verdict does not allow is not listed whatever its label says.
+// so is the label of an object that carries another instance's UUID. An object
+// the verdict does not allow is not listed whatever its label says.
 func TestGuardNamesTheObjectsOfAnotherRuntime(t *testing.T) {
 	managedBy := func(value string) map[string]string {
 		return map[string]string{labels.ManagedBy: value, labels.ModuleInstanceUUID: guardOurs}
@@ -183,6 +184,10 @@ func TestGuardNamesTheObjectsOfAnotherRuntime(t *testing.T) {
 	}{
 		{name: "the cli's value", live: guardObject("x", managedBy(labels.ManagedByCLI), nil), wantListed: true},
 		{name: "the legacy value", live: guardObject("x", managedBy(labels.ManagedByLegacy), nil), wantListed: true},
+		{name: "the cli's value without a UUID label",
+			live: guardObject("x", map[string]string{labels.ManagedBy: labels.ManagedByCLI}, nil), wantListed: true},
+		{name: "the cli's value with another instance's UUID label", live: guardObject("x", map[string]string{
+			labels.ManagedBy: labels.ManagedByCLI, labels.ModuleInstanceUUID: guardOther}, nil)},
 		{name: "the controller's own value", live: guardObject("x", managedBy(labels.ManagedByController), nil)},
 		{name: "a value of another tool", live: guardObject("x", managedBy("Helm"), nil)},
 		{name: "a removed label", live: guardObject("x", map[string]string{labels.ModuleInstanceUUID: guardOurs}, nil)},

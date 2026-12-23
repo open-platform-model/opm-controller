@@ -246,6 +246,28 @@ var _ = Describe("The managed-by label after a takeover from the cli", func() {
 		Entry("a removed label", "takeover-removed-mi", ""),
 	)
 
+	It("leaves an object that carries another instance's UUID as reported drift", func() {
+		ctx := context.Background()
+		r := periodicReconciler(&callCountingRenderer{}, 0)
+		nn, _ := appliedInstance(ctx, "takeover-shared-mi", r, nil)
+		shared := configMap(ctx, first)
+		shared.Labels[labels.ManagedBy] = labels.ManagedByCLI
+		shared.Labels[labels.ModuleInstanceUUID] = "33333333-3333-5333-8333-333333333333"
+		Expect(k8sClient.Update(ctx, shared)).To(Succeed())
+		version := configMap(ctx, first).ResourceVersion
+
+		reconcileOnce(ctx, r, nn)
+
+		Expect(configMap(ctx, first).ResourceVersion).To(Equal(version), "nothing is applied")
+		after := get(ctx, nn)
+		Expect(after.Status.History).To(HaveLen(1), "the reconcile is a NoOp")
+		Expect(after.Status.Inventory.Entries).To(HaveLen(2), "the object stays in the inventory")
+		d := drifted(ctx, nn)
+		Expect(d).NotTo(BeNil())
+		Expect(d.Status).To(Equal(metav1.ConditionTrue))
+		Expect(emitted(r)).To(ContainElement(ContainSubstring("No changes detected")))
+	})
+
 	It("does not run an expired Job again and drops it from the inventory", func() {
 		ctx := context.Background()
 		const jobName = "takeover-job"
