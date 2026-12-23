@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.2](https://github.com/open-platform-model/opm-controller/compare/v1.0.1...v1.0.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **reconcile:** update the managed-by label after a cli takeover ([#418](https://github.com/open-platform-model/opm-controller/issues/418)) ([cec5548](https://github.com/open-platform-model/opm-controller/commit/cec55484a88838593d23f5f60fddfb132be0cbb5))
+
 ## [1.0.1](https://github.com/open-platform-model/opm-controller/compare/v1.0.0...v1.0.1) (2026-12-22)
 
 
