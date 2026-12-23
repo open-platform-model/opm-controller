@@ -636,9 +636,13 @@ func ReconcileModuleInstance(
 	// A missing Job with a TTL is not restored: it counts as finished, and
 	// it leaves the inventory so that no health judgement reads it as
 	// Missing.
+	//
+	// One more case with unchanged digests writes: an object of the inventory
+	// whose managed-by label still names another OPM runtime. Then the whole
+	// list is applied, once, because the apply makes the label right.
 	digestsUnchanged := isNoOp
 	expired := expiredJobs(isNoOp, missing)
-	applyList, isNoOp, restoring := planRestore(ctx, isNoOp, missing, guard.takenIn, applyList)
+	applyList, isNoOp, restoring := planRestore(ctx, isNoOp, guard.updatesManagedBy(phases.driftFailed), missing, guard.takenIn, applyList)
 
 	// A refusal of the verdict refuses the whole reconcile, before the
 	// identity is stored and before any write (enhancement 0012): nothing is
@@ -744,9 +748,10 @@ func ReconcileModuleInstance(
 	// applied only what was missing, so what drift detection found stands.
 	clearDriftAfterApply(&mi, restoring)
 
-	// Only a restore has expired Jobs: it records the rendered inventory
-	// without them. An object another instance adopted is in no inventory
-	// this instance records (enhancement 0012); it stays in the cluster.
+	// Only an apply with unchanged digests has expired Jobs: it records the
+	// rendered inventory without them. An object another instance adopted is
+	// in no inventory this instance records (enhancement 0012); it stays in
+	// the cluster.
 	newEntries = withoutEntries(withoutEntries(converted.entries, expired), judgedObjects(letGo))
 
 	// Phase 6: Prune stale resources (only if spec.prune=true and apply succeeded).
@@ -1077,13 +1082,22 @@ func detectDrift(
 // restores: a restore applies the restorable missing resources
 // (apply.Restorable) and the taken-in ones, and nothing else. A reconcile
 // that was not a no-op, or that has neither, is returned as it came.
+//
+// With updateManagedBy (guardedApply.updatesManagedBy) it is no restore but
+// an apply of the whole list, so that the managed-by label names the
+// controller. Only the expired Jobs (apply.Expired) are left out: the digests
+// are unchanged, so they finished and must not run again.
 func planRestore(
 	ctx context.Context,
-	isNoOp bool,
+	isNoOp, updateManagedBy bool,
 	missing, takenIn, applyList []*unstructured.Unstructured,
 ) (toApply []*unstructured.Unstructured, noOp, restoring bool) {
 	if !isNoOp {
 		return applyList, false, false
+	}
+	if updateManagedBy {
+		logf.FromContext(ctx).Info("Applying the rendered resources to update the managed-by label")
+		return withoutObjects(applyList, apply.Expired(missing)), false, false
 	}
 	restorable := apply.Restorable(missing)
 	if len(restorable) == 0 && len(takenIn) == 0 {
