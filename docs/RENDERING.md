@@ -312,7 +312,8 @@ the cluster. The reconcile applies those objects, and only those, through
 the identity that applies the instance. It is recorded as an apply: outcome
 `Applied`, a history entry, a new `lastAppliedAt` and inventory revision,
 and health checked from that moment. An object that exists is not applied,
-so drift on it stays reported in `Drifted` and is never corrected (ADR-012).
+so drift on it stays reported in `Drifted` and is not corrected (ADR-012). The
+one exception is the managed-by label after a takeover, below.
 
 An object deleted by hand therefore comes back on the first reconcile that
 renders: at the defaults at most about 30 minutes later (the missing object
@@ -339,6 +340,31 @@ With `--drift-render-interval=0` every reconcile renders, so an object that
 something else deletes again after each restore is applied on every health
 requeue, as often as every 5 seconds. Keep the skip enabled where another
 controller may remove rendered objects.
+
+### A takeover updates the managed-by label
+
+The render digest leaves out the value of the `app.kubernetes.io/managed-by`
+label, so an instance that moves from the cli to the controller has unchanged
+digests while its objects still say `opm-cli`. The read that asks who holds an
+object also reads this label. When an object of the inventory carries the
+value of another OPM runtime (`opm-cli`, or `open-platform-model` from before
+each runtime had its own value), the reconcile applies the whole render, as
+after a changed digest. That also corrects other drift on the instance and
+clears `Drifted`. The next reconcile is a `NoOp` again.
+
+- Any other value, and a removed label, is drift: reported, not corrected.
+- An object that carries the UUID label of another instance does not count, so
+  two instances that list one object do not overwrite each other in turn. Its
+  label is drift too. An object without a UUID label counts.
+- An object that is being deleted, or that another instance adopted, does not
+  count and is not written. An expired Job is not created again.
+- If drift detection fails, nothing is applied and the next render decides.
+- If something writes the other value back after each apply (a webhook), the
+  controller applies once per render: at most once per
+  `--drift-render-interval` while the inputs are unchanged. With
+  `--drift-render-interval=0` it applies on every reconcile.
+
+A ModulePackage does not do this: it has no owner that can move.
 
 ### A Job with a TTL is finished when it is gone
 

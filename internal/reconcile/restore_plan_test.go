@@ -26,6 +26,7 @@ func TestPlanRestore(t *testing.T) {
 	tests := []struct {
 		name          string
 		isNoOp        bool
+		updateLabel   bool
 		missing       []*unstructured.Unstructured
 		takenIn       []*unstructured.Unstructured
 		wantApply     []*unstructured.Unstructured
@@ -71,10 +72,30 @@ func TestPlanRestore(t *testing.T) {
 			takenIn:   []*unstructured.Unstructured{configMap},
 			wantApply: rendered,
 		},
+		{
+			name:        "unchanged digests with a label of another runtime apply the rendered set",
+			isNoOp:      true,
+			updateLabel: true,
+			wantApply:   rendered,
+		},
+		{
+			name:        "a label of another runtime beside a missing object applies the rendered set, not only that object",
+			isNoOp:      true,
+			updateLabel: true,
+			missing:     []*unstructured.Unstructured{configMap},
+			wantApply:   rendered,
+		},
+		{
+			name:        "a label of another runtime does not bring a finished Job with a TTL back",
+			isNoOp:      true,
+			updateLabel: true,
+			missing:     []*unstructured.Unstructured{expiringJob},
+			wantApply:   []*unstructured.Unstructured{configMap},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			toApply, noOp, restoring := planRestore(context.Background(), tt.isNoOp, tt.missing, tt.takenIn, rendered)
+			toApply, noOp, restoring := planRestore(context.Background(), tt.isNoOp, tt.updateLabel, tt.missing, tt.takenIn, rendered)
 			if noOp != tt.wantNoOp || restoring != tt.wantRestoring {
 				t.Errorf("planRestore noOp, restoring = %v, %v, want %v, %v", noOp, restoring, tt.wantNoOp, tt.wantRestoring)
 			}

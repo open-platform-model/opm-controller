@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/open-platform-model/opm-controller/internal/apply"
 	"github.com/open-platform-model/opm-controller/internal/status"
@@ -48,6 +49,27 @@ func TestGuardedApplyFailsApply(t *testing.T) {
 	for _, tt := range tests {
 		if got := (guardedApply{err: tt.err}).failsApply(tt.digestsUnchanged); got != tt.want {
 			t.Errorf("%s: failsApply = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// The label is updated only when an object needs it and the dry-run answered:
+// without the missing set, an apply could run an expired Job again.
+func TestGuardedApplyUpdatesManagedBy(t *testing.T) {
+	stale := []*unstructured.Unstructured{{}}
+	tests := []struct {
+		name        string
+		stale       []*unstructured.Unstructured
+		driftFailed bool
+		want        bool
+	}{
+		{"no object of another runtime", nil, false, false},
+		{"an object of another runtime", stale, false, true},
+		{"an object of another runtime and a failed dry-run", stale, true, false},
+	}
+	for _, tt := range tests {
+		if got := (guardedApply{otherRuntime: tt.stale}).updatesManagedBy(tt.driftFailed); got != tt.want {
+			t.Errorf("%s: updatesManagedBy = %v, want %v", tt.name, got, tt.want)
 		}
 	}
 }
