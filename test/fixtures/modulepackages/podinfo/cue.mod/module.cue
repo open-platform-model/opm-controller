@@ -7,12 +7,12 @@ source: {
 }
 deps: {
 	"opmodel.dev/catalogs/opm@v4": {
-		v: "v4.9.0"
+		v: "v4.9.1"
 	}
 	"opmodel.dev/core@v1": {
 		v: "v1.2.0"
 	}
 	"testing.opmodel.dev/modules/controller/podinfo@v0": {
-		v: "v0.1.15"
+		v: "v0.1.16"
 	}
 }
