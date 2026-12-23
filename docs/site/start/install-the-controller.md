@@ -35,7 +35,7 @@ The controller is the OPM module `opmodel.dev/modules/opm_controller`; each modu
 
    `--version` takes a module version (`X.Y.Z` pins, `vN` floats to the newest of major N), not a controller tag. A refused install changes nothing: it refuses a controller with a higher major or minor than the CLI, an invalid value, and an existing object OPM does not manage. `--timeout` bounds all waits. `--crds-only` needs no registry and creates no instance or Platform.
 
-   To upgrade, run it again with a newer opm release or `--version`. It deletes objects the new version no longer renders, except resource definitions and the namespace.
+   To upgrade, run it again with a newer opm release or `--version`. It deletes objects the new version no longer renders, except resource definitions and the namespace. Read the [upgrade notes](/docs/start/install-the-controller/#upgrade-notes) first.
 
    A cluster whose controller was built on core 2, which is every release before `v1.0.0-beta.11`, moves in this order: upgrade the controller, then set the Platform to a build of the opm catalog at `4.9.0` or later (step 3), then move each instance to a release of its module that is built on core 1. No pair of controller and catalog renders both generations. After the controller upgrade, the Platform reports `READY` `False` with reason `CoreMajorMismatch`. Each controller-managed instance reports `PlatformNotReady`. Both stay so until you set the Platform to a build on core 1. An instance whose module is still on core 2 then fails its render until its own move, with the reason of the step that fails, for example `RenderFailed` or `ResolutionFailed`. A refusal or a failed render applies nothing and deletes nothing, and the workloads keep running. The [controller release notes](https://github.com/open-platform-model/opm-controller/releases) name the breaking changes of each release.
 
@@ -253,6 +253,37 @@ The log starts with `Starting opm-controller`. Without Flux it also logs `Flux s
 ```sh
 kubectl -n opm-system rollout restart deployment/opm-controller-manager
 ```
+
+## Upgrade notes
+
+These versions need a look before you upgrade. Every version that is not listed needs nothing.
+
+### Controller 1.0.2
+
+After the upgrade, the controller applies some instances once. These are the instances that moved from the `opm` CLI to the controller and still carry `app.kubernetes.io/managed-by: opm-cli` on their objects. The apply sets the label to `opm-controller`. It also undoes every change that somebody made by hand on those objects.
+
+1. List the instances:
+
+   ```sh
+   kubectl get moduleinstances -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,OWNER:.spec.owner,DRIFTED:.status.conditions[?(@.type=="Drifted")].status'
+   ```
+
+2. Look at each instance where `DRIFTED` is `True` and `OWNER` is not `cli`. If somebody changed one of its objects by hand and you want to keep the change, put it in `spec.values` of the instance before you upgrade.
+
+### Catalog 4.9.1
+
+An upgrade of the controller does not move the catalog. The Platform decides which catalog build renders every instance of the cluster, and `opm controller install` leaves an existing Platform alone. To get the fixes of catalog `4.9.1`, set the version yourself:
+
+```sh
+kubectl patch platform cluster --type merge \
+  -p '{"spec":{"registry":{"opmodel.dev/catalogs/opm@v4":{"version":"4.9.1"}}}}'
+```
+
+This edit reaches every instance at once. Before you make it, check three things:
+
+- **Security settings of stateless workloads.** Older builds dropped `securityContext`, `hostPid` and `hostIpc` under `statelessWorkload`. With `4.9.1` they take effect, and the pods of such a component restart.
+- **TLS and TCP routes.** They now render at `gateway.networking.k8s.io/v1`. TLS routes need Gateway API 1.5 or newer, TCP routes 1.6 or newer. A TLS route also needs at least one entry in `hostnames`, or the instance fails its render.
+- **Autoscaling on a custom metric.** The target must be `averageValue`. With `averageUtilization` the instance fails its render; the cluster refused that object before.
 
 ## Related
 
