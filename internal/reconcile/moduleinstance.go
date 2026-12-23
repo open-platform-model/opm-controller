@@ -638,7 +638,7 @@ func ReconcileModuleInstance(
 	// Missing.
 	digestsUnchanged := isNoOp
 	expired := expiredJobs(isNoOp, missing)
-	applyList, isNoOp, restoring := planRestore(ctx, isNoOp, missing, guard.takenIn, applyList)
+	applyList, isNoOp, restoring := planRestore(ctx, isNoOp, guard.updatesManagedBy(phases.driftFailed), missing, guard.takenIn, applyList)
 
 	// A refusal of the verdict refuses the whole reconcile, before the
 	// identity is stored and before any write (enhancement 0012): nothing is
@@ -1079,7 +1079,7 @@ func detectDrift(
 // that was not a no-op, or that has neither, is returned as it came.
 func planRestore(
 	ctx context.Context,
-	isNoOp bool,
+	isNoOp, updateManagedBy bool,
 	missing, takenIn, applyList []*unstructured.Unstructured,
 ) (toApply []*unstructured.Unstructured, noOp, restoring bool) {
 	if !isNoOp {

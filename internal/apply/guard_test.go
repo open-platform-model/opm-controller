@@ -162,6 +162,73 @@ func TestGuardJudgesEveryRow(t *testing.T) {
 	}
 }
 
+// OtherRuntime lists the allowed objects of the inventory whose live label
+// names another OPM runtime than the render. Every other value is drift, and
+// an object the verdict does not allow is not listed whatever its label says.
+func TestGuardNamesTheObjectsOfAnotherRuntime(t *testing.T) {
+	managedBy := func(value string) map[string]string {
+		return map[string]string{labels.ManagedBy: value, labels.ModuleInstanceUUID: guardOurs}
+	}
+	deleting := guardObject("x", managedBy(labels.ManagedByCLI), nil)
+	now := metav1.Now()
+	deleting.SetDeletionTimestamp(&now)
+	deleting.SetFinalizers([]string{"example.com/hold"})
+
+	tests := []struct {
+		name       string
+		live       *unstructured.Unstructured // nil: no live object
+		rendered   map[string]string          // nil: the controller's labels
+		outside    bool                       // outside the inventory
+		wantListed bool
+	}{
+		{name: "the cli's value", live: guardObject("x", managedBy(labels.ManagedByCLI), nil), wantListed: true},
+		{name: "the legacy value", live: guardObject("x", managedBy(labels.ManagedByLegacy), nil), wantListed: true},
+		{name: "the controller's own value", live: guardObject("x", managedBy(labels.ManagedByController), nil)},
+		{name: "a value of another tool", live: guardObject("x", managedBy("Helm"), nil)},
+		{name: "a removed label", live: guardObject("x", map[string]string{labels.ModuleInstanceUUID: guardOurs}, nil)},
+		{name: "no live object", live: nil},
+		{name: "outside the inventory: taken in", live: guardObject("x", managedBy(labels.ManagedByCLI), nil), outside: true},
+		{name: "adopted by another instance", live: guardObject("x", managedBy(labels.ManagedByCLI), adoptedBy(guardOther))},
+		{name: "being deleted", live: deleting},
+		{name: "a render without the label cannot update it", live: guardObject("x", managedBy(labels.ManagedByCLI), nil),
+			rendered: map[string]string{labels.ModuleInstanceUUID: guardOurs}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			builder := fake.NewClientBuilder()
+			if tt.live != nil {
+				builder = builder.WithObjects(tt.live)
+			}
+			reads := 0
+			c := builder.WithInterceptorFuncs(interceptor.Funcs{
+				Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+					reads++
+					return c.Get(ctx, key, obj, opts...)
+				},
+			}).Build()
+			lbls := tt.rendered
+			if lbls == nil {
+				lbls = opmLabels(guardOurs)
+			}
+			rendered := guardObject("x", lbls, nil)
+			in := GuardInput{Resources: []*unstructured.Unstructured{rendered}, Identity: guardOurs}
+			if !tt.outside {
+				in.Inventory = []releasesv1alpha1.InventoryEntry{guardEntry("x")}
+			}
+			got, err := Guard(context.Background(), c, in)
+			if err != nil {
+				t.Fatalf("Guard: %v", err)
+			}
+			if listed := len(got.OtherRuntime) == 1 && got.OtherRuntime[0] == rendered; listed != tt.wantListed || len(got.OtherRuntime) > 1 {
+				t.Errorf("OtherRuntime = %v, want listed: %t", got.OtherRuntime, tt.wantListed)
+			}
+			if reads != 1 {
+				t.Errorf("the guard read the object %d times, want once", reads)
+			}
+		})
+	}
+}
+
 // The inventory match is by group, kind, namespace and name: an entry of
 // another namespace, kind or group does not make the object inventoried.
 func TestGuardMatchesTheInventoryByIdentity(t *testing.T) {

@@ -56,6 +56,13 @@ type GuardResult struct {
 	// writes that object and no other of the same name.
 	Pins []Pin
 
+	// OtherRuntime are the allowed objects of the inventory whose live
+	// managed-by label names another OPM runtime than the render does: the
+	// cli, or the value OPM stamped before each runtime had its own. An
+	// apply of them updates the label. A value that names no OPM runtime,
+	// and a removed label, are drift and not listed here.
+	OtherRuntime []*unstructured.Unstructured
+
 	// LetGo are the objects whose adopt annotation names another instance.
 	// They are not applied and the reconcile goes on.
 	LetGo []Judged

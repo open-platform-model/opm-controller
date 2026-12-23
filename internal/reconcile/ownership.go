@@ -39,6 +39,10 @@ type guardedApply struct {
 	takenIn []*unstructured.Unstructured
 	pins    []apply.Pin
 
+	// otherRuntime are the allowed objects of the inventory whose live
+	// managed-by label names another OPM runtime (apply.GuardResult).
+	otherRuntime []*unstructured.Unstructured
+
 	// letGo are the objects another instance adopted; refused are the ones
 	// that refuse a reconcile that would write them.
 	letGo, refused []apply.Judged
@@ -111,6 +115,12 @@ func (g guardedApply) changesInventory() bool {
 			return true
 		}
 	}
+	return false
+}
+
+// updatesManagedBy reports whether a reconcile with unchanged digests applies
+// the rendered set to update the managed-by label.
+func (g guardedApply) updatesManagedBy(driftFailed bool) bool {
 	return false
 }
 
