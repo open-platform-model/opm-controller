@@ -6,9 +6,9 @@ ci:
   workflow: lint.yml
   job: lint
 notify:
-  needs: [release-please, publish-release]
-  if: needs.release-please.outputs.release_created == 'true' && vars.CASCADE_NOTIFY != 'off'
-  tag: ${{ needs.release-please.outputs.tag_name }}
+  needs: [release-please, publish-release, module-manifest, module-publish-release]
+  if: ${{ !cancelled() && vars.CASCADE_NOTIFY != 'off' && (needs.publish-release.result == 'success' || needs.module-publish-release.result == 'success') }}
+  tag: ${{ needs.release-please.outputs.release_created == 'true' && needs.release-please.outputs.tag_name || needs.module-manifest.outputs.controller_tag }}
 publish:
   labels-managed: false
 extra-references:
