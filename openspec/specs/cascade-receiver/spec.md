@@ -221,11 +221,11 @@ As in requirement "The wiring check script is a copy of the .github script": The
 - **THEN** the wiring check fails naming `release.yml:notify-downstream runs-on`
 
 ### Requirement: The wiring check fails on notify job values
-`.tasks/cascade/wiring-check.sh` SHALL fail when: the `notify-downstream` job's `needs` differs from `[release-please, publish-release]`, or its `if` from `needs.release-please.outputs.release_created == 'true' && vars.CASCADE_NOTIFY != 'off'` (contract §4.6 prints `releases_created`, which a module-only release also sets), or its `tag` input or `timeout-minutes` (20) from contract §4.6.
+`.tasks/cascade/wiring-check.sh` SHALL fail when: the `notify-downstream` job's `needs`, `if` or `tag` input differs from the values in `.tasks/cascade/wiring-check.yaml`, or its `timeout-minutes` from 20.
 (Requirement: The wiring check fails on publish job values and the release env)
 
 #### Scenario: The wiring check fails on a notify job value off the contract
-- **WHEN** the `needs` of the `notify-downstream` job differs from `[release-please, publish-release]`, or its `if` from `needs.release-please.outputs.release_created == 'true' && vars.CASCADE_NOTIFY != 'off'`, or its `tag` input or `timeout-minutes` (20) from contract §4.6
+- **WHEN** the `needs`, `if` or `tag` input of the `notify-downstream` job differs from the values in `.tasks/cascade/wiring-check.yaml`, or its `timeout-minutes` from 20
 - **THEN** the step "Verify the cascade wiring" fails
 
 ### Requirement: The wiring check fails on publish job values and the release env
