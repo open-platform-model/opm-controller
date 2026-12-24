@@ -270,6 +270,10 @@ func (r *TransformerRegistrationReconciler) Reconcile(ctx context.Context, req c
 // one provider module produce two distinct CRs, and the loser is refused here
 // naming the winner.
 //
+// A claim competes for the catalog its spec names, and also for the one it
+// contributes to the platform: an edit that moves a claim to another catalog
+// frees the old one only once the edit is judged.
+//
 // The holder is the claim with the earliest creationTimestamp, ties broken by
 // name. Both fields are immutable, so the decision does not move when either
 // claim is re-reconciled and does not depend on which one the informer
@@ -288,7 +292,10 @@ func (r *TransformerRegistrationReconciler) holderOf(
 	holder := claim
 	for i := range list.Items {
 		other := &list.Items[i]
-		if other.Name == claim.Name || other.Spec.Catalog != claim.Spec.Catalog {
+		contributed, contributes := claimContribution(other)
+		named := other.Spec.Catalog == claim.Spec.Catalog ||
+			(contributes && contributed.Catalog == claim.Spec.Catalog)
+		if other.Name == claim.Name || !named {
 			continue
 		}
 		// A claim on its way out is not competing for the provider — but a
@@ -439,6 +446,10 @@ func (r *TransformerRegistrationReconciler) accept(
 
 	claim.Status.ObservedGeneration = claim.Generation
 	claim.Status.Accepted = true
+	claim.Status.AcceptedCatalog = &releasesv1alpha1.AcceptedCatalog{
+		Catalog: claim.Spec.Catalog,
+		Version: claim.Spec.Version,
+	}
 	status.MarkReadyWithReason(claim, status.AcceptedReason,
 		"Claim accepted for catalog %s at %s", claim.Spec.Catalog, claim.Spec.Version)
 	gateActivation(claim, provider)
@@ -506,6 +517,7 @@ func (r *TransformerRegistrationReconciler) refuse(
 	}
 	claim.Status.ObservedGeneration = claim.Generation
 	claim.Status.Accepted = false
+	claim.Status.AcceptedCatalog = nil
 	status.MarkStalled(claim, reason, "%s", msg)
 
 	// A claim accepted on an earlier reconcile and waiting on its provider
@@ -549,19 +561,22 @@ func (r *TransformerRegistrationReconciler) deferVerdict(
 }
 
 // verdictStands reports whether the claim holds an acceptance that a
-// transient failure may keep: it is accepted, and its spec has not changed
-// since this reconciler last recorded an outcome for it. An edited claim is
-// accepted for a spec that no longer exists, and the Platform reads the
-// coordinate off the spec, so holding it would keep a catalog or a version
-// nobody judged in the platform for as long as the registry stays silent.
+// transient failure may keep: it is accepted, the build it was accepted for is
+// the one its spec names, and this reconciler has recorded an outcome for this
+// generation. An edited claim takes the refusal instead: its acceptance is for
+// another spec.
 //
-// observedGeneration is the only record of which spec the status is for, and
-// a deferred verdict advances it too. An edit whose first reconcile is
-// deferred and whose next one meets a transient failure is therefore still
-// held; the status cannot tell that case from a deferral after a restart,
-// which must be held.
+// observedGeneration alone does not show an edit, because a deferred verdict
+// advances it too; the accepted build does, for spec.catalog and spec.version.
+// An edit of another field whose first reconcile is deferred is still held.
+// That changes nothing in the platform, which takes the accepted build.
 func verdictStands(claim *releasesv1alpha1.TransformerRegistration) bool {
-	return claim.Status.Accepted && claim.Status.ObservedGeneration == claim.Generation
+	if !claim.Status.Accepted || claim.Status.ObservedGeneration != claim.Generation {
+		return false
+	}
+	build := acceptedCatalog(claim)
+	return build.Catalog == claim.Spec.Catalog &&
+		bareVersion(build.Version) == bareVersion(claim.Spec.Version)
 }
 
 // keepsVerdict reports whether a catalog acquisition failure leaves an
