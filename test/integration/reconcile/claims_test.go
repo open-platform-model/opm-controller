@@ -233,8 +233,11 @@ func removeClaims(names ...string) {
 			Expect(apierrors.IsNotFound(err)).To(BeTrue())
 			continue
 		}
-		pvc.Finalizers = nil
-		Expect(k8sClient.Update(ctx, &pvc)).To(Succeed())
+		// A merge patch carries no resourceVersion. The API server may still be
+		// writing the delete that the spec asked for, and an update would then
+		// fail with a conflict.
+		patch := client.RawPatch(types.MergePatchType, []byte(`{"metadata":{"finalizers":null}}`))
+		Expect(client.IgnoreNotFound(k8sClient.Patch(ctx, &pvc, patch))).To(Succeed())
 		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &pvc))).To(Succeed())
 	}
 }
