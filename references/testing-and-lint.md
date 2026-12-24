@@ -34,7 +34,9 @@ Pick the lightest tier that proves the behaviour.
 
 ## Run one test
 
-`task dev:test:one` runs one package or suite entrypoint (vars `TEST_PKG`, `RUN`, `FOCUS`) with the envtest assets set. The raw `go test` forms follow, for e2e and for hand runs. The envtest binaries are installed as a dependency of `task dev:test`: run it once to provision them. The Kubernetes version is derived from `k8s.io/api` in `go.mod` by `ENVTEST_K8S_VERSION` in `Taskfile.yml`.
+`task dev:test:one` runs one package or suite entrypoint (vars `TEST_PKG`, `RUN`, `FOCUS`) with the envtest assets set. The raw `go test` forms follow, for e2e and for hand runs. The envtest binaries are installed as a dependency of `task dev:test`: run it once to provision them. The Kubernetes version is derived from `k8s.io/api` in `go.mod` by `ENVTEST_K8S_VERSION` in `Taskfile.yml`. A value on the command line takes its place (`task dev:test ENVTEST_K8S_VERSION=<x.y.z>`).
+
+CI runs the envtest tiers, the e2e suite and the install manifest twice: on the Kubernetes of `k8s.io/api` with the default node image of kind, and on `KUBERNETES_NEXT_VERSION` of `Taskfile.yml` (`task kubernetes:next-version` prints it). For the second run on Kind, `task kind:node-image KIND_NODE_IMAGE=<name>` builds the node image, and the same variable makes `task kind:setup` use it.
 
 ```bash
 export KUBEBUILDER_ASSETS="$(./bin/setup-envtest use <k8s-minor> --bin-dir "$PWD/bin" -p path)"

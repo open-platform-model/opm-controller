@@ -12,6 +12,7 @@ The controller is the OPM module `opmodel.dev/modules/opm_controller`; each modu
 ## Before you begin
 
 - `kubectl` with cluster-admin rights.
+- A Kubernetes cluster; the controller is tested with Kubernetes 1.37 and 1.38.
 - For `opm`: the CLI, configured with `opm config init` ([Install the CLI](/docs/start/install-the-cli/)), on a host that reaches `ghcr.io` and `registry.cue.works`.
 - Cluster access to `ghcr.io`, for the controller image, core, the catalogs and modules; the controller exits at startup when it cannot resolve core.
 - Air-gapped: a module mirror and an image mirror (step 5). Private registry: a login (step 6).

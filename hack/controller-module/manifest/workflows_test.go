@@ -53,9 +53,30 @@ type workflow struct {
 }
 
 type job struct {
-	Name  string `yaml:"name"`
-	If    string `yaml:"if"`
+	Name     string `yaml:"name"`
+	If       string `yaml:"if"`
+	Strategy struct {
+		Matrix struct {
+			Include []struct {
+				Check string `yaml:"check"`
+			} `yaml:"include"`
+		} `yaml:"matrix"`
+	} `yaml:"strategy"`
 	Steps []step `yaml:"steps"`
+}
+
+// reports tells whether the job reports a check of this name: its own name, or,
+// for a job named by its matrix, the check of one matrix entry.
+func (j job) reports(name string) bool {
+	if j.Name != "${{ matrix.check }}" {
+		return j.Name == name
+	}
+	for _, e := range j.Strategy.Matrix.Include {
+		if e.Check == name {
+			return true
+		}
+	}
+	return false
 }
 
 type step struct {
@@ -82,7 +103,7 @@ func readWorkflow(t *testing.T, file string) workflow {
 func findJob(t *testing.T, w workflow, file, name string) job {
 	t.Helper()
 	for _, j := range w.Jobs {
-		if j.Name == name {
+		if j.reports(name) {
 			return j
 		}
 	}
