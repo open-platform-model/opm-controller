@@ -308,6 +308,8 @@ func TestWriteCallSitesAreClosed(t *testing.T) {
 		"internal/controller/platform_controller.go":                1,
 		"internal/controller/transformerregistration_controller.go": 1,
 		"internal/controller/transformerregistration_dependents.go": 1,
+		// The guard finalizer of a claim, on a forced provider deletion.
+		"internal/reconcile/providerdelete.go": 1,
 	}
 	calls := findWriteCalls(t, "./internal/...", "./cmd/...", "./api/...")
 

@@ -28,6 +28,12 @@ import (
 // the literal string "true" is treated as absent.
 const AnnotationForceDeleteOrphan = "opm.dev/force-delete-orphan"
 
+// AnnotationForceProviderDelete is the ModuleInstance annotation that, when
+// set to "true", deletes a provider that other instances still use. Without
+// it the deletion of such a provider removes nothing until they are gone. Any
+// value other than the literal string "true" is treated as absent.
+const AnnotationForceProviderDelete = "opmodel.dev/force-provider-delete"
+
 // SourceReference points to a Flux source object.
 // Used by Release; ModuleInstance uses CUE-native module resolution instead.
 type SourceReference = fluxmeta.NamespacedObjectKindReference
