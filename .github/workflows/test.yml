@@ -31,7 +31,18 @@ env:
 
 jobs:
   test:
-    name: Run on Ubuntu
+    # Two checks: "Run on Ubuntu" runs envtest at the Kubernetes of k8s.io/api,
+    # "Tests on next Kubernetes" at KUBERNETES_NEXT_VERSION (Taskfile.yml). The
+    # fixture and drift gates do not depend on Kubernetes and run once.
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: Run on Ubuntu
+            next: false
+          - check: Tests on next Kubernetes
+            next: true
     runs-on: ubuntu-latest
     services:
       registry:
@@ -62,6 +73,7 @@ jobs:
           version: 3.54.0 # exact, never a floating 3.x
 
       - name: Controller module data follow config/
+        if: ${{ !matrix.next }}
         # config/ must match `task dev:manifests`, then modules/opm_controller's
         # generated CRD and RBAC data must match config/ (hack/controller-module).
         run: task controller-module:drift
@@ -74,6 +86,7 @@ jobs:
           go install "github.com/open-platform-model/cli/cmd/opm@${v}"
 
       - name: Fixture publish gates (changed implies bumped)
+        if: ${{ !matrix.next }}
         env:
           BASE_REF: origin/${{ github.base_ref || github.ref_name }}
         run: task examples:check
@@ -82,6 +95,7 @@ jobs:
         run: task examples:seed CUE_REGISTRY="$MIXED_CUE_REGISTRY"
 
       - name: Fixture consumers follow their fixtures
+        if: ${{ !matrix.next }}
         run: task examples:consumers CONSUMERS_CUE_REGISTRY="$MIXED_CUE_REGISTRY"
 
       - name: Running Tests
@@ -91,6 +105,14 @@ jobs:
           # platform pins (without it they skip silently).
           OPM_TEST_REGISTRY_FORCE: '1'
           OPM_TEST_CATALOG_PATH: 'opmodel.dev/catalogs/opm@v4'
+          NEXT: ${{ matrix.next }}
         run: |
           go mod tidy
-          task dev:test TEST_CUE_REGISTRY="$MIXED_CUE_REGISTRY"
+          args=(TEST_CUE_REGISTRY="$MIXED_CUE_REGISTRY")
+          if [ "$NEXT" = true ]; then
+            # An empty value would fall back to the default and test it twice.
+            version=$(task kubernetes:next-version)
+            [ -n "$version" ] || { echo "::error::no next Kubernetes version"; exit 1; }
+            args+=(ENVTEST_K8S_VERSION="$version")
+          fi
+          task dev:test "${args[@]}"

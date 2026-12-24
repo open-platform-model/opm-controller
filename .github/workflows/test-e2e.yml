@@ -107,7 +107,18 @@ jobs:
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
 
   test-e2e:
-    name: Run on Ubuntu
+    # Two checks, side by side: "Run on Ubuntu" runs on the default node image of
+    # the pinned kind, "E2E on next Kubernetes" on a node image of
+    # KUBERNETES_NEXT_VERSION (Taskfile.yml) that the job builds itself.
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: Run on Ubuntu
+            node-image: ''
+          - check: E2E on next Kubernetes
+            node-image: opm-kind-node:next
     needs: publish-fixtures
     # Runs when publish-fixtures succeeded or was skipped (a fork, or a
     # cascade, release or Dependabot head); a failed publish fails the run there.
@@ -116,6 +127,9 @@ jobs:
     permissions:
       contents: read
       packages: read # the read-only GHCR credential the controller mounts
+    env:
+      # Read by task kind:node-image and task kind:setup; empty keeps the default.
+      KIND_NODE_IMAGE: ${{ matrix.node-image }}
     steps:
       - name: Clone the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -153,6 +167,10 @@ jobs:
 
       - name: Verify kind installation
         run: kind version
+
+      - name: Build the node image of the next Kubernetes
+        if: matrix.node-image != ''
+        run: task kind:node-image
 
       - name: Install Flux CLI (pinned)
         run: |
