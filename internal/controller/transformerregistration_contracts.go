@@ -18,9 +18,14 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
+
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
+	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
 )
 
 // subscribedContract returns the first contract the claim provides that some
@@ -42,20 +47,76 @@ import (
 // avoid. A claim's own contracts are what it is for; only another provider of
 // them is a conflict.
 //
+// Every provider in leaving is skipped too: an entry the held package still
+// carries and the next one will not (leavingCatalogs). A claim that moves from
+// one catalog to another meets its old catalog there.
+//
 // The claim's contracts are walked in sorted order and each contract's
 // providers in the count's own sorted order, so a claim colliding on several
 // always reports the same one rather than whichever the slice happened to
 // list first.
-func subscribedContract(provides []string, providers map[string][]string, ownCatalog string) (contract, entry string) {
+func subscribedContract(
+	provides []string,
+	providers map[string][]string,
+	ownCatalog string,
+	leaving map[string]bool,
+) (contract, entry string) {
 	for _, fqn := range slices.Sorted(slices.Values(provides)) {
 		for _, held := range providers[fqn] {
-			if held == ownCatalog {
+			if held == ownCatalog || leaving[held] {
 				continue
 			}
 			return fqn, held
 		}
 	}
 	return "", ""
+}
+
+// leavingCatalogs returns the catalogs the held package took from a claim and
+// the next package will not carry: no other claim contributes them, and the
+// Platform does not subscribe them with registration enabled. They are still in
+// the built platform's provider count, but they are no second provider.
+//
+// The first source is the held package's identity, which names the claim
+// coordinates it was generated from. The claim's own status cannot answer this:
+// acceptance moves status.acceptedCatalog before the platform is rebuilt, and a
+// claim judged again in that window would meet its old catalog as a stranger.
+func (r *TransformerRegistrationReconciler) leavingCatalogs(
+	ctx context.Context,
+	claim *releasesv1alpha1.TransformerRegistration,
+	held platformstore.PackageIdentity,
+) (map[string]bool, error) {
+	leaving := map[string]bool{}
+	for _, coordinate := range held.Claims() {
+		leaving[coordinate[:strings.LastIndex(coordinate, "@")]] = true
+	}
+	if len(leaving) == 0 {
+		return leaving, nil
+	}
+
+	var plat releasesv1alpha1.Platform
+	if err := r.Get(ctx, client.ObjectKey{Name: platformSingletonName}, &plat); client.IgnoreNotFound(err) != nil {
+		return nil, fmt.Errorf("reading the platform's subscriptions: %w", err)
+	}
+	for path, sub := range plat.Spec.Registry {
+		if sub.Enable == nil || *sub.Enable {
+			delete(leaving, path)
+		}
+	}
+
+	var list releasesv1alpha1.TransformerRegistrationList
+	if err := r.List(ctx, &list); err != nil {
+		return nil, fmt.Errorf("listing transformer registrations: %w", err)
+	}
+	for i := range list.Items {
+		if list.Items[i].Name == claim.Name {
+			continue
+		}
+		if contributed, contributes := claimContribution(&list.Items[i]); contributes {
+			delete(leaving, contributed.Catalog)
+		}
+	}
+	return leaving, nil
 }
 
 // activeContractHolder returns the first contract the claim provides that
