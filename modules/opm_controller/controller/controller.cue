@@ -11,11 +11,11 @@
 package controller
 
 // The controller release this module version deploys, bare SemVer.
-Version: "1.0.5"
+Version: "1.0.6"
 
 Image: {
 	repository: "ghcr.io/open-platform-model/opm-controller"
 	tag:        "v\(Version)"
 	// The content digest of `tag` on GHCR, read when Version is bumped.
-	digest: "sha256:159684441d576ef4f5f7a64bf75bc69282497f366657169a5f8eebc6a08de217"
+	digest: "sha256:091e0d04518aa400298f2de08ed9a9e5f79361430049de92889f87fdff9d930a"
 }
