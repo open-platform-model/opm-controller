@@ -260,17 +260,36 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 ### Controller 1.0.6
 
-This version checks an upgrade of a provider module before it applies anything. A provider module is a module that installs a `TransformerRegistration`. An upgrade that the controller would refuse, while other instances depend on the provider, now changes nothing: the old software keeps running, and the instance is `Ready` `False` with the reason `ProviderUpgradeRefused` or `DependentsRemain`. Before, the controller installed the new software.
+Install the CLI 1.0.6 and run `opm controller install`. Nothing changes for you if no module in your cluster registers its own catalog as a provider. `kubectl get transformerregistrations` lists the ones that do.
 
-The controller checks an instance that it applies. `opm instance apply` and `opm module apply` of the CLI 1.0.6 run the same check before their first write. An older CLI, or `kubectl`, goes around the check, and then a refused registration drops the provider as before.
+**An upgrade of a provider is now checked before anything is installed.** When the controller would refuse the new version, and instances depend on the provider, it installs nothing of that version. The old software and the old catalog keep working together. Before, the new software was installed first, and then the provider could drop out of the Platform. The instance of the provider shows `Ready` `False` with one of these reasons:
 
-After the upgrade of the controller, look at the registrations:
+| Reason | What it means |
+| --- | --- |
+| `ProviderUpgradeRefused` | The new version does not pass the check. The message names the rule and the instances. Use a version that passes. |
+| `DependentsRemain` | The new version no longer offers something that instances use. |
+| `ProviderUpgradePending` | The check cannot be made now, for example because the registry does not answer. |
 
-```sh
-kubectl get transformerregistrations
-```
+The controller tries again by itself, so a repaired version goes through with no further step.
 
-A registration that is not accepted was installed by an earlier version. The controller leaves it as it is.
+**Instances that the CLI installed.** The controller counts them only when they were applied with the CLI 1.0.6 or newer. If such an instance depends on a provider, apply it once more after the upgrade.
+
+An older CLI and `kubectl` do not run this check. After such an upgrade, a refused provider drops out of the Platform, as before.
+
+### Controller 1.0.5
+
+Install the CLI 1.0.5 and run `opm controller install`. It also updates the custom resource definitions. Most clusters need nothing more. Look at the second point if a module in your cluster registers its own catalog as a provider.
+
+- **Modules can embed a data file.** The controller now installs a module that reads a file with CUE's `embed` attribute. Older versions stopped its render with an `@embed` error. See [Embed a data file](/docs/authoring/embed-a-data-file/).
+- **A changed TransformerRegistration waits for its check.** Before, the Platform used the new catalog version at once, also when the check later refused it. Now it keeps the last accepted version until the new one is accepted. The new field `status.acceptedCatalog` names the version in use. When the check refuses the change, the Platform drops the provider, as before.
+
+  A new version can be refused now where it slipped through before: when its catalog needs a newer shared catalog than your Platform has. The registration then shows the reason `BuildIncompatible`. Before you upgrade such a provider, move the shared catalog in the Platform first.
+
+  To see which registrations your cluster has, and whether they are accepted:
+
+  ```sh
+  kubectl get transformerregistrations
+  ```
 
 ### Controller 1.0.4
 
