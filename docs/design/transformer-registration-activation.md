@@ -66,6 +66,16 @@ The claim's `Active` condition records the transition and is left alone on the
 same early return, so a provider going unready and recovering produces no
 condition churn either.
 
+## Which build an active claim contributes
+
+The latch decides whether a claim contributes, not what it contributes. The
+platform takes the build from `status.acceptedCatalog`, which acceptance writes,
+and never from the spec. An edit of `spec.catalog` or `spec.version` therefore
+changes nothing until it is accepted, also while the judgement waits for a
+platform. A refusal clears the field and takes the claim out of the platform. A
+claim accepted before the field existed contributes its spec until it is
+accepted again.
+
 ## Related
 
 - Acceptance and its refusals: the same file's `Reconcile`, and the
