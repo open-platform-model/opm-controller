@@ -33,7 +33,7 @@ When a render no longer holds a claim that the instance's inventory records, the
 ## ADDED Requirements
 
 ### Requirement: Deleting a provider that is in use removes nothing
-While a ModuleInstance that is not being deleted demands a contract of a held claim in the inventory of a deleting instance that the claim names as provider, the controller SHALL delete nothing of that instance and keep its finalizer, whatever `spec.prune`. It SHALL report `Ready=False` with reason `DependentsRemain`, naming at most ten users as namespace/name, a count of the rest, and how to go on.
+While a ModuleInstance whose own deletion has not started demands a contract of a claim that contributes a catalog, in the inventory of a deleting instance that the claim names as provider, the controller SHALL delete nothing of that instance and keep its finalizer, whatever `spec.prune`. It SHALL report `Ready=False` with reason `DependentsRemain`, naming at most ten users as namespace/name, a count of the rest, and how to go on.
 
 #### Scenario: A provider in use is deleted
 - **WHEN** the instance of a provider is deleted while another instance demands one of its contracts
@@ -44,15 +44,23 @@ While a ModuleInstance that is not being deleted demands a contract of a held cl
 - **THEN** the deletion of the provider runs to its end with no other action, without waiting for the long recheck
 
 #### Scenario: A user is being deleted too
-- **WHEN** every dependent is itself being deleted
+- **WHEN** the deletion of every dependent is under way
 - **THEN** the provider's deletion is not held
+
+#### Scenario: A user whose own deletion is held
+- **WHEN** a dependent is being deleted and reports `DependentsRemain` itself
+- **THEN** it still counts
+
+#### Scenario: A claim that contributes nothing
+- **WHEN** the claim of a deleting provider is refused
+- **THEN** no instance counts as its user
 
 #### Scenario: Prune is off
 - **WHEN** the instance of a provider in use has `spec.prune: false` and is deleted
 - **THEN** it is held, and its finalizer, its objects and its claim stay
 
 #### Scenario: The orphan annotation overrides
-- **WHEN** `opm.dev/force-delete-orphan: "true"` is set, and prune is off or the ServiceAccount is unavailable
+- **WHEN** `opm.dev/force-delete-orphan: "true"` is set, and prune is off or the ServiceAccount is gone
 - **THEN** the finalizer is released with nothing deleted, and a warning event names the users
 
 ### Requirement: A forced provider delete runs to the end

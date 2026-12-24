@@ -35,6 +35,7 @@ import (
 type usedProvider struct {
 	provider, user     types.NamespacedName
 	claimName, sidecar string
+	contract           string
 	params             *opmreconcile.ModuleInstanceParams
 }
 
@@ -43,8 +44,14 @@ type usedProvider struct {
 // as an instance that still has something to clean up.
 func newUsedProvider(name, serviceAccount string) *usedProvider {
 	GinkgoHelper()
-	const contract = "opmodel.dev/catalogs/example/traits/together@v1alpha1"
-	f := &usedProvider{claimName: namespace + "." + name, sidecar: name + "-cm"}
+	return newUsedProviderOf(name, serviceAccount, "together")
+}
+
+// newUsedProviderOf is newUsedProvider with a trait of its own.
+func newUsedProviderOf(name, serviceAccount, trait string) *usedProvider {
+	GinkgoHelper()
+	contract := "opmodel.dev/catalogs/example/traits/" + trait + "@v1alpha1"
+	f := &usedProvider{claimName: namespace + "." + name, sidecar: name + "-cm", contract: contract}
 	f.params = reconcileParamsWithConfig()
 	f.params.EventRecorder = &actionRecorder{}
 	f.params.ClaimSources = unusedClaimSources()
@@ -102,29 +109,30 @@ func deleteInstance(nn types.NamespacedName) {
 	})).To(Succeed())
 }
 
-var _ = Describe("A provider, its user and its ServiceAccount deleted together", func() {
-	// deleter gives name a ServiceAccount with the rights the provider needs.
-	deleter := func(name string) {
-		GinkgoHelper()
-		sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}}
-		role := &rbacv1.ClusterRole{
-			ObjectMeta: metav1.ObjectMeta{Name: name},
-			Rules: []rbacv1.PolicyRule{
-				{APIGroups: []string{""}, Resources: []string{"configmaps"}, Verbs: allVerbs},
-				{APIGroups: []string{"opmodel.dev"}, Resources: []string{"transformerregistrations"}, Verbs: allVerbs},
-			},
-		}
-		binding := &rbacv1.ClusterRoleBinding{
-			ObjectMeta: metav1.ObjectMeta{Name: name},
-			RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: name},
-			Subjects:   []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: name, Namespace: namespace}},
-		}
-		for _, obj := range []client.Object{sa, role, binding} {
-			Expect(k8sClient.Create(ctx, obj)).To(Succeed())
-			DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, obj))).To(Succeed()) })
-		}
+// createProviderDeleter gives name a ServiceAccount with the rights the
+// provider needs.
+func createProviderDeleter(name string) {
+	GinkgoHelper()
+	sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}}
+	role := &rbacv1.ClusterRole{
+		ObjectMeta: metav1.ObjectMeta{Name: name},
+		Rules: []rbacv1.PolicyRule{
+			{APIGroups: []string{""}, Resources: []string{"configmaps"}, Verbs: allVerbs},
+			{APIGroups: []string{"opmodel.dev"}, Resources: []string{"transformerregistrations"}, Verbs: allVerbs},
+		},
 	}
+	binding := &rbacv1.ClusterRoleBinding{
+		ObjectMeta: metav1.ObjectMeta{Name: name},
+		RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: name},
+		Subjects:   []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: name, Namespace: namespace}},
+	}
+	for _, obj := range []client.Object{sa, role, binding} {
+		Expect(k8sClient.Create(ctx, obj)).To(Succeed())
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, obj))).To(Succeed()) })
+	}
+}
 
+var _ = Describe("A provider, its user and its ServiceAccount deleted together", func() {
 	// Each row deletes in the order written, with a reconcile of the provider
 	// after each delete. finishes says whether the provider goes by itself;
 	// where it does not, its ServiceAccount was gone before it could delete.
@@ -143,7 +151,7 @@ var _ = Describe("A provider, its user and its ServiceAccount deleted together",
 	} {
 		It("in the order "+row.order, func() {
 			name := "pd-together-" + strconv.Itoa(i)
-			deleter(name)
+			createProviderDeleter(name)
 			f := newUsedProvider(name, name)
 
 			for step := range strings.FieldsSeq(row.order) {
@@ -176,6 +184,35 @@ var _ = Describe("A provider, its user and its ServiceAccount deleted together",
 	}
 })
 
+// startProviderManager runs the ModuleInstance controller until the spec ends.
+func startProviderManager() {
+	GinkgoHelper()
+	mgrCtx, cancel := context.WithCancel(ctx)
+	DeferCleanup(cancel)
+	skipNameValidation := true
+	mgr, err := ctrl.NewManager(cfg, ctrl.Options{
+		Scheme:                 scheme.Scheme,
+		Metrics:                metricsserver.Options{BindAddress: "0"},
+		HealthProbeBindAddress: "0",
+		Controller:             config.Controller{SkipNameValidation: &skipNameValidation},
+	})
+	Expect(err).NotTo(HaveOccurred())
+	Expect((&opmcontroller.ModuleInstanceReconciler{
+		ClaimSources:    unusedClaimSources(),
+		Client:          mgr.GetClient(),
+		APIReader:       mgr.GetAPIReader(),
+		Scheme:          mgr.GetScheme(),
+		RestConfig:      cfg,
+		ResourceManager: apply.NewResourceManager(mgr.GetClient(), "opm-controller"),
+		EventRecorder:   events.NewFakeRecorder(256),
+		Renderer:        &stubRenderer{},
+	}).SetupWithManager(mgr)).To(Succeed())
+	go func() {
+		defer GinkgoRecover()
+		_ = mgr.Start(mgrCtx)
+	}()
+}
+
 var _ = Describe("A held provider deletion under a manager", func() {
 	const goesOnWithin = 10 * time.Second
 
@@ -190,30 +227,7 @@ var _ = Describe("A held provider deletion under a manager", func() {
 				Expect(dropFinalizers(&user)).To(Succeed())
 			}
 
-			mgrCtx, cancel := context.WithCancel(ctx)
-			DeferCleanup(cancel)
-			skipNameValidation := true
-			mgr, err := ctrl.NewManager(cfg, ctrl.Options{
-				Scheme:                 scheme.Scheme,
-				Metrics:                metricsserver.Options{BindAddress: "0"},
-				HealthProbeBindAddress: "0",
-				Controller:             config.Controller{SkipNameValidation: &skipNameValidation},
-			})
-			Expect(err).NotTo(HaveOccurred())
-			Expect((&opmcontroller.ModuleInstanceReconciler{
-				ClaimSources:    unusedClaimSources(),
-				Client:          mgr.GetClient(),
-				APIReader:       mgr.GetAPIReader(),
-				Scheme:          mgr.GetScheme(),
-				RestConfig:      cfg,
-				ResourceManager: apply.NewResourceManager(mgr.GetClient(), "opm-controller"),
-				EventRecorder:   events.NewFakeRecorder(256),
-				Renderer:        &stubRenderer{},
-			}).SetupWithManager(mgr)).To(Succeed())
-			go func() {
-				defer GinkgoRecover()
-				_ = mgr.Start(mgrCtx)
-			}()
+			startProviderManager()
 
 			deleteInstance(f.provider)
 			Eventually(func(g Gomega) {
@@ -232,4 +246,52 @@ var _ = Describe("A held provider deletion under a manager", func() {
 		Entry("starts to be deleted", "pd-wake-deleting", true),
 		Entry("is gone", "pd-wake-gone", false),
 	)
+
+	// base is used by middle alone, middle by its user. A finalizer on
+	// middle's ConfigMap keeps middle in DeletionInProgress once it is forced,
+	// and no user changes: only the change of middle's Ready reason can wake
+	// base.
+	It("goes on when a held user starts to delete", func() {
+		base := newUsedProviderOf("pd-wake-base", "", "wake-base")
+		middle := newUsedProviderOf("pd-wake-middle", "", "wake-middle")
+		var mi releasesv1alpha1.ModuleInstance
+		Expect(k8sClient.Get(ctx, middle.provider, &mi)).To(Succeed())
+		mi.Status.RequiredContracts = []string{base.contract}
+		Expect(k8sClient.Status().Update(ctx, &mi)).To(Succeed())
+		var user releasesv1alpha1.ModuleInstance
+		Expect(k8sClient.Get(ctx, base.user, &user)).To(Succeed())
+		Expect(dropFinalizers(&user)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, &user)).To(Succeed())
+		var kept corev1.ConfigMap
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: middle.sidecar}, &kept)).To(Succeed())
+		kept.Finalizers = []string{"example.com/hold"}
+		Expect(k8sClient.Update(ctx, &kept)).To(Succeed())
+		DeferCleanup(func() {
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(&kept), &kept)).To(Succeed())
+			Expect(dropFinalizers(&kept)).To(Succeed())
+		})
+
+		startProviderManager()
+		held := func(nn types.NamespacedName) {
+			GinkgoHelper()
+			Eventually(func(g Gomega) {
+				var got releasesv1alpha1.ModuleInstance
+				g.Expect(k8sClient.Get(ctx, nn, &got)).To(Succeed())
+				ready := apimeta.FindStatusCondition(got.Status.Conditions, status.ReadyCondition)
+				g.Expect(ready).NotTo(BeNil())
+				g.Expect(ready.Reason).To(Equal(status.DependentsRemainReason))
+			}, goesOnWithin, 100*time.Millisecond).Should(Succeed())
+		}
+		deleteInstance(middle.provider)
+		held(middle.provider)
+		deleteInstance(base.provider)
+		held(base.provider)
+
+		Expect(k8sClient.Get(ctx, middle.provider, &mi)).To(Succeed())
+		mi.Annotations = map[string]string{releasesv1alpha1.AnnotationForceProviderDelete: "true"}
+		Expect(k8sClient.Update(ctx, &mi)).To(Succeed())
+
+		Eventually(func() bool { return configMapExists(base.sidecar) }, goesOnWithin, 100*time.Millisecond).
+			Should(BeFalse(), "base goes on once middle deletes")
+	})
 })

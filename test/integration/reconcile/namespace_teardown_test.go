@@ -2,6 +2,7 @@ package reconcile_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -40,6 +41,17 @@ func (r namespaceUnavailable) Get(
 		return apierrors.NewServiceUnavailable("try again")
 	}
 	return r.Reader.Get(ctx, key, obj, opts...)
+}
+
+// scopeUnknown cannot look up the scope of any kind.
+type scopeUnknown struct{ client.Client }
+
+func (c scopeUnknown) RESTMapper() apimeta.RESTMapper { return failingMapper{c.Client.RESTMapper()} }
+
+type failingMapper struct{ apimeta.RESTMapper }
+
+func (failingMapper) RESTMapping(schema.GroupKind, ...string) (*apimeta.RESTMapping, error) {
+	return nil, errors.New("discovery failed")
 }
 
 // namespaceForbidden answers a read of a Namespace with Forbidden, as the API
@@ -205,6 +217,29 @@ var _ = Describe("Deleting an instance in a terminating namespace", func() {
 
 		err := k8sClient.Get(ctx, types.NamespacedName{Name: ns}, &rbacv1.ClusterRole{})
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the ClusterRole must be gone, got %v", err)
+	})
+
+	It("releases for a kind that no longer exists, inside and outside the namespace", func() {
+		gone := releasesv1alpha1.InventoryEntry{Group: "gone.example.com", Kind: "Widget", Name: "w", Version: "v1"}
+		inside := gone
+		inside.Namespace = ns
+		seed("gone-sa", inside, gone)
+		teardown()
+
+		reconcile()
+
+		expectInstanceGone(nn)
+	})
+
+	It("retries when the scope of a kind cannot be looked up", func() {
+		params.Client = scopeUnknown{k8sClient}
+		seed("gone-sa", configMapEntry())
+		teardown()
+
+		_, err := opmreconcile.ReconcileModuleInstance(ctx, params, ctrl.Request{NamespacedName: nn})
+
+		Expect(err).To(MatchError(ContainSubstring("discovery failed")))
+		Expect(ready()).To(BeNil(), "nothing is judged without the scope")
 	})
 
 	It("names in the log what it leaves outside the namespace", func() {

@@ -6,7 +6,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -55,23 +55,27 @@ func namespaceTerminating(ctx context.Context, env deletionEnv, name, recorded s
 // outsideNamespace returns the entries that do not go with the namespace:
 // those of another namespace and the cluster-scoped ones. The scope is the API
 // server's, not the inventory's: a namespace written on a cluster-scoped
-// object is ignored by Kubernetes. A kind whose scope is unknown counts as
-// outside.
+// object is ignored by Kubernetes. A kind the API server does not serve has no
+// objects, so its entry is dropped. A scope that cannot be looked up for
+// another cause is returned as an error.
 func outsideNamespace(
 	c client.Client, entries []releasesv1alpha1.InventoryEntry, namespace string,
-) []releasesv1alpha1.InventoryEntry {
+) ([]releasesv1alpha1.InventoryEntry, error) {
 	var outside []releasesv1alpha1.InventoryEntry
 	for _, entry := range entries {
-		if entry.Namespace == namespace {
-			obj := &unstructured.Unstructured{}
-			obj.SetGroupVersionKind(schema.GroupVersionKind{Group: entry.Group, Version: entry.Version, Kind: entry.Kind})
-			if namespaced, err := c.IsObjectNamespaced(obj); err == nil && namespaced {
-				continue
-			}
+		mapping, err := c.RESTMapper().RESTMapping(schema.GroupKind{Group: entry.Group, Kind: entry.Kind})
+		if meta.IsNoMatchError(err) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("looking up the scope of %s %s: %w", entry.Kind, entry.Name, err)
+		}
+		if entry.Namespace == namespace && mapping.Scope.Name() == meta.RESTScopeNameNamespace {
+			continue
 		}
 		outside = append(outside, entry)
 	}
-	return outside
+	return outside, nil
 }
 
 // removeClaimsAsSelf deletes the claims that name the deleting instance as
