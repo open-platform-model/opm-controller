@@ -19,10 +19,12 @@ package status
 import (
 	"fmt"
 	"strings"
+
+	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 )
 
 // The notes of a provider upgrade that was held back before anything was
-// applied. Each is the message of the Ready condition and of its event.
+// applied, and of a provider deletion. Each is the message of the Ready condition and of its event.
 
 // upgradeMaxNames is the most instances such a note names.
 const upgradeMaxNames = 10
@@ -50,6 +52,28 @@ func ProviderShrinkNote(claim string, dropped, instances []string) string {
 func ProviderUpgradePendingNote(claim string, cause error) string {
 	return fmt.Sprintf("Provider upgrade waits, nothing of this render was applied: "+
 		"claim %s cannot be checked now. It is checked again automatically. The cause: %v", claim, cause)
+}
+
+// ProviderDeleteHeldNote says why the deletion of a provider instance removes
+// nothing, and how to go on.
+func ProviderDeleteHeldNote(users []string) string {
+	return fmt.Sprintf("Deletion waits, nothing more is removed: %d module instance(s) still use this provider (%s). "+
+		"Remove them, or delete the provider anyway with the annotation %s: \"true\" on this instance.",
+		len(users), upgradeNames(users), releasesv1alpha1.AnnotationForceProviderDelete)
+}
+
+// ProviderForceDeletedNote names the instances that lose their provider with a
+// forced delete.
+func ProviderForceDeletedNote(claim string, users []string) string {
+	return fmt.Sprintf("Provider deleted on request: claim %s was released, and %d module instance(s) "+
+		"lose their provider (%s).", claim, len(users), upgradeNames(users))
+}
+
+// ProviderLostNote names the instances that lose their provider because its
+// instance is deleted on request.
+func ProviderLostNote(users []string) string {
+	return fmt.Sprintf("Provider deleted on request: %d module instance(s) lose their provider (%s).",
+		len(users), upgradeNames(users))
 }
 
 func upgradeNames(instances []string) string {
