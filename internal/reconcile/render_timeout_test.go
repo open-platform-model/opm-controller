@@ -171,7 +171,7 @@ func TestRenderTimeout_ModuleInstance(t *testing.T) {
 		}
 
 		got := storedInstance(t, params)
-		expectTimedOutConditions(t, got.Status.Conditions, "did not finish within 20ms")
+		expectTimedOutConditions(t, got.Status.Conditions, "did not finish within 20ms; its render slot stays held until the render returns")
 		if got.Status.FailureCounters == nil || got.Status.FailureCounters.Reconcile != 1 {
 			t.Fatalf("failureCounters = %+v, want reconcile 1", got.Status.FailureCounters)
 		}
@@ -351,7 +351,7 @@ func TestRenderTimeout_ModulePackage(t *testing.T) {
 		}
 
 		got := storedPackage(t, params)
-		expectTimedOutConditions(t, got.Status.Conditions, "did not finish within 20ms")
+		expectTimedOutConditions(t, got.Status.Conditions, "did not finish within 20ms; its render slot stays held until the render returns")
 		if got.Status.FailureCounters == nil || got.Status.FailureCounters.Reconcile != 1 {
 			t.Fatalf("failureCounters = %+v, want reconcile 1", got.Status.FailureCounters)
 		}

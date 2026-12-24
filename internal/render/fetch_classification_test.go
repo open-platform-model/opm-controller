@@ -74,7 +74,7 @@ func TestKernelModuleRenderer_AcquireFetchUnreachable(t *testing.T) {
 	assert.Equal(t, oerrors.FetchUnreachable, fe.Kind, "kind %s: %v", fe.Kind, err)
 	assert.ErrorIs(t, err, oerrors.ErrTransient)
 	assert.ErrorIs(t, err, ErrAcquire)
-	assert.True(t, strings.HasPrefix(err.Error(), "acquiring module: "), "message: %s", err)
+	assert.True(t, strings.HasPrefix(err.Error(), "spec.module: "), "message: %s", err)
 }
 
 // A registry that does not hold the module gives a not-found *FetchError at
@@ -92,7 +92,7 @@ func TestKernelModuleRenderer_AcquireFetchNotFound(t *testing.T) {
 	assert.Equal(t, oerrors.FetchNotFound, fe.Kind, "kind %s: %v", fe.Kind, err)
 	assert.NotErrorIs(t, err, oerrors.ErrTransient)
 	assert.ErrorIs(t, err, ErrAcquire)
-	assert.True(t, strings.HasPrefix(err.Error(), "acquiring module: "), "message: %s", err)
+	assert.True(t, strings.HasPrefix(err.Error(), "spec.module: "), "message: %s", err)
 }
 
 // A package whose cue.mod/module.cue declares a dependency the registry

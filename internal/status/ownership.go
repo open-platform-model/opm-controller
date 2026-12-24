@@ -50,8 +50,8 @@ var adoptedElsewhereCount = regexp.MustCompile(`(\d+) rendered object\(s\) are a
 
 // ApplyRefusedNote is the message of the ApplyRefused reason, on the Ready
 // condition and on the event: how many objects the apply verdict refused,
-// that nothing was applied, and for each object the library's message,
-// unchanged. It carries at most ten messages, and fewer when they would take
+// that nothing was applied, and for each object the library's message with
+// its owners named. It carries at most ten messages, and fewer when they would take
 // the note past the event note limit; the rest is a count.
 func ApplyRefusedNote(messages []string) string {
 	return listMessages(fmt.Sprintf("Refused to apply over %d object(s), nothing was applied: ", len(messages)), messages)
@@ -59,7 +59,7 @@ func ApplyRefusedNote(messages []string) string {
 
 // AdoptedElsewhereNote is the note of an AdoptedElsewhere event: how many
 // rendered objects are adopted by another instance and, for each, the
-// library's message, unchanged, within the limits of ApplyRefusedNote.
+// library's message with its owners named, within the limits of ApplyRefusedNote.
 func AdoptedElsewhereNote(messages []string) string {
 	return listMessages(fmt.Sprintf("%d rendered object(s) are adopted by another instance and are not applied: ",
 		len(messages)), messages)
@@ -119,7 +119,7 @@ func LeftBehindEventType(left []LeftObject) string {
 }
 
 // LeftBehindNote is the note of a LeftBehind event: how many objects were
-// left in the cluster and, for each, the library's message, unchanged. The
+// left in the cluster and, for each, the library's message with its owners named. The
 // objects left for an ownership reason come first. It carries at most ten
 // messages, and fewer when they would take the note past the event note
 // limit; the rest is a count.
@@ -143,7 +143,7 @@ func LeftBehindNote(left []LeftObject) string {
 	return listMessages(fmt.Sprintf("Left %d object(s) in the cluster: ", len(ordered)), messages)
 }
 
-// listMessages returns head followed by the messages, joined and unchanged.
+// listMessages returns head followed by the messages, joined.
 // It carries at most leftBehindMaxMessages of them, and fewer when they would
 // take the text past the event note limit; the rest is a count.
 func listMessages(head string, all []string) string {

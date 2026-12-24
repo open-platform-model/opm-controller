@@ -264,9 +264,17 @@ All retain the stalled recheck interval.
 - **WHEN** a pinned catalog's bytes disagree with the stamped expected version or the entry's key disagrees with the catalog's declared module path
 - **THEN** `BuildFailed` carries the conflict naming the registry entry and both values
 
+### Requirement: A refused generation says that an older build stays in use
+While an earlier build of the platform is held, the message of every refused generation SHALL end with a line that says renders still use it.
+
+#### Scenario: A broken change after a good build
+
+- **WHEN** the store holds a good platform and a later generation is refused
+- **THEN** the message ends with the line about the last good build
+
 ### Requirement: A core major mismatch sets Ready False with reason CoreMajorMismatch
 When the kernel refuses the generated platform with `CoreMajorMismatchError` (a module of the platform imports `opmodel.dev/core` at another major than the kernel), the reconciler SHALL set `Ready=False` and `Stalled=True` with reason `CoreMajorMismatch`, and SHALL NOT record the refused package.
-The message SHALL be the text of that error, with no `building platform module: ` prefix.
+The message SHALL start with that error's text, with no `building platform module: ` prefix.
 On a change of the condition, the reconciler SHALL emit a Warning event with reason `CoreMajorMismatch`.
 
 #### Scenario: A catalog on another core major is refused with its own reason
@@ -277,7 +285,7 @@ On a change of the condition, the reconciler SHALL emit a Warning event with rea
 #### Scenario: A refusal of a platform that does not build keeps the reason
 
 - **WHEN** the platform package does not build and the kernel returns `CoreMajorMismatchError` with the build error as its cause
-- **THEN** the reason is `CoreMajorMismatch` and the message ends with the build error
+- **THEN** the reason is `CoreMajorMismatch` and the text of the error in the message ends with the build error
 
 #### Scenario: The last good platform stays in use after a core major refusal
 

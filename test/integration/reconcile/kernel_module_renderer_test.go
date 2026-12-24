@@ -25,6 +25,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
+	"github.com/open-platform-model/library/opm/helper/platformmodule"
 	"github.com/open-platform-model/library/opm/k8s/labels"
 	"github.com/open-platform-model/library/opm/kernel"
 
@@ -239,6 +240,22 @@ var _ = Describe("KernelModuleRenderer Integration", func() {
 				"opmodel.dev/catalogs/opm/traits/update-strategy@v1beta1",
 			}),
 		)
+
+		It("words a refused render with the first problem on the first line", func() {
+			off := generatedPlatformStoreFor(k, registry, []platformmodule.Entry{
+				{Path: testCatalogPath(), Version: testCatalogVersion(), Enable: false},
+			}, kernel.SkewWarn)
+			renderer := &render.KernelModuleRenderer{
+				Kernel: k, Store: off, Registry: registry, RuntimeName: labels.ManagedByController,
+			}
+
+			hello := fixtures.Must(GinkgoT(), "hello")
+			_, err := renderer.RenderModule(ctx, "refused-hello", "default", hello.ModulePath, hello.Tag(), nil)
+
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(HavePrefix(`render refused: component "`))
+			Expect(err.Error()).NotTo(ContainSubstring("unresolved demand(s)"))
+		})
 
 		It("takes the module's #config defaults when no values are supplied", func() {
 			renderer := &render.KernelModuleRenderer{

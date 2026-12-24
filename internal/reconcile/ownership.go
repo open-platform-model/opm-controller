@@ -200,8 +200,10 @@ type ownedObject interface {
 // refuseApply records a reconcile the apply verdict refused: Ready=False with
 // reason ApplyRefused, not Stalled, and one Warning event. It returns the
 // message, which carries the library's message of each refused object.
-func refuseApply(ctx context.Context, recorder events.EventRecorder, obj ownedObject, refusing []apply.Judged) string {
-	msg := status.ApplyRefusedNote(judgedMessages(refusing))
+func refuseApply(
+	ctx context.Context, reader client.Reader, recorder events.EventRecorder, obj ownedObject, refusing []apply.Judged,
+) string {
+	msg := status.ApplyRefusedNote(nameOwners(ctx, reader, ownerOf(obj), judgedMessages(refusing)))
 	logf.FromContext(ctx).Info("The apply verdict refused the reconcile", "objects", len(refusing))
 	recorder.Eventf(obj, nil, corev1.EventTypeWarning, status.ApplyRefusedReason, "Apply", "%s", msg)
 	status.MarkNotReady(obj, status.ApplyRefusedReason, "%s", msg)
@@ -224,10 +226,13 @@ func adoptedBefore(conds []metav1.Condition) int {
 // that ends Ready=True, when it let objects go and their number differs from
 // the one the Ready message stated before. The Ready message carries the
 // state between two events.
-func reportAdoptedElsewhere(recorder events.EventRecorder, obj runtime.Object, letGo []apply.Judged, before int) {
+func reportAdoptedElsewhere(
+	ctx context.Context, reader client.Reader, recorder events.EventRecorder, obj runtime.Object,
+	letGo []apply.Judged, before int,
+) {
 	if len(letGo) == 0 || len(letGo) == before {
 		return
 	}
 	recorder.Eventf(obj, nil, corev1.EventTypeWarning, status.AdoptedElsewhereReason, "Apply",
-		"%s", status.AdoptedElsewhereNote(judgedMessages(letGo)))
+		"%s", status.AdoptedElsewhereNote(nameOwners(ctx, reader, ownerOf(obj), judgedMessages(letGo))))
 }

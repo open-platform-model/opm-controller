@@ -3,6 +3,7 @@ package source
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	fluxmeta "github.com/fluxcd/pkg/apis/meta"
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
@@ -54,12 +55,18 @@ func Resolve(
 		if client.IgnoreNotFound(getErr) == nil {
 			return nil, fmt.Errorf("%s %s/%s: %w", sourceRef.Kind, ns, sourceRef.Name, ErrSourceNotFound)
 		}
+		if apimeta.IsNoMatchError(getErr) {
+			return nil, &fluxMissingError{err: getErr, msg: fmt.Sprintf(
+				"the Flux source-controller is not installed, so %s %s/%s cannot be read: "+
+					"install it, then restart this controller", sourceRef.Kind, ns, sourceRef.Name)}
+		}
 		return nil, fmt.Errorf("getting %s %s/%s: %w", sourceRef.Kind, ns, sourceRef.Name, getErr)
 	}
 
 	ready := apimeta.FindStatusCondition(obj.GetConditions(), fluxmeta.ReadyCondition)
 	if ready == nil || ready.Status != metav1.ConditionTrue {
-		return nil, fmt.Errorf("%s %s/%s: %w", sourceRef.Kind, ns, sourceRef.Name, ErrSourceNotReady)
+		return nil, fmt.Errorf("%s %s/%s: %w: see kubectl get %s -n %s %s", sourceRef.Kind, ns, sourceRef.Name,
+			ErrSourceNotReady, strings.ToLower(sourceRef.Kind), ns, sourceRef.Name)
 	}
 
 	artifact := obj.GetArtifact()
@@ -74,6 +81,16 @@ func Resolve(
 		Digest:   artifact.Digest,
 	}, nil
 }
+
+// fluxMissingError says that the source kinds are not in the cluster. It keeps
+// the lookup error under it without repeating its text.
+type fluxMissingError struct {
+	msg string
+	err error
+}
+
+func (e *fluxMissingError) Error() string { return e.msg }
+func (e *fluxMissingError) Unwrap() error { return e.err }
 
 // newSourceObject returns a zero-value source object matching the given kind.
 // Returns an error wrapping ErrUnsupportedSourceKind for unknown kinds.

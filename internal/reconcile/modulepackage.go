@@ -172,7 +172,7 @@ func ReconcileModulePackage(
 		_ = patchModulePackageStatus(ctx, patcher, &pkg)
 		return ctrl.Result{RequeueAfter: interval}, nil
 	} else if blocker != "" {
-		msg := fmt.Sprintf("waiting for dependency %s", blocker)
+		msg := fmt.Sprintf("spec.dependsOn: waiting for ModulePackage %s to be Ready", blocker)
 		status.MarkNotReady(&pkg, status.DependenciesNotReadyReason, "%s", msg)
 		params.EventRecorder.Eventf(&pkg, nil, corev1.EventTypeNormal, status.DependenciesNotReadyReason, "DependsOn", "%s", msg)
 		pkg.Status.ObservedGeneration = pkg.Generation
@@ -401,7 +401,7 @@ func ReconcileModulePackage(
 		params.EventRecorder.Eventf(&pkg, nil, corev1.EventTypeNormal, status.NoOpReason, "Reconcile", "No changes detected")
 		outcome = NoOp
 		identities.fillEmpty(&pkg.Status.InstanceUUID)
-		reportAdoptedElsewhere(params.EventRecorder, &pkg, guard.letGo, adoptedBefore(conditionsAtStart))
+		reportAdoptedElsewhere(ctx, params.Client, params.EventRecorder, &pkg, guard.letGo, adoptedBefore(conditionsAtStart))
 		// Judged before the deferred NoOp commit, which patches it.
 		v := judgePackageHealth(ctx, params, &pkg, inventoryEntries(pkg.Status.Inventory))
 		applyHealth(&pkg, v)
@@ -419,7 +419,7 @@ func ReconcileModulePackage(
 	reconciled = true
 	status.MarkReady(&pkg, "%s", status.ReadyMessage(readySucceeded, adopted))
 	params.EventRecorder.Eventf(&pkg, nil, corev1.EventTypeNormal, status.ReconciliationSucceededReason, "Reconcile", readySucceeded)
-	reportAdoptedElsewhere(params.EventRecorder, &pkg, guard.letGo, adoptedBefore(conditionsAtStart))
+	reportAdoptedElsewhere(ctx, params.Client, params.EventRecorder, &pkg, guard.letGo, adoptedBefore(conditionsAtStart))
 	log.Info("Reconciliation complete", "outcome", outcome.String())
 
 	// Judge health after the apply and prune returned, through the identity
@@ -741,6 +741,7 @@ func renderModulePackage(
 		// PlatformNotReady (non-stalled), apply and prune nothing, and requeue.
 		// The Platform watch (mapPlatformToModulePackages) re-enqueues promptly
 		// when the platform is generated; the interval requeue is the safety net.
+		err = explainRender(ctx, params.Client, err)
 		if errors.Is(err, render.ErrPlatformNotReady) {
 			status.MarkNotReady(pkg, status.PlatformNotReadyReason, "%s", err)
 			params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.PlatformNotReadyReason, "Render", "%s", err)
@@ -881,7 +882,7 @@ func applyAndPruneModulePackage(
 				"Pruned %d stale resources", pruneResult.Deleted)
 		}
 		reportKeptClaims(params.EventRecorder, pkg, "Prune", pruneResult.Kept)
-		reportLeftBehind(params.EventRecorder, pkg, "Prune", pruneResult.Left)
+		reportLeftBehind(ctx, params.Client, params.EventRecorder, pkg, "Prune", pruneResult.Left)
 		outcome = pruneOutcome(pruneResult)
 	}
 
@@ -963,7 +964,7 @@ func guardModulePackageApply(
 	writesNothing := digestsUnchanged && !guard.changesInventory()
 	if refusing := refusedToWrite(guard.refused, writesNothing); len(refusing) > 0 {
 		phases.applyRan, phases.applyFailed = true, true
-		msg := refuseApply(ctx, params.EventRecorder, pkg, refusing)
+		msg := refuseApply(ctx, params.Client, params.EventRecorder, pkg, refusing)
 		return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}
 	}
 	return &packageApply{rm: applyRM, client: applyClient, guard: guard}, nil
@@ -995,18 +996,18 @@ var errInstanceFileMissing = errors.New("instance.cue not found")
 func resolvePackagePath(root, relPath string) (string, error) {
 	cleaned := filepath.Clean("/" + relPath)
 	if strings.Contains(cleaned, "..") {
-		return "", fmt.Errorf("path %q contains traversal", relPath)
+		return "", fmt.Errorf("spec.path %q must not leave the source artifact", relPath)
 	}
 	target := filepath.Join(root, strings.TrimPrefix(cleaned, "/"))
 	info, err := os.Stat(target)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return "", fmt.Errorf("path %q does not exist in artifact", relPath)
+			return "", fmt.Errorf("spec.path %q does not exist in the source artifact", relPath)
 		}
 		return "", fmt.Errorf("stat %q: %w", relPath, err)
 	}
 	if !info.IsDir() {
-		return "", fmt.Errorf("path %q is not a directory", relPath)
+		return "", fmt.Errorf("spec.path %q is not a directory", relPath)
 	}
 	if _, err := os.Stat(filepath.Join(target, "instance.cue")); err != nil {
 		if os.IsNotExist(err) {

@@ -150,6 +150,7 @@ var _ = Describe("Platform-gated re-enqueue (manager-driven)", func() {
 			g.Expect(ready).NotTo(BeNil())
 			g.Expect(ready.Status).To(Equal(metav1.ConditionFalse))
 			g.Expect(ready.Reason).To(Equal(status.PlatformNotReadyReason))
+			g.Expect(ready.Message).To(ContainSubstring("Platform cluster does not exist"))
 		}).WithTimeout(10 * time.Second).WithPolling(250 * time.Millisecond).Should(Succeed())
 
 		// Nothing applied while blocked.
