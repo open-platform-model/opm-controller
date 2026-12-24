@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/fluxcd/pkg/runtime/conditions"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -174,7 +175,11 @@ func EventNote(message string) string {
 	if len(message) <= eventNoteLimit {
 		return message
 	}
-	return message[:eventNoteLimit-3] + "..."
+	cut := eventNoteLimit - 3
+	for cut > 0 && !utf8.RuneStart(message[cut]) {
+		cut--
+	}
+	return message[:cut] + "..."
 }
 
 // MarkDeletionInProgress records that a deleting object waits for its
@@ -182,6 +187,7 @@ func EventNote(message string) string {
 // DeletionInProgress, and Stalled removed. It does nothing on an object that
 // is not being deleted, so the reason never appears on a live object.
 func MarkDeletionInProgress(obj conditions.Setter, message string) {
+	message = releasesv1alpha1.BoundMessage(message)
 	if obj.GetDeletionTimestamp().IsZero() {
 		return
 	}
@@ -194,6 +200,7 @@ func MarkDeletionInProgress(obj conditions.Setter, message string) {
 // Reconciling removed. It does nothing on an object that is not being
 // deleted.
 func MarkDeletionBlocked(obj conditions.Setter, message string) {
+	message = releasesv1alpha1.BoundMessage(message)
 	if obj.GetDeletionTimestamp().IsZero() {
 		return
 	}

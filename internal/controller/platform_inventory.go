@@ -197,7 +197,7 @@ func setContractsFulfilled(plat *releasesv1alpha1.Platform, inv *platform.Contra
 		for _, contract := range contracts {
 			fmt.Fprintf(&b, "\n  %s%s", contract, definedBy(inv, contract))
 		}
-		conditions.MarkFalse(plat, status.ContractsFulfilledCondition, status.UnfulfilledContractsReason, "%s", b.String())
+		conditions.MarkFalse(plat, status.ContractsFulfilledCondition, status.UnfulfilledContractsReason, "%s", releasesv1alpha1.BoundMessage(b.String()))
 
 	default:
 		conditions.MarkTrue(plat, status.ContractsFulfilledCondition, status.ContractsFulfilledReason,

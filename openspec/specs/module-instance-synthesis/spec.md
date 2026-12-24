@@ -69,7 +69,7 @@ The synthesis flow MUST behave predictably across the common user-facing scenari
 
 #### Scenario: Invalid values
 - **WHEN** a user creates a `ModuleRelease` CR with values that conflict with `#config`
-- **THEN** the controller acquires the module, the values are refused against the module's `#config` with an error naming their positions in `spec.values`, and `status.conditions` reports `Ready=False` with reason `RenderFailed` and `Stalled=True`
+- **THEN** the controller acquires the module, the values are refused against the module's `#config` with a message that names each field under `spec.values`, and `status.conditions` reports `Ready=False` with reason `RenderFailed` and `Stalled=True`
 
 #### Scenario: Version upgrade
 - **WHEN** a user updates `spec.module.version` on an existing `ModuleRelease` CR
@@ -158,111 +158,47 @@ The `status.conditions` MUST report:
 - **WHEN** instance synthesis or the render build fails because a registry fetch failed
 - **THEN** `status.conditions` reports `Ready=False` with reason `ResolutionFailed`, no `Stalled` condition, and the instance retries on the exponential backoff
 
-### Requirement: An unset required config value is refused by instance synthesis and the controller adds no check
-A ModuleInstance whose `spec.values` leave a required `#config` value of its module unset SHALL be refused by instance synthesis, whether or not a component reads the value and whether or not `spec.values` is present. The controller SHALL report the kernel's refusal and SHALL NOT run a check of its own for this state.
-
-#### Scenario: Unset required value that no component reads
-
-- **WHEN** a module declares `#config: note: string` with no default, no component reads `note`, and a ModuleInstance of it sets no `note` in `spec.values`
-- **THEN** the render fails with a message that contains `not fully concrete: values.note: incomplete value string (<file>:<line>:<column>)`, and the ModuleInstance reports `Ready=False` and `Stalled=True` with reason `RenderFailed`
+### Requirement: Synthesis refuses an unset required value and the controller adds no check
+A ModuleInstance whose `spec.values` leave a required `#config` value unset SHALL be refused by instance synthesis, whether or not a component reads the value and whether or not `spec.values` is present. The controller SHALL NOT run a check of its own for this state.
 
 #### Scenario: No spec.values at all
 
-- **WHEN** the same module is instantiated by a ModuleInstance without `spec.values`
-- **THEN** the render fails with the same message and the same reason
-
-#### Scenario: Two unset required values
-
-- **WHEN** the module also declares `#config: other: int` with no default and a ModuleInstance sets neither `note` nor `other`
-- **THEN** the message names both `values.note` and `values.other`, each with the position of its declaration, and does not shorten the second to a count
+- **WHEN** a module declares `#config: note: string` with no default and a ModuleInstance of it has no `spec.values`
+- **THEN** the ModuleInstance reports `Ready=False` and `Stalled=True` with reason `RenderFailed`, and the message names `spec.values.note`
 
 #### Scenario: The value is set
 
-- **WHEN** the ModuleInstance sets every required value in `spec.values`
+- **WHEN** the ModuleInstance sets every required value
 - **THEN** the instance is synthesized
 
-### Requirement: The refusal message has a fixed form with one finding per unset required value
-The message SHALL be `building the instance: instance "<name>": not fully concrete: ` followed by one finding for every unset required value, `values.<field>: incomplete value <type> (<file>:<line>:<column>)` with the position of its `#config` declaration, joined by `; `. A nested field SHALL be named by its full path (`values.db.host`).
+### Requirement: A synthesis failure is one line per problem, in the user's fields
+The message on `Ready` SHALL hold one line for each finding of the library, the first problem on the first line, with a path under `values` written as `spec.values` and the instance name as `metadata.name`. It SHALL NOT hold a position in `spec.values`; a line MAY end with one position in a module. Findings left out SHALL be counted on a last line, at the library's limit and at the limits of a condition and an event.
 
-#### Scenario: The message form
-- **WHEN** a ModuleInstance leaves a required `#config` value of its module unset
-- **THEN** the message is `building the instance: instance "<name>": not fully concrete: ` followed by one finding for every unset required value, `values.<field>: incomplete value <type> (<file>:<line>:<column>)` with the position of its `#config` declaration, joined by `; `, and a nested field is named by its full path (`values.db.host`)
+#### Scenario: A misspelt field
 
-### Requirement: A value a component reads is named like a value no component reads
-The message SHALL be `building the instance: instance "<name>": not fully concrete: ` followed by one finding for every unset required value, `values.<field>: incomplete value <type> (<file>:<line>:<column>)` with the position of its `#config` declaration, joined by `; `. A value a component reads SHALL be named like a value no component reads, and the message SHALL NOT name the place in a component that reads it.
+- **WHEN** a ModuleInstance sets `mesage` and the module declares `message`
+- **THEN** the message is `spec.values.mesage: the module has no field "mesage", did you mean "message"?`
 
-#### Scenario: Three unset values, one read by a component, one nested
+#### Scenario: Two unset values
 
-- **WHEN** a module declares `#config: {note: string, db: host: string, greeting: string}` with no defaults, one component reads `greeting`, and a ModuleInstance of it sets none of them
-- **THEN** the message names `values.note`, `values.db.host` and `values.greeting`, each as `incomplete value string` with its position, and names no path under `components`
-- **AND** the ModuleInstance reports `Ready=False` and `Stalled=True` with reason `RenderFailed`
+- **WHEN** two required values are unset
+- **THEN** each has its own line that starts with its field
 
-#### Scenario: Setting one value removes its finding only
+#### Scenario: More findings than fit
 
-- **WHEN** the same ModuleInstance sets `note` and leaves the other two unset
-- **THEN** the message names `values.db.host` and `values.greeting` and does not name `values.note`
+- **WHEN** the findings pass a limit
+- **THEN** whole lines are kept from the first and the last line counts the rest
 
-### Requirement: The controller words the findings from the kernel typed error tree
-The message SHALL be `building the instance: instance "<name>": not fully concrete: ` followed by one finding for every unset required value, `values.<field>: incomplete value <type> (<file>:<line>:<column>)` with the position of its `#config` declaration, joined by `; `. The controller SHALL word the findings from the kernel's typed error tree; the kernel's own text names the first finding and counts the rest.
+### Requirement: A secret value is never part of what the controller says
+No condition, history entry, event or log line of the controller up to verbosity 5 SHALL hold the text of a kernel error of a render. A failed registry request MAY be logged, at debug level, with the registry's answer.
 
-#### Scenario: The findings come from the typed error tree
-- **WHEN** the kernel refuses a ModuleInstance with several unset required values
-- **THEN** the controller words the findings from the kernel's typed error tree, though the kernel's own text names the first finding and counts the rest
+#### Scenario: A secret given in the wrong form
 
-### Requirement: A ModuleInstance with an unset required value reports RenderFailed and Stalled
-A ModuleInstance whose `spec.values` leave a required `#config` value of its module unset SHALL be refused by instance synthesis, whether or not a component reads the value and whether or not `spec.values` is present. The ModuleInstance SHALL report `Ready=False` and `Stalled=True` with reason `RenderFailed`.
+- **WHEN** a ModuleInstance or a ModulePackage gives a `#Secret` field a value the module refuses
+- **THEN** the value is in no status, event or log line
 
-#### Scenario: The unset value reports RenderFailed and Stalled
-- **WHEN** a ModuleInstance leaves a required `#config` value unset
-- **THEN** it reports `Ready=False` and `Stalled=True` with reason `RenderFailed`
-
-### Requirement: A values failure message carries every finding while it fits the condition limit
-When instance synthesis refuses the values of a ModuleInstance, the message on the `Ready` condition SHALL carry the kernel's error text up to its first finding, followed by every finding the kernel reported, each with the positions the kernel attributed it to, and SHALL NOT replace findings after the first with a count while the message is inside the condition's limit of 32768 characters; past that limit it SHALL keep whole findings from the first and end with `; and <N> more findings`.
-
-#### Scenario: Two values of the wrong type
-
-- **WHEN** a ModuleInstance sets two values that each conflict with `#config`
-- **THEN** the message names both fields, each with its positions
-
-### Requirement: The event carries the text of the values failure
-As listed in requirement "A values failure message carries every finding while it fits the condition limit": The event SHALL carry the same text within the event note limit (capability `events-emission`).
-
-#### Scenario: The event carries the same text
-- **WHEN** instance synthesis refuses the values of a ModuleInstance
-- **THEN** the event carries the same text as the message on the `Ready` condition, within the event note limit
-
-### Requirement: A registry fetch failure during synthesis keeps its own text
-A registry fetch failure during synthesis SHALL keep its own text.
-
-#### Scenario: A registry fetch failure keeps its text
-- **WHEN** a registry fetch fails during synthesis
-- **THEN** the message keeps its own text
-
-### Requirement: A finding caused by a value in spec.values names its position
-A finding caused by a value in `spec.values` SHALL name its position as `spec.values:<line>:<column>`.
-
-#### Scenario: A value of the wrong type that a component reads
-
-- **WHEN** a module declares `#config: message: string | *"hello"`, a component reads `message`, and a ModuleInstance sets `message: 42`
-- **THEN** the message names `#config.message`, the conflicting values and a position `spec.values:<line>:<column>`, and the ModuleInstance reports `Ready=False` and `Stalled=True` with reason `RenderFailed`
-
-#### Scenario: A value of the wrong type that no component reads
-
-- **WHEN** a module declares `#config: note: string`, no component reads `note`, and a ModuleInstance sets `note: 7`
-- **THEN** the message names `#config.note`, the conflicting values and a position `spec.values:<line>:<column>`, with reason `RenderFailed`
-
-#### Scenario: A constraint a value does not meet
-
-- **WHEN** a module declares `#config: port: int & >0 | *80` and a ModuleInstance sets `port: -1`
-- **THEN** the message names `#config.port`, `invalid value -1 (out of bound >0)` and a position `spec.values:<line>:<column>`, with reason `RenderFailed`
-
-#### Scenario: A field the module does not declare
-
-- **WHEN** a ModuleInstance sets a field in `spec.values` that the module's `#config` does not allow
-- **THEN** the message contains `field not allowed (spec.values:<line>:<column>)`, with reason `RenderFailed`
-
-### Requirement: The wording of a values failure does not change how it is classified
-The wording SHALL NOT change how the failure is classified: a values failure SHALL report reason `RenderFailed` with `Stalled=True`, and a registry fetch failure during synthesis SHALL still report `ResolutionFailed` without `Stalled` and retry on the backoff.
+### Requirement: The wording of a synthesis failure does not change how it is classified
+A values failure SHALL report reason `RenderFailed` with `Stalled=True`, and a registry fetch failure during synthesis SHALL report `ResolutionFailed` without `Stalled` and retry on the backoff.
 
 #### Scenario: A registry fetch failure during synthesis keeps its class
 

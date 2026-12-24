@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -149,6 +150,21 @@ var _ = Describe("Platform Controller failure handling", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(recorder.Events).To(HaveLen(1), "an unchanged failure must not re-emit the warning event on recheck")
+	})
+
+	It("sends an event the API server accepts for a very long failure, once", func() {
+		r, recorder := failureReconciler(platformstore.NewStore())
+		plat := createSingleton()
+		msg := "building platform module: " + strings.Repeat("a long line of a failure\n", 2000)
+
+		for range 2 {
+			_, err := r.failReconcile(ctx, freshPatcher(plat), plat, status.BuildFailedReason, errors.New("boom"), msg)
+			Expect(err).NotTo(HaveOccurred())
+		}
+
+		Expect(recorder.Events).To(HaveLen(1))
+		note := strings.TrimPrefix(<-recorder.Events, "Warning BuildFailed ")
+		Expect(len(note)).To(BeNumerically("<=", 1024))
 	})
 
 	It("preserves a previously stored good platform after a failed reconcile", func() {

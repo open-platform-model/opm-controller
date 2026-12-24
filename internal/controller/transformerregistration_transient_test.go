@@ -154,7 +154,8 @@ var _ = Describe("TransformerRegistration acceptance: a transient registry failu
 			Expect(recorder.Events).To(Receive(&event))
 			Expect(event).To(ContainSubstring("Warning"))
 			Expect(event).To(ContainSubstring(status.CatalogUnresolvedReason))
-			Expect(event).To(ContainSubstring("connection refused"), "the event carries the registry error")
+			Expect(event).To(ContainSubstring("the registry did not answer"), "the event says what failed")
+			Expect(event).NotTo(ContainSubstring("dial tcp"), "the event holds the finding, not the raw error")
 		})
 
 		It("keeps its verdict when the registry answers 5xx", func() {

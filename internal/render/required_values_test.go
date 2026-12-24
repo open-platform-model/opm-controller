@@ -81,9 +81,8 @@ func TestKernelModuleRenderer_ValuesFailureIsTheKernels(t *testing.T) {
 	require.NoError(t, err)
 	r := &KernelModuleRenderer{Kernel: k, Store: platformstore.NewStore(), RuntimeName: "opm-controller"}
 
-	const frame = `building the instance: instance "needy": `
-	noteUnset := "values.note: incomplete value string (" + extra + ":3:16)"
-	otherUnset := "values.other: incomplete value int (" + extra + ":4:17)"
+	const unsetNote = "spec.values.note: missing value, want string"
+	const unsetOther = "spec.values.other: missing value, want int"
 
 	for _, tc := range []struct {
 		name   string
@@ -93,56 +92,21 @@ func TestKernelModuleRenderer_ValuesFailureIsTheKernels(t *testing.T) {
 		want     string
 		contains []string
 	}{
-		{
-			name:   "no spec.values",
-			values: nil,
-			want:   frame + "not fully concrete: " + noteUnset + "; " + otherUnset,
-		},
-		{
-			name:   "one required value unset",
-			values: rawValues(`{"other": 1}`),
-			want:   frame + "not fully concrete: " + noteUnset,
-		},
-		{
-			name:   "two required values unset",
-			values: rawValues(`{"message": "set"}`),
-			want:   frame + "not fully concrete: " + noteUnset + "; " + otherUnset,
-		},
-		{
-			name:   "wrong type no component reads",
-			values: rawValues(`{"note":7,"other":1}`),
-			want: frame + "#module.#config.note: conflicting values string and 7 " +
-				"(mismatched types string and int) (" + extra + ":3:16, spec.values:1:1, spec.values:1:9)",
-		},
-		{
-			name:   "two wrong types",
-			values: rawValues(`{"note":7,"other":"x"}`),
-			want: frame + "#module.#config.note: conflicting values string and 7 " +
-				"(mismatched types string and int) (" + extra + ":3:16, spec.values:1:1, spec.values:1:9); " +
-				`#module.#config.other: conflicting values int and "x" ` +
-				"(mismatched types int and string) (" + extra + ":4:17, spec.values:1:1, spec.values:1:19)",
-		},
-		{
-			name:   "wrong type a component reads",
-			values: rawValues(`{"note":"n","other":1,"message":42}`),
-			contains: []string{
-				frame + "#module.#config.message: ",
-				"conflicting values 42 and string (mismatched types int and string)",
-				"spec.values:1:33",
-			},
-		},
-		{
-			name:   "constraint violated",
-			values: rawValues(`{"note":"n","other":1,"port":-1}`),
-			want: frame + "#module.#config.port: 2 errors in empty disjunction:; " +
-				"#module.#config.port: conflicting values 80 and -1 (" + extra + ":5:28, spec.values:1:1, spec.values:1:30); " +
-				"#module.#config.port: invalid value -1 (out of bound >0) (" + extra + ":5:22, spec.values:1:30)",
-		},
-		{
-			name:   "field not allowed",
-			values: rawValues(`{"note":"n","other":1,"bogus":true}`),
-			want:   frame + "field not allowed (spec.values:1:23)",
-		},
+		{name: "no spec.values", values: nil,
+			want: unsetNote + "\n" + unsetOther},
+		{name: "one required value unset", values: rawValues(`{"other": 1}`), want: unsetNote},
+		{name: "two required values unset", values: rawValues(`{"message": "set"}`),
+			want: unsetNote + "\n" + unsetOther},
+		{name: "wrong type no component reads", values: rawValues(`{"note":7,"other":1}`),
+			want: "spec.values.note: got int 7, want string"},
+		{name: "two wrong types", values: rawValues(`{"note":7,"other":"x"}`),
+			want: "spec.values.note: got int 7, want string\nspec.values.other: got string \"x\", want int"},
+		{name: "wrong type a component reads", values: rawValues(`{"note":"n","other":1,"message":42}`),
+			contains: []string{"spec.values.message: got int 42, want string"}},
+		{name: "constraint violated", values: rawValues(`{"note":"n","other":1,"port":-1}`),
+			want: "spec.values.port: -1 is out of bounds, want >0"},
+		{name: "field not allowed", values: rawValues(`{"note":"n","other":1,"bogus":true}`),
+			want: "spec.values.bogus: the module has no field \"bogus\""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			inst, err := r.synthesizeFrom(context.Background(), mod, "needy", "default", tc.values)
@@ -239,8 +203,7 @@ func TestKernelPackageRenderer_UnsetRequiredValueIsRefused(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, KindModuleInstance, kind)
 	assert.Nil(t, result)
-	assert.Equal(t, `loading package: Kernel.AcquireInstanceFromDir: instance "needy": `+
-		`not fully concrete: values.note: incomplete value string (instance.cue:23:12)`, err.Error())
+	assert.Equal(t, `values.note: missing value, want string (instance.cue:23:12)`, err.Error())
 	assert.ErrorIs(t, err, ErrAcquire)
 	_, isFetch := errors.AsType[*oerrors.FetchError](err)
 	assert.False(t, isFetch, "an unset value must not retry as a registry fetch failure")
@@ -251,8 +214,7 @@ func TestKernelPackageRenderer_UnsetRequiredValueIsRefused(t *testing.T) {
 	_, _, err = r.Render(context.Background(),
 		needyInstancePackage(t, `{note: "set", tier: string | *"b"}`))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), `loading package: Kernel.AcquireInstanceFromDir: instance "needy": `+
-		`not fully concrete: values.tier: incomplete value `)
+	assert.Contains(t, err.Error(), `values.tier: missing value`)
 	assert.ErrorIs(t, err, ErrAcquire)
 
 	// With the value set the package loads; the empty store then stops the
@@ -264,8 +226,8 @@ func TestKernelPackageRenderer_UnsetRequiredValueIsRefused(t *testing.T) {
 // A package that imports a path no module of its build provides fails its
 // load with the library's typed author-defect resolution failure
 // (*oerrors.ResolutionError, library v1.0.0-beta.7). It is not a registry
-// fetch failure, so it does not retry on the backoff, and its message is the
-// cause's, unchanged.
+// fetch failure, so it does not retry on the backoff, and its message names
+// the package and the line of the import.
 func TestKernelPackageRenderer_UnprovidedImportIsNotAFetchFailure(t *testing.T) {
 	dir := writeInstancePackage(t, KindModuleInstance)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "imports.cue"),
@@ -280,8 +242,8 @@ func TestKernelPackageRenderer_UnprovidedImportIsNotAFetchFailure(t *testing.T) 
 	re, isResolution := errors.AsType[*oerrors.ResolutionError](err)
 	require.True(t, isResolution, "want a *ResolutionError, got %T: %v", err, err)
 	assert.Equal(t, oerrors.ResolutionImportUnprovided, re.Kind)
-	assert.True(t, strings.HasPrefix(err.Error(), "loading package: "), "message: %s", err)
-	assert.Contains(t, err.Error(), "cannot find module providing package test.example/absent/pkg")
+	assert.Contains(t, err.Error(), `cannot find the package "test.example/absent/pkg"`)
+	assert.Contains(t, err.Error(), "(imports.cue:3:8)")
 }
 
 // A ModuleInstance that leaves several required #config values unset is told
@@ -307,11 +269,10 @@ func TestKernelModuleRenderer_EveryUnsetRequiredValueIsNamed(t *testing.T) {
 	require.NoError(t, err)
 	r := &KernelModuleRenderer{Kernel: k, Store: platformstore.NewStore(), RuntimeName: "opm-controller"}
 
-	const frame = `building the instance: instance "needy": not fully concrete: `
-	unset := func(field, position string) string {
-		return "values." + field + ": incomplete value string (" + extra + ":" + position + ")"
+	unset := func(field string) string {
+		return "spec.values." + field + ": missing value, want string"
 	}
-	note, host, greeting := unset("note", "4:8"), unset("db.host", "5:12"), unset("greeting", "6:12")
+	note, host, greeting := unset("note"), unset("db.host"), unset("greeting")
 
 	cases := []struct {
 		name   string
@@ -326,7 +287,7 @@ func TestKernelModuleRenderer_EveryUnsetRequiredValueIsNamed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := r.synthesizeFrom(context.Background(), mod, "needy", "default", rawValues(tc.values))
 			require.Error(t, err)
-			assert.Equal(t, frame+strings.Join(tc.unset, "; "), err.Error())
+			assert.Equal(t, strings.Join(tc.unset, "\n"), err.Error())
 			assert.NotContains(t, err.Error(), "components.", "no finding names the place that reads a value")
 			// The message fits an event note, so the note is the message.
 			assert.Equal(t, err.Error(), EventNote(err))
@@ -352,7 +313,7 @@ func TestKernelModuleRenderer_TwentyUnsetValuesFitTheEventNote(t *testing.T) {
 	require.NoError(t, os.CopyFS(dir, os.DirFS(helloFixtureDir)))
 	var fields strings.Builder
 	for i := 1; i <= 20; i++ {
-		fmt.Fprintf(&fields, "#config: required%02d: string\n", i)
+		fmt.Fprintf(&fields, "#config: requiredValueWithALongName%02d: string\n", i)
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "extra.cue"),
 		[]byte("package hello\n\n"+fields.String()), 0o644))
@@ -366,7 +327,7 @@ func TestKernelModuleRenderer_TwentyUnsetValuesFitTheEventNote(t *testing.T) {
 	require.Error(t, err)
 	message := err.Error()
 	for i := 1; i <= 20; i++ {
-		assert.Contains(t, message, fmt.Sprintf("values.required%02d: incomplete value string (", i))
+		assert.Contains(t, message, fmt.Sprintf("spec.values.requiredValueWithALongName%02d: missing value, want string", i))
 	}
 	assert.NotContains(t, message, " more ")
 	assert.Less(t, len(message), conditionMessageLimit)
@@ -374,11 +335,11 @@ func TestKernelModuleRenderer_TwentyUnsetValuesFitTheEventNote(t *testing.T) {
 
 	note := EventNote(err)
 	assert.LessOrEqual(t, len(note), eventNoteLimit)
-	named := strings.Count(note, ": incomplete value string (")
+	named := strings.Count(note, ": missing value, want string")
 	left := countedTail(t, note)
 	assert.Equal(t, 20, named+left, "every value is named or counted: %s", note)
 	assert.Positive(t, named)
-	assert.True(t, strings.HasPrefix(message, strings.TrimSuffix(note, moreFindings(left))+"; "),
+	assert.True(t, strings.HasPrefix(message, strings.TrimSuffix(note, moreFindings(left))+"\n"),
 		"the cut is between two findings: %s", note)
 }
 
@@ -414,18 +375,16 @@ func TestKernelPackageRenderer_EveryUnsetRequiredValueIsNamed(t *testing.T) {
 		Store:       platformstore.NewStore(),
 		RuntimeName: "opm-controller",
 	}
-	const frame = `loading package: Kernel.AcquireInstanceFromDir: instance "needy": not fully concrete: `
-
 	cases := []struct {
 		name   string
 		values string
 		want   string
 	}{
 		{name: "only the read value unset", values: `note: "set"`,
-			want: frame + `values.greeting: incomplete value string (instance.cue:22:13)`},
+			want: `values.greeting: missing value, want string (instance.cue:22:13)`},
 		{name: "both unset", values: `{}`,
-			want: frame + `values.greeting: incomplete value string (instance.cue:22:13); ` +
-				`values.note: incomplete value string (instance.cue:23:12)`},
+			want: "values.greeting: missing value, want string (instance.cue:22:13)\n" +
+				"values.note: missing value, want string (instance.cue:23:12)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -475,38 +434,21 @@ func TestKernelPackageRenderer_ValuesFailureListsEveryFinding(t *testing.T) {
 		Store:       platformstore.NewStore(),
 		RuntimeName: "opm-controller",
 	}
-	const frame = `loading package: Kernel.AcquireInstanceFromDir: instance "needy": `
-
 	for _, tc := range []struct {
 		name   string
 		values string
 		want   string
 	}{
-		{
-			name:   "three unset, one read, one nested",
-			values: `{}`,
-			want: frame + "not fully concrete: values.greeting: incomplete value string (instance.cue:22:13); " +
-				"values.db.host: incomplete value string (instance.cue:23:13); " +
-				"values.note: incomplete value string (instance.cue:25:12)",
-		},
-		{
-			name:   "wrong type",
-			values: `{note: 7, db: host: "h", greeting: "g"}`,
-			want: frame + "#module.#config.note: conflicting values string and 7 " +
-				"(mismatched types string and int) (instance.cue:25:12, instance.cue:35:16)",
-		},
-		{
-			name:   "constraint violated",
-			values: `{note: "n", db: host: "h", greeting: "g", port: -1}`,
-			want: frame + "#module.#config.port: 2 errors in empty disjunction:; " +
-				"#module.#config.port: conflicting values 80 and -1 (instance.cue:24:21, instance.cue:35:57); " +
-				"#module.#config.port: invalid value -1 (out of bound >0) (instance.cue:24:15, instance.cue:35:57)",
-		},
-		{
-			name:   "field not allowed",
-			values: `{note: "n", db: host: "h", greeting: "g", bogus: true}`,
-			want:   frame + "field not allowed (instance.cue:35:51)",
-		},
+		{name: "three unset, one read, one nested", values: `{}`,
+			want: "values.greeting: missing value, want string (instance.cue:22:13)\n" +
+				"values.db.host: missing value, want string (instance.cue:23:13)\n" +
+				"values.note: missing value, want string (instance.cue:25:12)"},
+		{name: "wrong type", values: `{note: 7, db: host: "h", greeting: "g"}`,
+			want: "values.note: got int 7, want string (instance.cue:35:10)"},
+		{name: "constraint violated", values: `{note: "n", db: host: "h", greeting: "g", port: -1}`,
+			want: "values.port: -1 is out of bounds, want >0 (instance.cue:35:51)"},
+		{name: "field not allowed", values: `{note: "n", db: host: "h", greeting: "g", bogus: true}`,
+			want: `values.bogus: the module has no field "bogus" (instance.cue:35:51)`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			first := constrainedInstancePackage(t, tc.values)
@@ -555,18 +497,28 @@ func TestKernelPackageRenderer_ManyUnsetValuesFitTheEventNote(t *testing.T) {
 	_, _, err = r.Render(context.Background(), dir)
 	require.Error(t, err)
 	message := err.Error()
-	for i := 1; i <= 25; i++ {
-		assert.Contains(t, message, fmt.Sprintf("values.requiredValueNumber%02d: incomplete value string (instance.cue:", i))
-	}
-	assert.NotContains(t, message, " more ")
+	// The library lists 20 findings and counts the other six.
+	assert.Equal(t, 20, strings.Count(message, ": missing value, want string (instance.cue:"))
+	assert.True(t, strings.HasSuffix(message, "\nand 6 more"), message)
 	require.Greater(t, len(message), eventNoteLimit, "the case must need the cut")
 
 	note := EventNote(err)
 	assert.LessOrEqual(t, len(note), eventNoteLimit)
-	named := strings.Count(note, ": incomplete value string (")
+	named := strings.Count(note, ": missing value, want string")
 	left := countedTail(t, note)
 	assert.Equal(t, 26, named+left, "note and the twenty-five are named or counted: %s", note)
 	assert.Positive(t, named)
-	assert.True(t, strings.HasPrefix(message, strings.TrimSuffix(note, moreFindings(left))+"; "),
+	assert.True(t, strings.HasPrefix(message, strings.TrimSuffix(note, moreFindings(left))+"\n"),
 		"the cut is between two findings: %s", note)
+}
+
+// countedTail reads the count from a text whose last line is "and N more".
+func countedTail(t *testing.T, text string) int {
+	t.Helper()
+	i := strings.LastIndex(text, "\nand ")
+	require.GreaterOrEqual(t, i, 0, "text must end in a count: %s", text)
+	var n int
+	_, err := fmt.Sscanf(text[i+1:], "and %d more", &n)
+	require.NoError(t, err)
+	return n
 }
