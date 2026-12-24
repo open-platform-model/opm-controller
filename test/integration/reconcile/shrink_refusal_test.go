@@ -25,6 +25,7 @@ import (
 
 	"cuelang.org/go/cue/cuecontext"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -32,10 +33,12 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/open-platform-model/library/opm/catalog"
 	"github.com/open-platform-model/library/opm/k8s/labels"
 	"github.com/open-platform-model/library/opm/kernel"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
+	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
 	"github.com/open-platform-model/opm-controller/internal/render"
 	"github.com/open-platform-model/opm-controller/internal/status"
@@ -52,7 +55,7 @@ const (
 	upgradedVersion = "2.0.0"
 
 	// upgradedPayload is what the sidecar carries after the upgrade, so an
-	// applied sidecar proves the refusal withheld the claim alone.
+	// absent sidecar proves the refusal stopped the whole apply.
 	upgradedPayload = "upgraded"
 )
 
@@ -131,7 +134,7 @@ func configMapResource(name, payload string) *kernel.Compiled {
 }
 
 // providerRenderResult is what a provider module renders: its claim plus one
-// ordinary resource, so a refusal can be shown to withhold the claim alone.
+// ordinary resource, so a refusal can be shown to stop that one too.
 func providerRenderResult(claimName, providerName string, provides ...string) *render.RenderResult {
 	claim := claimResource(claimName, providerName, upgradedVersion, provides...)
 	sidecar := configMapResource(providerName+"-cm", upgradedPayload)
@@ -211,6 +214,7 @@ var _ = Describe("Reconcile Provides Shrink Refusal", func() {
 		params := reconcileParams()
 		params.EventRecorder = events.NewFakeRecorder(30)
 		params.APIReader = k8sClient
+		params.ClaimSources = shrinkClaimSources(contractStorage, contractBackup)
 
 		By("a successful reconcile first, so the instance owns a committed inventory")
 		params.Renderer = &stubRenderer{result: providerRenderResult(
@@ -252,7 +256,7 @@ var _ = Describe("Reconcile Provides Shrink Refusal", func() {
 	// registration-shrink-refusal section 2 (enhancement 0015): a provider
 	// upgrade that drops a still-demanded contract is withheld from apply
 	// while the accepted claim keeps serving.
-	It("withholds the shrinking claim, applies everything else and reports why", func() {
+	It("applies nothing of a shrinking upgrade and reports why", func() {
 		providerName := "shrink-provider-mr"
 		claimName := namespace + "." + providerName
 		consumer := demandContracts("shrink-consumer-mr", contractBackup)
@@ -288,11 +292,11 @@ var _ = Describe("Reconcile Provides Shrink Refusal", func() {
 		Expect(after.Status.Active).To(BeTrue())
 		Expect(after.Status.Conditions).To(Equal(storedBefore.Status.Conditions))
 
-		By("every other rendered resource applied")
+		By("no other rendered resource applied either")
 		var cm corev1.ConfigMap
-		Expect(k8sClient.Get(ctx,
-			types.NamespacedName{Name: providerName + "-cm", Namespace: namespace}, &cm)).To(Succeed())
-		Expect(cm.Data).To(HaveKeyWithValue("payload", upgradedPayload))
+		err = k8sClient.Get(ctx,
+			types.NamespacedName{Name: providerName + "-cm", Namespace: namespace}, &cm)
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "got %v", err)
 
 		By("the instance reports not ready, naming the claim, the contract and the count")
 		var mi releasesv1alpha1.ModuleInstance
@@ -306,6 +310,7 @@ var _ = Describe("Reconcile Provides Shrink Refusal", func() {
 		Expect(ready.Message).To(ContainSubstring("1 module instance(s)"))
 		Expect(ready.Message).To(ContainSubstring(consumer.Namespace + "/" + consumer.Name))
 		Expect(ready.Message).NotTo(ContainSubstring(contractStorage))
+		Expect(ready.Message).To(ContainSubstring("nothing of this render was applied"))
 		Expect(countBufferedEvents(rec, status.DependentsRemainReason)).To(Equal(1))
 
 		By("the refusal is not mistaken for a converged instance")
@@ -329,6 +334,7 @@ var _ = Describe("Reconcile Provides Shrink Refusal", func() {
 		params := reconcileParams()
 		params.EventRecorder = events.NewFakeRecorder(30)
 		params.APIReader = k8sClient
+		params.ClaimSources = shrinkClaimSources(contractStorage)
 		params.Renderer = &stubRenderer{result: providerRenderResult(
 			claimName, providerName, contractStorage,
 		)}
@@ -381,6 +387,7 @@ var _ = Describe("Reconcile Provides Shrink Refusal", func() {
 		params := reconcileParams()
 		params.EventRecorder = events.NewFakeRecorder(30)
 		params.APIReader = k8sClient
+		params.ClaimSources = shrinkClaimSources(contractStorage, contractBackup)
 		params.Renderer = &stubRenderer{result: providerRenderResult(
 			claimName, providerName, contractStorage, contractBackup,
 		)}
@@ -404,6 +411,17 @@ var _ = Describe("Reconcile Provides Shrink Refusal", func() {
 		cleanupShrinkFixtures(claimName, providerName, nn, consumer)
 	})
 })
+
+// shrinkClaimSources accepts the upgraded catalog build with the given
+// contracts.
+func shrinkClaimSources(contracts ...string) providerclaim.Sources {
+	return providerclaim.Sources{
+		Catalogs: &versionedCatalogs{byVersion: map[string]*catalog.Catalog{
+			upgradedVersion: stubCatalog(platformCore, contracts...),
+		}},
+		Store: stubPlatformStore(),
+	}
+}
 
 func cleanupShrinkFixtures(claimName, providerName string, provider, consumer types.NamespacedName) {
 	Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &corev1.ConfigMap{

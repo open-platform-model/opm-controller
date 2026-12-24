@@ -49,16 +49,14 @@ func mutateSidecar(name string) {
 	Expect(k8sClient.Update(ctx, &cm)).To(Succeed())
 }
 
-var _ = Describe("Reconcile Withheld Resource Drift", func() {
-	// registration-shrink-refusal section 3: drift means the cluster diverged
-	// from what the controller asserts. A withheld resource is one the controller
-	// is deliberately not asserting, so reporting it would name a difference
-	// the controller created on purpose and will never close — and would bury
-	// real drift on the same instance behind a condition that never clears.
-	It("does not report a withheld resource as drift", func() {
-		providerName := "drift-withheld-mr"
+var _ = Describe("Reconcile Drift Of A Refused Upgrade", func() {
+	// Drift means the cluster diverged from what the controller asserts. While
+	// an upgrade is refused the controller asserts nothing of the new render, so
+	// it compares nothing and corrects nothing.
+	It("runs no drift check and corrects nothing while the upgrade is refused", func() {
+		providerName := "drift-refused-mr"
 		claimName := namespace + "." + providerName
-		consumer := demandContracts("drift-withheld-consumer-mr", contractBackup)
+		consumer := demandContracts("drift-refused-consumer-mr", contractBackup)
 
 		storeClaim(claimName, providerName, contractStorage, contractBackup)
 		createModuleInstance(providerName)
@@ -67,77 +65,37 @@ var _ = Describe("Reconcile Withheld Resource Drift", func() {
 		params := reconcileParams()
 		params.EventRecorder = events.NewFakeRecorder(30)
 		params.APIReader = k8sClient
-		params.Renderer = &stubRenderer{result: providerRenderResult(
-			claimName, providerName, contractStorage,
-		)}
+		params.ClaimSources = shrinkClaimSources(contractStorage, contractBackup)
 		ensureFinalizer(params, nn)
 
-		By("two refused reconciles: the second sees the withheld claim against a live one that differs")
-		for range 2 {
-			result, err := opmreconcile.ReconcileModuleInstance(ctx, params, ctrl.Request{NamespacedName: nn})
-			Expect(err).NotTo(HaveOccurred())
-			Expect(result.RequeueAfter).To(BeNumerically(">", 0))
-		}
-
-		By("nothing else diverged, so Drifted is not set by the refusal")
-		drifted := driftCondition(nn)
-		if drifted != nil {
-			Expect(drifted.Status).To(Equal(metav1.ConditionFalse),
-				"the withheld claim set Drifted: %s", drifted.Message)
-		}
-
-		cleanupShrinkFixtures(claimName, providerName, nn, consumer)
-	})
-
-	// The exclusion must not swallow drift that is real.
-	It("still reports drift on another resource while one is withheld", func() {
-		providerName := "drift-alongside-mr"
-		claimName := namespace + "." + providerName
-		consumer := demandContracts("drift-alongside-consumer-mr", contractBackup)
-
-		storeClaim(claimName, providerName, contractStorage, contractBackup)
-		createModuleInstance(providerName)
-		nn := types.NamespacedName{Name: providerName, Namespace: namespace}
-
-		params := reconcileParams()
-		params.EventRecorder = events.NewFakeRecorder(30)
-		params.APIReader = k8sClient
-		ensureFinalizer(params, nn)
-
-		// The provider was applied before its upgrade, so the sidecar is in
-		// its inventory. Without that record the refused reconcile below
-		// would take the sidecar in, and an object a reconcile takes in is
-		// left out of that reconcile's drift comparison.
 		By("the provider is applied with both contracts")
 		params.Renderer = &stubRenderer{result: providerRenderResult(
 			claimName, providerName, contractStorage, contractBackup,
 		)}
 		Expect(reconcileInstance(params, nn)).To(Succeed())
 
-		By("the upgrade drops a contract and is refused")
+		By("an applied object is changed by hand and the upgrade that drops a contract is refused")
+		mutateSidecar(providerName + "-cm")
 		params.Renderer = &stubRenderer{result: providerRenderResult(
 			claimName, providerName, contractStorage,
 		)}
-		_, err := opmreconcile.ReconcileModuleInstance(ctx, params, ctrl.Request{NamespacedName: nn})
-		Expect(err).NotTo(HaveOccurred())
+		for range 2 {
+			result, err := opmreconcile.ReconcileModuleInstance(ctx, params, ctrl.Request{NamespacedName: nn})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.RequeueAfter).To(BeNumerically(">", 0))
+		}
 
-		By("the applied sidecar is tampered with out of band")
-		mutateSidecar(providerName + "-cm")
-
-		_, err = opmreconcile.ReconcileModuleInstance(ctx, params, ctrl.Request{NamespacedName: nn})
-		Expect(err).NotTo(HaveOccurred())
-
-		By("drift names the tampered resource and only it")
-		drifted := driftCondition(nn)
-		Expect(drifted).NotTo(BeNil())
-		Expect(drifted.Status).To(Equal(metav1.ConditionTrue))
-		Expect(drifted.Message).To(ContainSubstring("1 resource(s)"))
+		var cm corev1.ConfigMap
+		Expect(k8sClient.Get(ctx,
+			types.NamespacedName{Name: providerName + "-cm", Namespace: namespace}, &cm)).To(Succeed())
+		Expect(cm.Data).To(HaveKeyWithValue("payload", "tampered"))
+		Expect(driftCondition(nn)).To(BeNil())
 
 		cleanupShrinkFixtures(claimName, providerName, nn, consumer)
 	})
 
-	// Exclusion is a property of being withheld, not of being a claim.
-	It("includes a resource in drift detection once it stops being withheld", func() {
+	// The skipped check is a property of the refusal, not of the claim.
+	It("compares again once the upgrade goes through", func() {
 		providerName := "drift-returns-mr"
 		claimName := namespace + "." + providerName
 		consumer := demandContracts("drift-returns-consumer-mr", contractBackup)
@@ -149,6 +107,7 @@ var _ = Describe("Reconcile Withheld Resource Drift", func() {
 		params := reconcileParams()
 		params.EventRecorder = events.NewFakeRecorder(30)
 		params.APIReader = k8sClient
+		params.ClaimSources = shrinkClaimSources(contractStorage)
 		params.Renderer = &stubRenderer{result: providerRenderResult(
 			claimName, providerName, contractStorage,
 		)}
@@ -157,7 +116,7 @@ var _ = Describe("Reconcile Withheld Resource Drift", func() {
 		_, err := opmreconcile.ReconcileModuleInstance(ctx, params, ctrl.Request{NamespacedName: nn})
 		Expect(err).NotTo(HaveOccurred())
 
-		By("the dependent releases the contract, so the claim is applied from now on")
+		By("the dependent releases the contract, so the upgrade goes through")
 		var dependent releasesv1alpha1.ModuleInstance
 		Expect(k8sClient.Get(ctx, consumer, &dependent)).To(Succeed())
 		dependent.Status.RequiredContracts = nil
