@@ -199,6 +199,7 @@ var _ = Describe("Registry login for module pulls", Ordered, func() {
 			"-o", "jsonpath={.status.conditions[?(@.type=='Ready')].message}"))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(strings.ToLower(msg)).To(ContainSubstring("the registry refused access"))
+		Expect(msg).To(ContainSubstring("registryAuth.secretName"), "the message names the next step")
 	})
 
 	It("pulls the module once the three rendered parts of registryAuth are applied", func() {

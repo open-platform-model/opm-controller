@@ -261,6 +261,8 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 ### Controller 1.2.0
 
+**A refused registry names the next step.** When a registry refuses access, or can be refusing it, the message names the value `registryAuth.secretName` of the controller module.
+
 **Messages and `kubectl get` changed.** Condition and event messages are reworded; reasons and condition types are the same. A script that matches a message text needs a check. `kubectl get` shows `Reason` and `Age` for all four kinds, and the message with `-o wide`. The columns that were there before keep their places.
 
 **Two inputs that never worked are now refused.** A new `spec.registry` key of the Platform needs its major version, for example `opmodel.dev/catalogs/opm@v4`. A new ModuleInstance name has at most 63 characters of lowercase letters, digits and hyphens. Objects that exist already stay as they are. Check the manifests that you keep in Git.
