@@ -5,7 +5,7 @@ Define how the controller registers its cleanup finalizer on a release, what the
 ## Requirements
 
 ### Requirement: Deletion cleanup with prune enabled
-When a ModuleRelease with `spec.prune=true` is deleted, the controller MUST delete every resource listed in `status.inventory.entries` that the delete verdict lets it delete (requirement "Deletion cleanup judges every object with the delete verdict"), respecting safety exclusions and the protection of PersistentVolumeClaims: a `PersistentVolumeClaim` of the core API group is deleted only when `spec.dataPolicy` is `Delete`.
+When a ModuleRelease with `spec.prune=true` is deleted, the controller MUST delete every resource of `status.inventory.entries` that the delete verdict lets it delete, with the safety exclusions, and a core `PersistentVolumeClaim` only when `spec.dataPolicy` is `Delete`. What a terminating namespace takes along is not deleted.
 
 #### Scenario: Delete all owned resources on CR deletion
 - **GIVEN** a ModuleRelease with `spec.prune=true`, a non-zero `DeletionTimestamp`, and inventory entries for ConfigMap `foo` and Deployment `bar`
@@ -148,8 +148,8 @@ In the scenarios below "the finalizer is removed" means: once every object the c
 - **AND** the next cleanup reads the object that now holds the name and judges it
 
 ### Requirement: The cleanup finalizer follows the library's hold verdict
-The controller MUST remove the cleanup finalizer of a deleting ModuleInstance or ModulePackage only after the library's hold verdict (`lifecycle.MayReleaseHold`) said release for every plan of the cleanup, in this reconcile or in an earlier reconcile of the same deletion (requirement "A wait survives the loss of the ServiceAccount"). The verdict MUST be asked with the plans as they are built, that is without the PersistentVolumeClaims that `spec.dataPolicy` keeps.
-**Source**: enhancement 0012 ("The library owns the whole deletion sequence but only the per-object verdict and the order for apply").
+The controller MUST remove the cleanup finalizer of a deleting ModuleInstance or ModulePackage only after `lifecycle.MayReleaseHold` said release for every plan of the cleanup, in this or an earlier reconcile of the deletion. The plans hold no claim that `spec.dataPolicy` keeps and no entry that a terminating namespace takes along.
+**Source**: enhancement 0012.
 
 #### Scenario: Prune disabled releases without a read
 - **GIVEN** a ModuleInstance with `spec.prune=false` and a non-zero `DeletionTimestamp`
@@ -682,3 +682,32 @@ When a deleted object still exists 10 minutes after its `deletionTimestamp`, by 
 - **GIVEN** a ModuleInstance whose Deployment had been terminating for more than 10 minutes before the instance was deleted
 - **WHEN** the controller reconciles the instance for the first time after the deletion
 - **THEN** the instance is reported as blocked with no `DeletionInProgress` before it
+
+### Requirement: A terminating namespace releases what lies inside it
+In a terminating namespace, the cleanup of a ModuleInstance or ModulePackage with `spec.prune: true` SHALL send no read and no delete for an entry of that namespace, and with nothing outside it to remove SHALL release the finalizer, whatever the ServiceAccount. A Namespace that cannot be read, uncached, SHALL count as live, where the other rules hold.
+
+#### Scenario: The ServiceAccount went first
+- **WHEN** an instance in a terminating namespace has only objects of that namespace and its ServiceAccount is gone
+- **THEN** the finalizer is released and no delete is sent
+
+#### Scenario: The right to read the namespace is missing
+- **WHEN** the read of the Namespace is refused
+- **THEN** the cleanup behaves as in a live namespace
+
+### Requirement: Objects outside a terminating namespace are still pruned
+In a terminating namespace the controller SHALL prune the entries outside it under the rules of a live one. When they cannot be removed because the ServiceAccount is missing or refused, the finalizer SHALL stay, and the `Ready` message SHALL name those objects, at most ten and a count of the rest, and the ways out.
+
+#### Scenario: A cluster-scoped object can be removed
+- **WHEN** the identity may delete the object outside the namespace
+- **THEN** it is deleted and the finalizer is released once it is gone
+
+#### Scenario: A cluster-scoped object cannot be removed
+- **WHEN** the ServiceAccount is gone and the inventory holds a cluster-scoped object
+- **THEN** the finalizer stays and the message names the object and `spec.prune=false`
+
+### Requirement: The controller role may read a namespace and delete a claim
+The controller's ClusterRole SHALL grant `get` on `namespaces`, and no other verb on them, and `delete` on `transformerregistrations`, in every form the role ships in.
+
+#### Scenario: The role ships with both rights
+- **WHEN** the manifests and the module data are generated
+- **THEN** both hold the two rights

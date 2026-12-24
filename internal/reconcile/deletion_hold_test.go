@@ -133,7 +133,7 @@ type requestLog struct {
 
 func isInventoryObject(obj client.Object) bool {
 	switch obj.(type) {
-	case *releasesv1alpha1.ModuleInstance, *releasesv1alpha1.ModulePackage, *corev1.ServiceAccount:
+	case *releasesv1alpha1.ModuleInstance, *releasesv1alpha1.ModulePackage, *corev1.ServiceAccount, *corev1.Namespace:
 		return false
 	}
 	return true

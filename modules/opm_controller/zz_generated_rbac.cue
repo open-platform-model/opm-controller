@@ -18,6 +18,10 @@ package opm_controller
 			]
 		}, {
 			apiGroups: [""]
+			resources: ["namespaces"]
+			verbs: ["get"]
+		}, {
+			apiGroups: [""]
 			resources: ["serviceaccounts"]
 			verbs: [
 				"get",
@@ -81,6 +85,7 @@ package opm_controller
 			apiGroups: ["opmodel.dev"]
 			resources: ["transformerregistrations"]
 			verbs: [
+				"delete",
 				"get",
 				"list",
 				"patch",

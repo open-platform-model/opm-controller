@@ -54,6 +54,8 @@ Check against: cli/internal/cmd/instance/delete.go, cli/internal/inventory/owner
 
    `opm instance delete` waits for the same thing. Its timeout message says that the controller's `opmodel.dev/cleanup` finalizer may still be pruning workloads.
 
+   **The namespace is being deleted.** You do not have to delete the instances first. What an instance holds in that namespace goes with the namespace, and the controller releases the instance at once. It still removes what the instance holds outside the namespace. When it cannot, the instance stays, and its message names those objects and the ways out. A provider in such a namespace goes even when other instances use it, and a warning event on its `TransformerRegistration` names them.
+
    **`DependentsRemain`.** This instance installed a provider, and other instances use what it offers. Nothing was removed, and the message names those instances. Delete them, and the controller then finishes this delete by itself. To delete the provider anyway, so that those instances lose it:
 
    ```sh

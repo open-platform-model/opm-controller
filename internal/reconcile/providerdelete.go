@@ -57,10 +57,7 @@ func heldClaims(ctx context.Context, env deletionEnv, t deletionTarget) ([]heldC
 				return nil, err
 			}
 		}
-		claims = append(claims, heldClaim{
-			name:  claim.Name,
-			users: registration.Stranded(claim.Spec.Provides, instances).Instances,
-		})
+		claims = append(claims, heldClaim{name: claim.Name, users: registrationUsers(claim, instances)})
 	}
 	return claims, nil
 }
@@ -135,28 +132,40 @@ func holdProviderDeletion(ctx context.Context, env deletionEnv, t deletionTarget
 	return ctrl.Result{RequeueAfter: env.wait.MaxRecheck}, nil
 }
 
-// releaseForcedClaims removes the guard finalizer from the claims whose delete
-// was sent, on a forced provider deletion, and reports who loses the provider.
-// A claim that is not being deleted keeps its finalizer: the API server
-// refuses a new finalizer on an object that is being deleted, so none returns.
+// registrationUsers names the instances that demand a contract of the claim.
+func registrationUsers(claim *releasesv1alpha1.TransformerRegistration, instances []registration.Instance) []string {
+	return registration.Stranded(claim.Spec.Provides, instances).Instances
+}
+
+// releaseClaim removes the guard finalizer from a claim that is being deleted
+// and returns the claim it released; nil when there was nothing to release. A
+// claim that is not being deleted keeps its finalizer: the API server refuses
+// a new finalizer on an object that is being deleted, so none returns.
+func releaseClaim(ctx context.Context, env deletionEnv, name string) (*releasesv1alpha1.TransformerRegistration, error) {
+	claim, err := readClaim(ctx, env, name)
+	if err != nil || claim == nil || claim.DeletionTimestamp.IsZero() {
+		return nil, err
+	}
+	released := claim.DeepCopy()
+	if !controllerutil.RemoveFinalizer(released, providerclaim.FinalizerName) {
+		return nil, nil
+	}
+	patch := client.MergeFromWithOptions(claim, client.MergeFromWithOptimisticLock{})
+	if err := env.client.Patch(ctx, released, patch); client.IgnoreNotFound(err) != nil {
+		return nil, fmt.Errorf("releasing claim %s: %w", name, err)
+	}
+	return released, nil
+}
+
+// releaseForcedClaims releases the claims whose delete was sent, on a forced
+// provider deletion, and reports who loses the provider.
 func releaseForcedClaims(ctx context.Context, env deletionEnv, t deletionTarget, claims []heldClaim) error {
 	for _, held := range claims {
-		claim, err := readClaim(ctx, env, held.name)
+		released, err := releaseClaim(ctx, env, held.name)
 		if err != nil {
 			return err
 		}
-		if claim == nil || claim.DeletionTimestamp.IsZero() {
-			continue
-		}
-		released := claim.DeepCopy()
-		if !controllerutil.RemoveFinalizer(released, providerclaim.FinalizerName) {
-			continue
-		}
-		patch := client.MergeFromWithOptions(claim, client.MergeFromWithOptimisticLock{})
-		if err := env.client.Patch(ctx, released, patch); client.IgnoreNotFound(err) != nil {
-			return fmt.Errorf("releasing claim %s: %w", held.name, err)
-		}
-		if len(held.users) > 0 {
+		if released != nil && len(held.users) > 0 {
 			env.recorder.Eventf(t.obj, nil, corev1.EventTypeWarning, status.ProviderForceDeletedReason, "Delete",
 				"%s", status.EventNote(status.ProviderForceDeletedNote(held.name, held.users)))
 		}

@@ -199,3 +199,33 @@ func MarkDeletionBlocked(obj conditions.Setter, message string) {
 	}
 	MarkStalled(obj, DeletionBlockedReason, "%s", message)
 }
+
+// teardownMaxNames is the most objects a NamespaceTeardownHeldNote names.
+const teardownMaxNames = 10
+
+// NamespaceTeardownHeldNote says which objects outside a terminating namespace
+// hold the deletion, why, and the ways out. missing says that the
+// ServiceAccount is gone, which the force-delete-orphan annotation releases.
+func NamespaceTeardownHeldNote(namespace string, outside []releasesv1alpha1.InventoryEntry, cause string, missing bool) string {
+	names := make([]string, 0, teardownMaxNames)
+	for _, entry := range outside[:min(len(outside), teardownMaxNames)] {
+		name := entry.Name
+		if entry.Namespace != "" {
+			name = entry.Namespace + "/" + name
+		}
+		names = append(names, entry.Kind+"/"+name)
+	}
+	list := strings.Join(names, ", ")
+	if more := len(outside) - len(names); more > 0 {
+		list = fmt.Sprintf("%s and %d more", list, more)
+	}
+	ways := "(1) give the ServiceAccount the right to delete them, with a binding outside the namespace; " +
+		"(2) set spec.prune=false on this object to remove the finalizer and leave them, then delete them by hand"
+	if missing {
+		ways = "(1) set spec.prune=false on this object to remove the finalizer and leave them, then delete them by hand; " +
+			fmt.Sprintf("(2) add the annotation %s=\"true\" to this object, which does the same",
+				releasesv1alpha1.AnnotationForceDeleteOrphan)
+	}
+	return fmt.Sprintf("Namespace %s is being deleted and takes its own objects along. These outside it "+
+		"could not be removed: %s. Cause: %s. Ways out: %s.", namespace, list, cause, ways)
+}

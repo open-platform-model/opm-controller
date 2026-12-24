@@ -261,6 +261,8 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 ### Controller 1.1.0
 
+**A delete of a namespace with instances now finishes.** Before, the namespace stayed `Terminating` when an instance with `spec.prune: true` lost its ServiceAccount first. The controller needs two more rights for this: `get` on namespaces and `delete` on transformer registrations. `opm controller install` of the new version grants them. If you manage the controller's role yourself, add both; without them the controller behaves as before.
+
 **Deleting a provider that is in use now removes nothing.** When other instances use what a provider offers, a delete of the provider's instance keeps all of it. The instance shows `Ready` `False` with reason `DependentsRemain` and names those instances. Delete them first, and the provider then goes by itself. To delete it anyway:
 
 ```sh
