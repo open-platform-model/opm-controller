@@ -259,6 +259,16 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### Controller 1.1.0
+
+**Deleting a provider that is in use now removes nothing.** When other instances use what a provider offers, a delete of the provider's instance keeps all of it. The instance shows `Ready` `False` with reason `DependentsRemain` and names those instances. Delete them first, and the provider then goes by itself. To delete it anyway:
+
+```sh
+kubectl -n <namespace> annotate moduleinstance <name> opmodel.dev/force-provider-delete=true
+```
+
+Before, the provider's software was removed at once and the delete then hung. Scripts that delete a provider before its users now wait.
+
 ### Controller 1.0.6
 
 Install the CLI 1.1.0 and run `opm controller install`. Nothing changes for you if no module in your cluster registers its own catalog as a provider. `kubectl get transformerregistrations` lists the ones that do.

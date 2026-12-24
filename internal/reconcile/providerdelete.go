@@ -1,0 +1,165 @@
+package reconcile
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/open-platform-model/library/opm/registration"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
+	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
+	"github.com/open-platform-model/opm-controller/internal/providerclaim"
+	"github.com/open-platform-model/opm-controller/internal/status"
+)
+
+// Deleting the ModuleInstance of a provider takes the provider's software and
+// its TransformerRegistration away together, so it is held as a whole: while
+// other instances use the provider, nothing is deleted.
+
+// heldClaim is a claim of a deleting instance that the claim's own guard holds.
+type heldClaim struct {
+	name string
+	// users are the other instances that demand a contract the claim
+	// provides, as <namespace>/<name> in name order.
+	users []string
+}
+
+// heldClaims returns the claims of the deleting instance that carry the guard
+// finalizer: those of its inventory that name it as their provider.
+func heldClaims(ctx context.Context, env deletionEnv, t deletionTarget) ([]heldClaim, error) {
+	var claims []heldClaim
+	var instances []registration.Instance
+	self := client.ObjectKeyFromObject(t.obj)
+	for _, entry := range t.entries {
+		if entry.Group != releasesv1alpha1.GroupVersion.Group || entry.Kind != providerclaim.Kind {
+			continue
+		}
+		claim, err := readClaim(ctx, env, entry.Name)
+		if err != nil {
+			return nil, err
+		}
+		if claim == nil || !controllerutil.ContainsFinalizer(claim, providerclaim.FinalizerName) {
+			continue
+		}
+		if ref := claim.Spec.ProviderRef; ref.Namespace != self.Namespace || ref.Name != self.Name {
+			continue
+		}
+		if instances == nil {
+			if instances, err = otherInstances(ctx, env.client, self); err != nil {
+				return nil, err
+			}
+		}
+		claims = append(claims, heldClaim{
+			name:  claim.Name,
+			users: registration.Stranded(claim.Spec.Provides, instances).Instances,
+		})
+	}
+	return claims, nil
+}
+
+// readClaim reads a claim uncached; nil when the cluster does not hold it.
+func readClaim(ctx context.Context, env deletionEnv, name string) (*releasesv1alpha1.TransformerRegistration, error) {
+	reader := env.apiReader
+	if reader == nil {
+		reader = env.client
+	}
+	var claim releasesv1alpha1.TransformerRegistration
+	if err := reader.Get(ctx, types.NamespacedName{Name: name}, &claim); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("reading claim %s: %w", name, err)
+	}
+	return &claim, nil
+}
+
+// otherInstances reads the demand of every ModuleInstance but self. One that
+// is being deleted counts: its resources still run until it is gone.
+func otherInstances(ctx context.Context, reader client.Reader, self client.ObjectKey) ([]registration.Instance, error) {
+	var list releasesv1alpha1.ModuleInstanceList
+	if err := reader.List(ctx, &list); err != nil {
+		return nil, fmt.Errorf("listing module instances: %w", err)
+	}
+	instances := make([]registration.Instance, 0, len(list.Items))
+	for i := range list.Items {
+		mi := &list.Items[i]
+		if client.ObjectKeyFromObject(mi) == self {
+			continue
+		}
+		instances = append(instances, registration.Instance{
+			Name:     mi.Namespace + "/" + mi.Name,
+			Requires: mi.Status.RequiredContracts,
+		})
+	}
+	return instances, nil
+}
+
+// usersOf joins the users of every claim, each once, in name order.
+func usersOf(claims []heldClaim) []string {
+	var users []string
+	for _, claim := range claims {
+		users = append(users, claim.users...)
+	}
+	slices.Sort(users)
+	return slices.Compact(users)
+}
+
+// forcesProviderDelete reports whether the operator asked to delete the
+// provider although other instances use it.
+func forcesProviderDelete(obj client.Object) bool {
+	return obj.GetAnnotations()[releasesv1alpha1.AnnotationForceProviderDelete] == "true"
+}
+
+// holdProviderDeletion marks the deleting instance as held because other
+// instances use its provider. Nothing has been deleted. The controller watches
+// those instances, so the requeue is only the backstop.
+func holdProviderDeletion(ctx context.Context, env deletionEnv, t deletionTarget, users []string) (ctrl.Result, error) {
+	msg := status.ProviderDeleteHeldNote(users)
+	logf.FromContext(ctx).Info("Held back the deletion of a provider that is in use", "users", strings.Join(users, ", "))
+	if !readyAlreadyStalledWith(t.obj.GetConditions(), status.DependentsRemainReason) {
+		env.recorder.Eventf(t.obj, nil, corev1.EventTypeWarning, status.DependentsRemainReason, "Delete",
+			"%s", status.EventNote(msg))
+	}
+	status.MarkStalled(t.obj, status.DependentsRemainReason, "%s", msg)
+	if err := t.patchStatus(ctx); err != nil {
+		return ctrl.Result{}, fmt.Errorf("recording the held provider deletion: %w", err)
+	}
+	return ctrl.Result{RequeueAfter: env.wait.MaxRecheck}, nil
+}
+
+// releaseForcedClaims removes the guard finalizer from the claims whose delete
+// was sent, on a forced provider deletion, and reports who loses the provider.
+// A claim that is not being deleted keeps its finalizer: the API server
+// refuses a new finalizer on an object that is being deleted, so none returns.
+func releaseForcedClaims(ctx context.Context, env deletionEnv, t deletionTarget, claims []heldClaim) error {
+	for _, held := range claims {
+		claim, err := readClaim(ctx, env, held.name)
+		if err != nil {
+			return err
+		}
+		if claim == nil || claim.DeletionTimestamp.IsZero() {
+			continue
+		}
+		released := claim.DeepCopy()
+		if !controllerutil.RemoveFinalizer(released, providerclaim.FinalizerName) {
+			continue
+		}
+		patch := client.MergeFromWithOptions(claim, client.MergeFromWithOptimisticLock{})
+		if err := env.client.Patch(ctx, released, patch); client.IgnoreNotFound(err) != nil {
+			return fmt.Errorf("releasing claim %s: %w", held.name, err)
+		}
+		if len(held.users) > 0 {
+			env.recorder.Eventf(t.obj, nil, corev1.EventTypeWarning, status.ProviderForceDeletedReason, "Delete",
+				"%s", status.EventNote(status.ProviderForceDeletedNote(held.name, held.users)))
+		}
+	}
+	return nil
+}

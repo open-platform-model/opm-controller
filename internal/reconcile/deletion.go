@@ -103,6 +103,9 @@ type deletionTarget struct {
 	// instance identities, most recent first.
 	entries    []releasesv1alpha1.InventoryEntry
 	identities []string
+	// provides says that the object can be the provider of a claim: a
+	// ModuleInstance. A claim names no other kind as its provider.
+	provides bool
 
 	clearInventory  func()
 	patchStatus     func(context.Context) error
@@ -223,10 +226,30 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 		})
 	}
 
+	// A provider in use is deleted only on request. Judged before the first
+	// delete: with the record of a wait every delete has been sent already.
+	var providers []heldClaim
+	forced := forcesProviderDelete(t.obj)
+	if t.provides {
+		held, err := heldClaims(ctx, env, t)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		providers = held
+		if users := usersOf(held); len(users) > 0 && !forced && recorded == "" {
+			return holdProviderDeletion(ctx, env, t, users)
+		}
+	}
+
 	cleanup, err := apply.RunCleanup(ctx, identity.client, t.identities, t.entries, policy,
 		apply.PruneOptions{DeleteData: t.deleteData})
 	if err != nil {
 		return ctrl.Result{}, err
+	}
+	if forced {
+		if err := releaseForcedClaims(ctx, env, t, providers); err != nil {
+			return ctrl.Result{}, err
+		}
 	}
 	verdict := holdVerdict(cleanup.Deletion)
 	if !verdict.Release {

@@ -10,7 +10,7 @@ The mechanism by which dependents are counted is deliberately not specified: thi
 
 ### Requirement: A claim with dependents cannot be deleted
 
-The controller SHALL prevent deletion of a `TransformerRegistration` while instances depend on contracts it provides, and SHALL report the refusal on the claim naming how many depend on it. The block SHALL be released once no dependents remain, so a claim never becomes permanently undeletable.
+The controller SHALL prevent deletion of a `TransformerRegistration` while instances depend on contracts it provides, and SHALL report the refusal on the claim naming how many depend on it. The block SHALL be released once no dependents remain, so a claim never becomes permanently undeletable. The claim's provider instance SHALL NOT count while it is being deleted, and a forced delete of it releases the block.
 
 #### Scenario: Deleting a depended-on claim is blocked
 
@@ -155,7 +155,7 @@ When a claim that has to be judged cannot be judged now, the controller SHALL ap
 - **THEN** nothing is applied and the reconcile is retried
 
 ### Requirement: A render that drops a depended-on claim applies nothing
-When a render no longer holds a claim that the instance's inventory records, the platform takes a build from the stored claim and other instances demand a contract it provides, the controller SHALL apply nothing of the render and SHALL report reason `DependentsRemain`. Deleting the instance is not such a render.
+When a render no longer holds a claim that the instance's inventory records, the platform takes a build from the stored claim and other instances demand a contract it provides, the controller SHALL apply nothing of the render and SHALL report reason `DependentsRemain`. Deleting the instance is not such a render; requirement "Deleting a provider that is in use removes nothing" covers it.
 
 #### Scenario: The claim is left out of an upgrade
 - **WHEN** a new render holds no claim while another instance demands a contract of the recorded one
@@ -171,3 +171,29 @@ The instance that renders the claim SHALL count as a dependent only for a contra
 #### Scenario: The new render drops the demand
 - **WHEN** only the provider's own instance demands the lost contract and its new render no longer does
 - **THEN** the render is applied
+
+### Requirement: Deleting a provider that is in use removes nothing
+The controller SHALL delete no object of a ModuleInstance with `spec.prune: true` that is being deleted while another ModuleInstance demands a contract of a held claim in its inventory that names it as provider. It SHALL report `Ready=False` with reason `DependentsRemain`, naming at most ten of those instances as namespace/name, a count of the rest, and how to go on.
+
+#### Scenario: A provider in use is deleted
+- **WHEN** the instance of a provider is deleted while another instance demands one of its contracts
+- **THEN** the provider's objects and its claim stay, and the instance names the other instance
+
+#### Scenario: The last user goes
+- **WHEN** the last dependent is gone
+- **THEN** the deletion of the provider runs to its end with no other action, without waiting for the long recheck
+
+#### Scenario: A user is being deleted too
+- **WHEN** a dependent is being deleted but still exists
+- **THEN** it still counts
+
+#### Scenario: Prune is off
+- **WHEN** the instance of a provider in use has `spec.prune: false` and is deleted
+- **THEN** its finalizer is released at once, and its objects and its claim stay
+
+### Requirement: A forced provider delete runs to the end
+The annotation `opmodel.dev/force-provider-delete: "true"` on a ModuleInstance that is being deleted SHALL make the controller delete the instance's objects although others depend on its provider, and release the guard finalizer of the claim it deletes. The controller SHALL record a warning event that names the instances that lose their provider. Any other value of the annotation SHALL count as absent. Setting it SHALL take effect without waiting for a recheck.
+
+#### Scenario: The delete is forced
+- **WHEN** the annotation is set on a held deletion
+- **THEN** the provider's objects and its claim are deleted, the instance is removed, and a warning event names the dependents

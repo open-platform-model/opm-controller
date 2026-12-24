@@ -54,6 +54,12 @@ Check against: cli/internal/cmd/instance/delete.go, cli/internal/inventory/owner
 
    `opm instance delete` waits for the same thing. Its timeout message says that the controller's `opmodel.dev/cleanup` finalizer may still be pruning workloads.
 
+   **`DependentsRemain`.** This instance installed a provider, and other instances use what it offers. Nothing was removed, and the message names those instances. Delete them, and the controller then finishes this delete by itself. To delete the provider anyway, so that those instances lose it:
+
+   ```sh
+   kubectl annotate moduleinstance <name> -n <namespace> opmodel.dev/force-provider-delete=true
+   ```
+
    **`DeletionInProgress`.** The controller deleted the instance's resources and waits until they are gone. The message names what is left. There is nothing to do: a Deployment is gone when its Pods have stopped.
 
    **`DeletionBlocked`.** A resource has been terminating for more than 10 minutes, or the delete is at least 10 minutes old and the controller cannot check the deleted resources. The message names the resource and the finalizer that holds it, or the request that fails and why. The controller keeps checking once a minute and never gives up on its own. You have two ways out:
