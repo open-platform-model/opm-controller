@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.5](https://github.com/open-platform-model/opm-controller/compare/v1.0.4...v1.0.5) (2026-12-24)
+
+
+### Bug Fixes
+
+* **controller:** use only the accepted catalog build of a claim ([#448](https://github.com/open-platform-model/opm-controller/issues/448)) ([31a7a4b](https://github.com/open-platform-model/opm-controller/commit/31a7a4b95af59b872a5934cc7e31298d1d11b3d6))
+* **deps:** bump library to v1.0.2, opm catalog to v4.9.2 and opm CLI to v1.0.4 ([#449](https://github.com/open-platform-model/opm-controller/issues/449)) ([45ed9b5](https://github.com/open-platform-model/opm-controller/commit/45ed9b5982865faf530f565f29654129914ad7de))
+
 ## [1.0.4](https://github.com/open-platform-model/opm-controller/compare/v1.0.3...v1.0.4) (2026-12-23)
 
 
