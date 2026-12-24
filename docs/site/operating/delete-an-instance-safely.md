@@ -56,11 +56,15 @@ Check against: cli/internal/cmd/instance/delete.go, cli/internal/inventory/owner
 
    **The namespace is being deleted.** You do not have to delete the instances first. What an instance holds in that namespace goes with the namespace, and the controller releases the instance at once. It still removes what the instance holds outside the namespace. When it cannot, the instance stays, and its message names those objects and the ways out. A provider in such a namespace goes even when other instances use it, and a warning event on its `TransformerRegistration` names them.
 
-   **`DependentsRemain`.** This instance installed a provider, and other instances use what it offers. Nothing was removed, and the message names those instances. Delete them, and the controller then finishes this delete by itself. To delete the provider anyway, so that those instances lose it:
+   **`DependentsRemain`.** This instance installed a provider, and other instances use what it offers. Nothing was removed, and the message names those instances. This holds also when `spec.prune` is false, so setting it does not release the delete. Delete the instances that use the provider, and the controller then finishes this delete by itself. An instance that is being deleted no longer counts, so delete the apps first and wait for them when their own cleanup needs the provider. Two providers that use each other hold each other; force one of them. To delete the provider anyway, so that those instances lose it:
 
    ```sh
    kubectl annotate moduleinstance <name> -n <namespace> opmodel.dev/force-provider-delete=true
    ```
+
+   Keep this annotation out of Git: an instance that carries it is never held.
+
+   Keep the ServiceAccount of a provider until the provider is gone. A provider that waits for its users has removed nothing yet, and without the ServiceAccount it stops with `DeletionSAMissing` when its users are gone.
 
    **`DeletionInProgress`.** The controller deleted the instance's resources and waits until they are gone. The message names what is left. There is nothing to do: a Deployment is gone when its Pods have stopped.
 
@@ -85,7 +89,7 @@ Check against: cli/internal/cmd/instance/delete.go, cli/internal/inventory/owner
 
    Each of the three releases a ModuleInstance within seconds. A ModulePackage picks up the restored ServiceAccount or the annotation at its next recheck, up to 30 minutes later. For `ImpersonationFailed`, fix the ServiceAccount's RBAC; the controller tries again at its next recheck, up to 30 minutes later.
 
-   To avoid both, delete the instance first and its ServiceAccount after it:
+   To avoid both, delete the instance, wait until it is gone, and delete its ServiceAccount after it:
 
    - Do not delete a file that lists the ServiceAccount before the instance with one `kubectl delete -f`. kubectl deletes in file order, so the ServiceAccount is gone before the controller has sent a single delete, and the delete stalls with `DeletionSAMissing`. The ModulePackage sample the controller ships, `config/samples/opmodel.dev_v1alpha1_modulepackage.yaml`, is such a file. Delete the instance by name first and the rest of the file after it, or use one of the three ways out above.
 

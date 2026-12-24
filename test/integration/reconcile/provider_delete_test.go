@@ -95,6 +95,15 @@ var _ = Describe("Deleting the instance of a provider", func() {
 		return &mi
 	}
 
+	// keepDeleting gives an instance a finalizer, so that a delete leaves it
+	// there, as an instance that still cleans up.
+	keepDeleting := func(nn types.NamespacedName) {
+		GinkgoHelper()
+		mi := get(nn)
+		mi.Finalizers = []string{opmreconcile.FinalizerName}
+		Expect(k8sClient.Update(ctx, mi)).To(Succeed())
+	}
+
 	requestDelete := func(nn types.NamespacedName) {
 		GinkgoHelper()
 		Expect(k8sClient.Delete(ctx, get(nn))).To(Succeed())
@@ -161,21 +170,82 @@ var _ = Describe("Deleting the instance of a provider", func() {
 		Expect(rec.withReason(status.DependentsRemainReason)).To(HaveLen(1), "one event, not one per recheck")
 	})
 
-	It("goes on once the last user is gone, also a user that is being deleted", func() {
+	It("goes on once the last user is gone", func() {
 		install(true)
 		consumer := consume(providerName + "-user")
-		held := get(consumer)
-		held.Finalizers = []string{opmreconcile.FinalizerName}
-		Expect(k8sClient.Update(ctx, held)).To(Succeed())
+		requestDelete(provider)
+		reconcileProvider()
+		expectNothingRemoved()
+
+		Expect(k8sClient.Delete(ctx, get(consumer))).To(Succeed())
+		finish(true)
+	})
+
+	It("is not held by a user that is being deleted itself", func() {
+		install(true)
+		consumer := consume(providerName + "-user")
+		keepDeleting(consumer)
 		requestDelete(consumer)
 		requestDelete(provider)
 
 		reconcileProvider()
-		expectNothingRemoved()
 
+		Eventually(func() bool { return configMapExists(sidecar) }, 10*time.Second).Should(BeFalse())
+		// The claim keeps its own rule: it stays while the user exists.
+		Expect(reconcileClaim()).To(Succeed())
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: claimName},
+			&releasesv1alpha1.TransformerRegistration{})).To(Succeed())
 		Expect(dropFinalizers(get(consumer))).To(Succeed())
 		finish(true)
 	})
+
+	It("does not hold again once every delete was sent", func() {
+		install(true)
+		requestDelete(provider)
+		reconcileProvider()
+		Expect(get(provider).Status.Conditions).To(ContainElement(HaveField("Reason", status.DeletionInProgressReason)))
+		consume(providerName + "-late-user")
+
+		reconcileProvider()
+
+		Expect(get(provider).Status.Conditions).NotTo(ContainElement(HaveField("Reason", status.DependentsRemainReason)))
+	})
+
+	It("removes nothing with prune off either while the provider is in use", func() {
+		install(false)
+		consumer := consume(providerName + "-user")
+		requestDelete(provider)
+
+		reconcileProvider()
+
+		expectNothingRemoved()
+		ready := apimeta.FindStatusCondition(get(provider).Status.Conditions, status.ReadyCondition)
+		Expect(ready.Reason).To(Equal(status.DependentsRemainReason))
+		Expect(ready.Message).To(ContainSubstring(consumer.String()))
+	})
+
+	for _, annotation := range []string{
+		releasesv1alpha1.AnnotationForceProviderDelete, releasesv1alpha1.AnnotationForceDeleteOrphan,
+	} {
+		It("releases a provider with prune off on "+annotation+" and names the users", func() {
+			install(false)
+			consumer := consume(providerName + "-user")
+			requestDelete(provider)
+			reconcileProvider()
+			mi := get(provider)
+			mi.Annotations = map[string]string{annotation: "true"}
+			Expect(k8sClient.Update(ctx, mi)).To(Succeed())
+
+			reconcileProvider()
+
+			err := k8sClient.Get(ctx, provider, &releasesv1alpha1.ModuleInstance{})
+			Expect(apierrors.IsNotFound(err)).To(BeTrue())
+			expectNothingRemoved()
+			events := rec.withReason(status.ProviderForceDeletedReason)
+			Expect(events).To(HaveLen(1))
+			Expect(events[0].note).To(ContainSubstring(consumer.String()))
+		})
+	}
 
 	It("runs to the end when forced, releases the claim and names the users", func() {
 		install(true)
@@ -205,9 +275,8 @@ var _ = Describe("Deleting the instance of a provider", func() {
 		finish(true)
 	})
 
-	It("does not hold a provider with prune off, which removes nothing", func() {
+	It("releases a provider with prune off and no users at once", func() {
 		install(false)
-		consume(providerName + "-user")
 		requestDelete(provider)
 
 		reconcileProvider()

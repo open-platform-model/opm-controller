@@ -254,7 +254,8 @@ func deletionAnnotationSet() predicate.Predicate {
 }
 
 // demandEnded passes the events by which an instance can stop using a
-// provider: its deletion, and a change of the contracts it demands.
+// provider: the start and the end of its deletion, and a change of the
+// contracts it demands.
 func demandEnded() predicate.Predicate {
 	return predicate.Funcs{
 		CreateFunc:  func(event.CreateEvent) bool { return false },
@@ -266,7 +267,8 @@ func demandEnded() predicate.Predicate {
 			if !okOld || !okNew {
 				return true
 			}
-			return !slices.Equal(old.Status.RequiredContracts, cur.Status.RequiredContracts)
+			return old.DeletionTimestamp.IsZero() != cur.DeletionTimestamp.IsZero() ||
+				!slices.Equal(old.Status.RequiredContracts, cur.Status.RequiredContracts)
 		},
 	}
 }

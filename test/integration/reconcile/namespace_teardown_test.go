@@ -198,3 +198,50 @@ func managedStubLabels() map[string]string {
 		labels.ModuleInstanceUUID: stubInstanceUUID,
 	}
 }
+
+var _ = Describe("Deleting the namespace of a provider with prune off", func() {
+	It("does not hold, and names the users on the claim", func() {
+		const contract = "opmodel.dev/catalogs/example/traits/backup@v1alpha1"
+		ns := "teardown-keep-" + time.Now().Format("150405")
+		Expect(k8sClient.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}})).To(Succeed())
+		claim := storeClaim(ns+".app", "app", contract)
+		claim.Spec.ProviderRef.Namespace = ns
+		Expect(controllerutil.AddFinalizer(claim, providerclaim.FinalizerName)).To(BeTrue())
+		Expect(k8sClient.Update(ctx, claim)).To(Succeed())
+		consumer := demandContracts(ns+"-user", contract)
+		DeferCleanup(func() {
+			Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &releasesv1alpha1.ModuleInstance{
+				ObjectMeta: metav1.ObjectMeta{Name: consumer.Name, Namespace: consumer.Namespace},
+			}))).To(Succeed())
+			Expect(dropFinalizers(claim)).To(Succeed())
+			Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, claim))).To(Succeed())
+		})
+
+		mi := &releasesv1alpha1.ModuleInstance{
+			ObjectMeta: metav1.ObjectMeta{Name: "app", Namespace: ns, Finalizers: []string{opmreconcile.FinalizerName}},
+			Spec: releasesv1alpha1.ModuleInstanceSpec{
+				Module: releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
+			},
+		}
+		Expect(k8sClient.Create(ctx, mi)).To(Succeed())
+		mi.Status.Inventory = &releasesv1alpha1.Inventory{Count: 1, Entries: []releasesv1alpha1.InventoryEntry{{
+			Group: releasesv1alpha1.GroupVersion.Group, Kind: providerclaim.Kind, Name: claim.Name, Version: "v1alpha1",
+		}}}
+		Expect(k8sClient.Status().Update(ctx, mi)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}})).To(Succeed())
+		Expect(k8sClient.Delete(ctx, mi)).To(Succeed())
+
+		rec := &actionRecorder{}
+		params := reconcileParamsWithConfig()
+		params.EventRecorder = rec
+		nn := client.ObjectKeyFromObject(mi)
+		Expect(reconcileInstance(params, nn)).To(Succeed())
+
+		expectInstanceGone(nn)
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(claim), claim)).To(Succeed())
+		Expect(claim.DeletionTimestamp.IsZero()).To(BeTrue(), "prune off deletes nothing")
+		events := rec.withReason(status.ProviderForceDeletedReason)
+		Expect(events).To(HaveLen(1))
+		Expect(events[0].note).To(ContainSubstring(consumer.String()))
+	})
+})

@@ -263,13 +263,19 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 **A delete of a namespace with instances now finishes.** Before, the namespace stayed `Terminating` when an instance with `spec.prune: true` lost its ServiceAccount first. The controller needs two more rights for this: `get` on namespaces and `delete` on transformer registrations. `opm controller install` of the new version grants them. If you manage the controller's role yourself, add both; without them the controller behaves as before.
 
-**Deleting a provider that is in use now removes nothing.** When other instances use what a provider offers, a delete of the provider's instance keeps all of it. The instance shows `Ready` `False` with reason `DependentsRemain` and names those instances. Delete them first, and the provider then goes by itself. To delete it anyway:
+**A delete of a provider that is in use now waits.** When other instances use what a provider offers, a delete of the provider's instance keeps all of it, also when `spec.prune` is false. The instance shows `Ready` `False` with reason `DependentsRemain` and names those instances. Delete them first, and the provider then goes by itself. Before you upgrade, know these points:
+
+- Scripts, `kubectl delete --wait` and GitOps tools that prune wait on a held provider until its users are gone. Version 1.1.0 of the CLI and older run into their timeout and do not name the users.
+- Instances that CLI 1.0.x applied last are not seen as users until you apply them again. A ModulePackage that uses a provider is never seen.
+- Do not keep the force annotation below in Git: it switches this protection off.
+
+To delete a provider anyway:
 
 ```sh
 kubectl -n <namespace> annotate moduleinstance <name> opmodel.dev/force-provider-delete=true
 ```
 
-Before, the provider's software was removed at once and the delete then hung. Scripts that delete a provider before its users now wait.
+Before, the provider's software was removed at once and the delete then hung.
 
 ### Controller 1.0.6
 

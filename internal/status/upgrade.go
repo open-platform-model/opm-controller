@@ -76,6 +76,13 @@ func ProviderNamespaceDeletedNote(claim, namespace string, users []string) strin
 		"lose their provider (%s).", claim, namespace, len(users), upgradeNames(users))
 }
 
+// ProviderLostNote names the instances that lose their provider because its
+// instance is deleted on request.
+func ProviderLostNote(users []string) string {
+	return fmt.Sprintf("Provider deleted on request: %d module instance(s) lose their provider (%s).",
+		len(users), upgradeNames(users))
+}
+
 func upgradeNames(instances []string) string {
 	if len(instances) <= upgradeMaxNames {
 		return strings.Join(instances, ", ")

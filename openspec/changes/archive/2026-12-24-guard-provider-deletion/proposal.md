@@ -4,7 +4,7 @@ A provider module installs its software and a `TransformerRegistration` that nam
 
 ## What Changes
 
-- While other instances use its provider, the deletion of a ModuleInstance with `spec.prune: true` deletes nothing. It shows `Ready=False` with reason `DependentsRemain` and names them. It goes on by itself when the last one is gone.
+- While other instances use its provider, the deletion of a ModuleInstance deletes nothing and keeps the instance, also with `spec.prune` off. An instance that is being deleted itself is no user. It shows `Ready=False` with reason `DependentsRemain` and names them. It goes on by itself when the last one is gone.
 - The annotation `opmodel.dev/force-provider-delete: "true"` deletes it anyway. The claim is released, and a warning event names the instances that lose their provider.
 - The claim of a provider that is being deleted no longer counts that provider's own demand.
 
@@ -27,6 +27,7 @@ None.
 ### Modified Capabilities
 
 - `registration-removal-guard`: deleting a provider instance in use removes nothing unless forced.
+- `finalizer-and-deletion`: prune off does not release a provider in use.
 
 ## Impact
 
