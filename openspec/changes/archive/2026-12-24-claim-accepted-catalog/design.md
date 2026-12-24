@@ -14,7 +14,10 @@
 **Rationale**: the contract check needs no change, because the built platform's provider count still includes the contributed catalog. The deletion guard and the shrink guard keep reading `spec.provides`: the status records no contracts.
 
 ### An edit that moves to another catalog with the same contracts
-The old catalog stays in the platform while the edit is judged, so the check against the platform can count it as another provider and refuse the claim (`ContractSubscribed`). The claim then leaves the platform and is accepted at a later check. Keeping the provider through such a refusal belongs to the separate design of refused edits.
+**Context**: the old catalog stays in the platform while the edit is judged, so the provider count would count it as a second provider and refuse the claim (`ContractSubscribed`).
+**Explored**: skipping `status.acceptedCatalog`. Acceptance moves that field before the platform is rebuilt, so a claim judged again in that window (a provider instance event does this) would be refused.
+**Decision**: skip an entry that the held package identity names as a claim coordinate, that no other claim contributes and that `Platform.spec.registry` does not enable. If the Platform or the claims cannot be read, the verdict waits.
+**Rationale**: the identity says what the package took from claims, and the Platform spec says what stays. The rule also skips the catalog of a claim that was refused or deleted a moment ago, which is leaving too.
 
 ## Reconcile phases
 

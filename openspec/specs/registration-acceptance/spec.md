@@ -412,3 +412,22 @@ A claim that contributes a catalog to the platform SHALL hold that catalog again
 
 - **WHEN** an active claim's `spec.catalog` is changed, the edit is not yet judged, and a newer claim for the old catalog is judged
 - **THEN** the newer claim is refused with reason `DuplicateClaim`, naming the first claim
+
+### Requirement: A catalog that is leaving the platform is not another provider
+
+A catalog that the held platform package took from a claim, that no other claim contributes now and that the `Platform` does not subscribe with registration enabled, SHALL NOT count as a provider when a claim is judged: the next package does not carry it. So a claim can move to another catalog with the same contracts, another major included, without being refused against the catalog it leaves. An enabled subscription of that catalog keeps it on the platform, and it SHALL count.
+
+#### Scenario: A move to another catalog is accepted
+
+- **WHEN** an active claim's `spec.catalog` is changed to another catalog with the same contracts, and the platform package still takes the old catalog from the claim
+- **THEN** the claim is accepted at the first judgement, and stays accepted when judged again before the package is regenerated
+
+#### Scenario: An enabled subscription of the old catalog still conflicts
+
+- **WHEN** the old catalog is also an enabled entry of `Platform.spec.registry`
+- **THEN** the moved claim is refused with reason `ContractSubscribed`, naming the old catalog
+
+#### Scenario: A catalog another claim contributes still conflicts
+
+- **WHEN** another claim contributes the old catalog too
+- **THEN** the moved claim is refused with reason `ContractSubscribed`
