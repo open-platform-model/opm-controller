@@ -51,6 +51,8 @@ func TestKernelPackageRenderer_UnsupportedKind(t *testing.T) {
 	kind, result, err := r.Render(context.Background(), dir)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrUnsupportedKind)
+	assert.Contains(t, err.Error(), "expected a ModuleInstance")
+	assert.NotContains(t, err.Error(), "Kernel.")
 	assert.Empty(t, kind)
 	assert.Nil(t, result)
 }

@@ -96,6 +96,7 @@ func TestMarkSelfManagementRefused(t *testing.T) {
 	MarkModuleResolved(obj, "opmodel.dev/modules/opm_controller@v0")
 	MarkDrifted(obj, 2)
 	MarkReconciling(obj, "Progressing", "working")
+	conditions.MarkFalse(obj, ProviderClaimAcceptedCondition, DuplicateClaimReason, "%s", "refused")
 
 	MarkSelfManagementRefused(obj, "this ModuleInstance deploys the controller")
 
@@ -107,6 +108,7 @@ func TestMarkSelfManagementRefused(t *testing.T) {
 	assert.False(t, conditions.Has(obj, ReconcilingCondition))
 	assert.False(t, conditions.Has(obj, ModuleResolvedCondition))
 	assert.False(t, conditions.Has(obj, DriftedCondition))
+	assert.False(t, conditions.Has(obj, ProviderClaimAcceptedCondition))
 }
 
 func TestMarkNotReady(t *testing.T) {

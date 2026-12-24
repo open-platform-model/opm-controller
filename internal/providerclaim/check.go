@@ -32,6 +32,7 @@ import (
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
+	"github.com/open-platform-model/opm-controller/internal/render"
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
@@ -289,9 +290,10 @@ func (c *Check) judge(
 	cat, err := c.Sources.Catalogs.AcquireCatalogFromRegistry(ctx, claim.Catalog, claim.Version)
 	if err != nil {
 		if ctx.Err() != nil || registration.Transient(err) {
-			return registration.Verdict{}, fmt.Errorf("acquiring catalog %s at %s: %w", claim.Catalog, claim.Version, err)
+			return registration.Verdict{}, fmt.Errorf("acquiring catalog %s at %s: %w",
+				claim.Catalog, claim.Version, render.Explained(err, ""))
 		}
-		return registration.AcquisitionRefusal(claim, err), nil
+		return registration.AcquisitionRefusal(claim, render.Explained(err, "")), nil
 	}
 	requirements, err := registration.PlatformRequirements(generated.Dir)
 	if err != nil {

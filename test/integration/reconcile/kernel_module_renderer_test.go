@@ -241,7 +241,7 @@ var _ = Describe("KernelModuleRenderer Integration", func() {
 			}),
 		)
 
-		It("words a refused render with the first problem on the first line", func() {
+		It("words a refused render as findings, the first problem first", func() {
 			off := generatedPlatformStoreFor(k, registry, []platformmodule.Entry{
 				{Path: testCatalogPath(), Version: testCatalogVersion(), Enable: false},
 			}, kernel.SkewWarn)
@@ -253,7 +253,7 @@ var _ = Describe("KernelModuleRenderer Integration", func() {
 			_, err := renderer.RenderModule(ctx, "refused-hello", "default", hello.ModulePath, hello.Tag(), nil)
 
 			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(HavePrefix(`render refused: component "`))
+			Expect(err.Error()).To(HavePrefix(`components.hello: needs the resource "`))
 			Expect(err.Error()).NotTo(ContainSubstring("unresolved demand(s)"))
 		})
 
