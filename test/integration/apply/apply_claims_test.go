@@ -77,14 +77,12 @@ func applyClaim(rm *fluxssa.ResourceManager, name string) *corev1.PersistentVolu
 			Expect(apierrors.IsNotFound(err)).To(BeTrue())
 			return
 		}
-		left.Finalizers = nil
-		Expect(k8sClient.Update(ctx, &left)).To(Succeed())
+		Expect(dropFinalizers(&left)).To(Succeed())
 		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &left))).To(Succeed())
 	})
 
 	live := liveClaim(name)
-	live.Finalizers = nil
-	Expect(k8sClient.Update(ctx, live)).To(Succeed())
+	Expect(dropFinalizers(live)).To(Succeed())
 	return liveClaim(name)
 }
 
@@ -272,3 +270,10 @@ var _ = Describe("Apply with force and PersistentVolumeClaims", func() {
 		expectClaimKept(before)
 	})
 })
+
+// dropFinalizers removes the finalizers of an object with a merge patch. The
+// patch carries no resourceVersion, so it does not fail with a conflict when
+// the API server writes the object at the same time, as an update would.
+func dropFinalizers(obj client.Object) error {
+	return k8sClient.Patch(ctx, obj, client.RawPatch(types.MergePatchType, []byte(`{"metadata":{"finalizers":null}}`)))
+}
