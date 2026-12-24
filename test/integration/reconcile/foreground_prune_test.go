@@ -184,8 +184,7 @@ var _ = Describe("Stale prune with Foreground propagation", func() {
 			removeConfigMaps("fgp-config")
 			var current releasesv1alpha1.ModulePackage
 			Expect(k8sClient.Get(ctx, nn, &current)).To(Succeed())
-			current.Finalizers = nil
-			Expect(k8sClient.Update(ctx, &current)).To(Succeed())
+			Expect(dropFinalizers(&current)).To(Succeed())
 			Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &current))).To(Succeed())
 		})
 		Expect(reconcilePackage(withDeployment("fgp-config", "fgp-web"))).To(Equal(ctrl.Result{RequeueAfter: time.Second}),
