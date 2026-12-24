@@ -1403,6 +1403,7 @@ func handleDeletion(
 		// An object that carries either recorded identity is the instance's
 		// own. With none recorded the verdict is asked with no identity.
 		identities:      recordedIdentities(mi.Status.InstanceUUID, mi.Status.PreviousInstanceUUID),
+		provides:        true,
 		clearInventory:  func() { mi.Status.Inventory = nil },
 		patchStatus:     func(ctx context.Context) error { return patchDeletionStatus(ctx, patcher, mi) },
 		removeFinalizer: func(ctx context.Context) error { return removeFinalizer(ctx, params.Client, mi) },
@@ -1418,8 +1419,8 @@ func deletionSAMissingMessage(namespace, saName string) string {
 		"ServiceAccount %q not found; cannot prune owned resources during deletion. "+
 			"Recovery options: "+
 			"(1) Restore the ServiceAccount and its RBAC; "+
-			"(2) Set spec.prune=false on the release and delete again to orphan resources without prune; "+
-			"(3) Add annotation %q=%q to the release to remove the finalizer and leave resources behind "+
+			"(2) Set spec.prune=false on this object to remove the finalizer and leave the resources; "+
+			"(3) Add annotation %q=%q to this object to remove the finalizer and leave the resources "+
 			"(operator is responsible for cleanup).",
 		namespace+"/"+saName,
 		releasesv1alpha1.AnnotationForceDeleteOrphan,

@@ -244,6 +244,9 @@ func TestDeleteCallSitesAreClosed(t *testing.T) {
 	allowed := map[string]int{
 		"internal/apply/deletion.go": 1,
 		"internal/apply/claims.go":   2,
+		// The claim of an instance whose namespace is being deleted, with a
+		// UID precondition.
+		"internal/apply/registration.go": 1,
 	}
 	calls := findDeleteCalls(t, "./internal/...", "./cmd/...")
 
@@ -308,6 +311,8 @@ func TestWriteCallSitesAreClosed(t *testing.T) {
 		"internal/controller/platform_controller.go":                1,
 		"internal/controller/transformerregistration_controller.go": 1,
 		"internal/controller/transformerregistration_dependents.go": 1,
+		// The guard finalizer of a claim, on a forced provider deletion.
+		"internal/reconcile/providerdelete.go": 1,
 	}
 	calls := findWriteCalls(t, "./internal/...", "./cmd/...", "./api/...")
 

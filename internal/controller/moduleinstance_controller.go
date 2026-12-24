@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	fluxssa "github.com/fluxcd/pkg/ssa"
@@ -158,9 +159,12 @@ func (r *ModuleInstanceReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 // requeue (ADR-019).
 //
 // Watches:
-//   - ModuleInstance CRs (primary): a generation change, or the orphan
-//     annotation set on an instance that is being deleted
-//     (orphanAnnotationSet), which no generation change announces.
+//   - ModuleInstance CRs (primary): a generation change, or one of the
+//     deletion annotations set on an instance that is being deleted
+//     (deletionAnnotationSet), which no generation change announces.
+//   - ModuleInstance CRs (second): the deletion of an instance, or a change
+//     of its demanded contracts, re-enqueues the provider deletions that are
+//     held because instances use the provider (mapToHeldProviders).
 //   - Platform (cluster singleton) — an update re-enqueues the controller-managed,
 //     unsuspended ModuleInstances (moduleInstancePlatformIndex) via
 //     mapPlatformToModuleInstances only when a field they consume moves
@@ -198,12 +202,17 @@ func (r *ModuleInstanceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		WatchesRawSource(platformBuilt(r.ClaimSources.Store.Subscribe(), r.waitingForPlatform))
 	return b.
 		For(&releasesv1alpha1.ModuleInstance{}, builder.WithPredicates(
-			predicate.Or(predicate.GenerationChangedPredicate{}, orphanAnnotationSet(), reconcileRequested()),
+			predicate.Or(predicate.GenerationChangedPredicate{}, deletionAnnotationSet(), reconcileRequested()),
 		)).
 		Watches(
 			&releasesv1alpha1.Platform{},
 			handler.EnqueueRequestsFromMapFunc(r.mapPlatformToModuleInstances),
 			builder.WithPredicates(platformConsumedFieldsChanged()),
+		).
+		Watches(
+			&releasesv1alpha1.ModuleInstance{},
+			handler.EnqueueRequestsFromMapFunc(r.mapToHeldProviders),
+			builder.WithPredicates(demandEnded()),
 		).
 		Watches(
 			&corev1.ServiceAccount{},
@@ -222,26 +231,73 @@ func (r *ModuleInstanceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Complete(r)
 }
 
-// orphanAnnotationSet passes a ModuleInstance update only when the instance
-// is being deleted and its AnnotationForceDeleteOrphan annotation became
-// "true". A deletion stalled on a missing ServiceAccount reads that
-// annotation, and an annotation write does not move metadata.generation, so
-// without this predicate the release waits for the stalled recheck. Every
-// other annotation write stays filtered: reconciling on any of them would
-// render a healthy instance on each kubectl apply. Create, delete and generic
-// events pass, as they do under the generation predicate it is ORed with.
-func orphanAnnotationSet() predicate.Predicate {
-	set := func(obj client.Object) bool {
-		return obj.GetAnnotations()[releasesv1alpha1.AnnotationForceDeleteOrphan] == "true"
+// deletionAnnotationSet passes a ModuleInstance update only when the instance
+// is being deleted and one of the annotations a held deletion reads became
+// "true": AnnotationForceDeleteOrphan (a deletion stalled on a missing
+// ServiceAccount) or AnnotationForceProviderDelete (a deletion held because
+// other instances use the provider). An annotation write does not move
+// metadata.generation, so without this predicate the release waits for the
+// recheck. Every other annotation write stays filtered: reconciling on any of
+// them would render a healthy instance on each kubectl apply. Create, delete
+// and generic events pass, as they do under the generation predicate it is
+// ORed with.
+func deletionAnnotationSet() predicate.Predicate {
+	set := func(old, cur client.Object, key string) bool {
+		return cur.GetAnnotations()[key] == "true" && old.GetAnnotations()[key] != "true"
 	}
 	return predicate.Funcs{
 		UpdateFunc: func(e event.UpdateEvent) bool {
-			if e.ObjectOld == nil || e.ObjectNew == nil {
+			if e.ObjectOld == nil || e.ObjectNew == nil || e.ObjectNew.GetDeletionTimestamp().IsZero() {
 				return false
 			}
-			return !e.ObjectNew.GetDeletionTimestamp().IsZero() && set(e.ObjectNew) && !set(e.ObjectOld)
+			return set(e.ObjectOld, e.ObjectNew, releasesv1alpha1.AnnotationForceDeleteOrphan) ||
+				set(e.ObjectOld, e.ObjectNew, releasesv1alpha1.AnnotationForceProviderDelete)
 		},
 	}
+}
+
+// demandEnded passes the events by which an instance can stop using a
+// provider: the start and the end of its deletion, and a change of the
+// contracts it demands.
+func demandEnded() predicate.Predicate {
+	return predicate.Funcs{
+		CreateFunc:  func(event.CreateEvent) bool { return false },
+		GenericFunc: func(event.GenericEvent) bool { return false },
+		DeleteFunc:  func(event.DeleteEvent) bool { return true },
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			old, okOld := e.ObjectOld.(*releasesv1alpha1.ModuleInstance)
+			cur, okNew := e.ObjectNew.(*releasesv1alpha1.ModuleInstance)
+			if !okOld || !okNew {
+				return true
+			}
+			return old.DeletionTimestamp.IsZero() != cur.DeletionTimestamp.IsZero() ||
+				!slices.Equal(old.Status.RequiredContracts, cur.Status.RequiredContracts)
+		},
+	}
+}
+
+// mapToHeldProviders enqueues the deletions held because other instances use
+// the provider (Ready=False with DependentsRemain on a deleting instance).
+// Which instance the event is about does not matter: the list is short, and
+// each recheck counts the users again without a render.
+func (r *ModuleInstanceReconciler) mapToHeldProviders(ctx context.Context, _ client.Object) []reconcile.Request {
+	var list releasesv1alpha1.ModuleInstanceList
+	if err := r.List(ctx, &list); err != nil {
+		logf.FromContext(ctx).Error(err, "Failed to list ModuleInstances for held provider deletions")
+		return nil
+	}
+	var reqs []reconcile.Request
+	for i := range list.Items {
+		mi := &list.Items[i]
+		ready := apimeta.FindStatusCondition(mi.Status.Conditions, status.ReadyCondition)
+		if mi.DeletionTimestamp.IsZero() || ready == nil || ready.Reason != status.DependentsRemainReason {
+			continue
+		}
+		reqs = append(reqs, reconcile.Request{
+			NamespacedName: types.NamespacedName{Name: mi.Name, Namespace: mi.Namespace},
+		})
+	}
+	return reqs
 }
 
 // serviceAccountCreated passes only the creation of a ServiceAccount: that is

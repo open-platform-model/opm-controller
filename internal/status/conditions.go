@@ -261,6 +261,10 @@ const (
 	// depend on it — so they report it under one reason.
 	DependentsRemainReason = "DependentsRemain"
 
+	// ProviderForceDeletedReason: an event only. A provider was deleted on
+	// request while other instances still used it.
+	ProviderForceDeletedReason = "ProviderForceDeleted"
+
 	// ProviderUpgradeRefusedReason: the claim the instance's new render holds
 	// would be refused, and other instances would lose their provider with
 	// it. Nothing of the render is applied.

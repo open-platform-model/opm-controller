@@ -261,6 +261,22 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 ### Controller 1.1.0
 
+**A delete of a namespace with instances now finishes.** Before, the namespace stayed `Terminating` when an instance with `spec.prune: true` lost its ServiceAccount first. The controller needs two more rights for this: `get` on namespaces and `delete` on transformer registrations. `opm controller install` of the new version grants them. If you manage the controller's role yourself, add both; without them the controller behaves as before.
+
+**A delete of a provider that is in use now waits.** When other instances use what a provider offers, a delete of the provider's instance keeps all of it, also when `spec.prune` is false. The instance shows `Ready` `False` with reason `DependentsRemain` and names those instances. Delete them first, and the provider then goes by itself. Before you upgrade, know these points:
+
+- Scripts, `kubectl delete --wait` and GitOps tools that prune wait on a held provider until its users are gone. Version 1.1.0 of the CLI and older run into their timeout and do not name the users.
+- Instances that CLI 1.0.x applied last are not seen as users until you apply them again. A ModulePackage that uses a provider is never seen.
+- Do not keep the force annotation below in Git: it switches this protection off.
+
+To delete a provider anyway:
+
+```sh
+kubectl -n <namespace> annotate moduleinstance <name> opmodel.dev/force-provider-delete=true
+```
+
+Before, the provider's software was removed at once and the delete then hung.
+
 **An instance with a missing ServiceAccount is no longer `Ready`.** When the ServiceAccount of an instance or a package does not exist, it shows `Ready` `False` with reason `ImpersonationFailed`, also when nothing changed. Before, it could stay `Ready` `True`. After the upgrade, check for such instances and create the ServiceAccount they name.
 
 You can now start a retry: give the annotation `opmodel.dev/reconcile-requested-at` a new value. `opm controller install` updates the custom resource definitions that it needs.

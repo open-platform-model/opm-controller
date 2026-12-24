@@ -28,6 +28,12 @@ import (
 // the literal string "true" is treated as absent.
 const AnnotationForceDeleteOrphan = "opm.dev/force-delete-orphan"
 
+// AnnotationForceProviderDelete is the ModuleInstance annotation that, when
+// set to "true", deletes a provider that other instances still use. Without
+// it the deletion of such a provider removes nothing until they are gone. Any
+// value other than the literal string "true" is treated as absent.
+const AnnotationForceProviderDelete = "opmodel.dev/force-provider-delete"
+
 // AnnotationReconcileRequestedAt asks for a reconcile now: each new value of
 // the annotation starts one, also while the object waits for a retry. Any
 // value works, such as the current time. ModuleInstance and ModulePackage

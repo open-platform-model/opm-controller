@@ -73,7 +73,7 @@ var _ = Describe("ModuleInstance primary watch predicate", func() {
 
 	// The predicate the controller installs on For().
 	primary := func() predicate.Predicate {
-		return predicate.Or(predicate.GenerationChangedPredicate{}, orphanAnnotationSet())
+		return predicate.Or(predicate.GenerationChangedPredicate{}, deletionAnnotationSet())
 	}
 
 	DescribeTable("passes an update",
@@ -107,8 +107,8 @@ var _ = Describe("ModuleInstance primary watch predicate", func() {
 	})
 
 	It("does not pass an update with a missing object", func() {
-		Expect(orphanAnnotationSet().Update(event.UpdateEvent{ObjectNew: wakeInstance(true)})).To(BeFalse())
-		Expect(orphanAnnotationSet().Update(event.UpdateEvent{ObjectOld: wakeInstance(true)})).To(BeFalse())
+		Expect(deletionAnnotationSet().Update(event.UpdateEvent{ObjectNew: wakeInstance(true)})).To(BeFalse())
+		Expect(deletionAnnotationSet().Update(event.UpdateEvent{ObjectOld: wakeInstance(true)})).To(BeFalse())
 	})
 })
 
@@ -217,6 +217,57 @@ var _ = Describe("ServiceAccount watch", func() {
 		))
 		Expect(r.mapServiceAccountToModuleInstances(context.Background(), created("deploy-sa"))).To(ConsistOf(
 			request("explicit"),
+		))
+	})
+})
+
+var _ = Describe("Held provider deletion watches", func() {
+	const contract = "opmodel.dev/catalogs/example/traits/backup@v1alpha1"
+
+	heldOn := func(reason string) func(*releasesv1alpha1.ModuleInstance) {
+		return func(mi *releasesv1alpha1.ModuleInstance) {
+			apimeta.SetStatusCondition(&mi.Status.Conditions, metav1.Condition{
+				Type: status.ReadyCondition, Status: metav1.ConditionFalse, Reason: reason, Message: "held",
+			})
+		}
+	}
+	named := func(name string) func(*releasesv1alpha1.ModuleInstance) {
+		return func(mi *releasesv1alpha1.ModuleInstance) { mi.Name = name }
+	}
+	demanding := func(mi *releasesv1alpha1.ModuleInstance) { mi.Status.RequiredContracts = []string{contract} }
+
+	It("wakes a deleting instance when the force annotation is set", func() {
+		primary := predicate.Or(predicate.GenerationChangedPredicate{}, deletionAnnotationSet())
+		forced := withAnnotation(releasesv1alpha1.AnnotationForceProviderDelete, "true")
+		Expect(primary.Update(event.UpdateEvent{
+			ObjectOld: wakeInstance(true), ObjectNew: wakeInstance(true, forced),
+		})).To(BeTrue())
+		Expect(primary.Update(event.UpdateEvent{
+			ObjectOld: wakeInstance(false), ObjectNew: wakeInstance(false, forced),
+		})).To(BeFalse())
+	})
+
+	It("passes the events by which an instance stops using a provider", func() {
+		p := demandEnded()
+		using, done := wakeInstance(false, demanding), wakeInstance(false)
+		Expect(p.Delete(event.DeleteEvent{Object: using})).To(BeTrue())
+		Expect(p.Update(event.UpdateEvent{ObjectOld: using, ObjectNew: done})).To(BeTrue())
+		Expect(p.Update(event.UpdateEvent{ObjectOld: using, ObjectNew: wakeInstance(true, demanding)})).To(BeTrue())
+		Expect(p.Update(event.UpdateEvent{ObjectOld: using, ObjectNew: using})).To(BeFalse())
+		Expect(p.Create(event.CreateEvent{Object: using})).To(BeFalse())
+		Expect(p.Generic(event.GenericEvent{Object: using})).To(BeFalse())
+	})
+
+	It("enqueues only the deletions held for their users", func() {
+		c := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(
+			wakeInstance(true, named("held"), heldOn(status.DependentsRemainReason)),
+			wakeInstance(true, named("waiting"), heldOn(status.DeletionInProgressReason)),
+			wakeInstance(false, named("upgrade-blocked"), heldOn(status.DependentsRemainReason)),
+		).Build()
+		r := &ModuleInstanceReconciler{Client: c, Scheme: scheme.Scheme}
+
+		Expect(r.mapToHeldProviders(context.Background(), wakeInstance(false))).To(ConsistOf(
+			reconcile.Request{NamespacedName: types.NamespacedName{Namespace: wakeNamespace, Name: "held"}},
 		))
 	})
 })

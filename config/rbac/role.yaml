@@ -14,6 +14,12 @@ rules:
 - apiGroups:
   - ""
   resources:
+  - namespaces
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resources:
   - serviceaccounts
   verbs:
   - get
@@ -73,6 +79,7 @@ rules:
   resources:
   - transformerregistrations
   verbs:
+  - delete
   - get
   - list
   - patch

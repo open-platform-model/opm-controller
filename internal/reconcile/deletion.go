@@ -103,6 +103,12 @@ type deletionTarget struct {
 	// instance identities, most recent first.
 	entries    []releasesv1alpha1.InventoryEntry
 	identities []string
+	// provides says that the object can be the provider of a claim: a
+	// ModuleInstance. A claim names no other kind as its provider.
+	provides bool
+	// terminating says that the object's namespace is being deleted: entries
+	// then holds only what lies outside it.
+	terminating bool
 
 	clearInventory  func()
 	patchStatus     func(context.Context) error
@@ -195,12 +201,31 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 
 	policy := lifecycle.Policy{
 		Prune:       t.prune,
-		ForceOrphan: t.obj.GetAnnotations()[releasesv1alpha1.AnnotationForceDeleteOrphan] == "true",
+		ForceOrphan: annotationOn(t.obj, releasesv1alpha1.AnnotationForceDeleteOrphan),
 	}
 	planned, claims := apply.SplitKeptClaims(t.entries, t.deleteData)
 	// firstPlan is the first plan as RunDeletion builds it. It is asked the
 	// verdicts that need no run; a later plan exists only after a run.
 	firstPlan := lifecycle.NewDeletionPlan(libraryEntries(planned), policy, firstIdentity(t.identities))
+
+	// A provider in use is deleted only on request. Judged before anything,
+	// also with prune off: its claim would outlive its instance and be
+	// refused, and the users would lose the provider all the same.
+	providers, users, err := providerUsers(ctx, env, t)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	forced := forcesProviderDelete(t.obj)
+	// With the record of a wait every delete has been sent already.
+	if len(users) > 0 && recorded == "" {
+		hold, err := judgeProviderDelete(ctx, env, t, providers, users)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		if hold {
+			return holdProviderDeletion(ctx, env, t, users)
+		}
+	}
 
 	// Asked as an available identity: these two verdicts come before the
 	// identity, so nothing is impersonated for them.
@@ -211,6 +236,30 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 			log.Info("Prune disabled, orphaning managed resources on deletion")
 		}
 		return releaseFinalizer(ctx, t)
+	}
+
+	namespace := t.obj.GetNamespace()
+	terminating, err := namespaceTerminating(ctx, env, namespace, recorded)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if terminating {
+		outside := outsideNamespace(env.client, t.entries, namespace)
+		if t.provides {
+			if outside, err = removeClaimsAsSelf(ctx, env, t, outside); err != nil {
+				return ctrl.Result{}, err
+			}
+		}
+		t.terminating, t.entries, t.provides = true, outside, false
+		planned, claims = apply.SplitKeptClaims(t.entries, t.deleteData)
+		firstPlan = lifecycle.NewDeletionPlan(libraryEntries(planned), policy, firstIdentity(t.identities))
+		if unreadSteps(firstPlan) == 0 {
+			// The namespace takes no new events, so the log names what is
+			// kept by rule.
+			log.Info("The namespace is being deleted and nothing outside it has to be removed; releasing",
+				"leftInCluster", status.EntryNames(t.entries))
+			return releaseFinalizer(ctx, t)
+		}
 	}
 
 	identity := resolveDeletingIdentity(ctx, env, t)
@@ -227,6 +276,11 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 		apply.PruneOptions{DeleteData: t.deleteData})
 	if err != nil {
 		return ctrl.Result{}, err
+	}
+	if forced {
+		if err := releaseForcedClaims(ctx, env, t, providers); err != nil {
+			return ctrl.Result{}, err
+		}
 	}
 	verdict := holdVerdict(cleanup.Deletion)
 	if !verdict.Release {
@@ -628,14 +682,22 @@ func actOnLostIdentity(
 			"serviceAccount", identity.name,
 			"serviceAccountSource", identity.source,
 			"annotation", releasesv1alpha1.AnnotationForceDeleteOrphan)
-		return stallDeletion(ctx, env, t, status.DeletionSAMissingReason,
-			deletionSAMissingMessage(namespace, identity.name), "DeletionSAMissing stall")
+		msg := deletionSAMissingMessage(namespace, identity.name)
+		if t.terminating {
+			msg = status.NamespaceTeardownHeldNote(namespace, t.entries,
+				fmt.Sprintf("ServiceAccount %q not found", identity.namespaced(namespace)), true)
+		}
+		return stallDeletion(ctx, env, t, status.DeletionSAMissingReason, msg, "DeletionSAMissing stall")
 	}
 
 	log.Error(identity.err, "Impersonation failed during deletion cleanup",
 		"serviceAccount", identity.name,
 		"serviceAccountSource", identity.source)
-	return stallDeletion(ctx, env, t, status.ImpersonationFailedReason, identity.err.Error(), "ImpersonationFailed stall")
+	msg := identity.err.Error()
+	if t.terminating {
+		msg = status.NamespaceTeardownHeldNote(namespace, t.entries, cutCause(msg), false)
+	}
+	return stallDeletion(ctx, env, t, status.ImpersonationFailedReason, msg, "ImpersonationFailed stall")
 }
 
 // actOnHold acts on a hold verdict of a cleanup that ran its plans.
@@ -657,7 +719,11 @@ func actOnHold(
 		log.Error(err, "Impersonation denied during deletion cleanup",
 			"serviceAccount", identity.name,
 			"serviceAccountSource", identity.source)
-		return stallDeletion(ctx, env, t, status.ImpersonationFailedReason, err.Error(), "Forbidden deletion prune")
+		msg := err.Error()
+		if t.terminating {
+			msg = status.NamespaceTeardownHeldNote(t.obj.GetNamespace(), t.entries, cutCause(msg), false)
+		}
+		return stallDeletion(ctx, env, t, status.ImpersonationFailedReason, msg, "Forbidden deletion prune")
 	}
 	log.Error(err, "Partial failure during deletion cleanup, retaining finalizer")
 	return ctrl.Result{}, err
