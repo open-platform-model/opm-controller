@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.1.0](https://github.com/open-platform-model/opm-controller/compare/v1.0.6...v1.1.0) (2026-12-24)
+
+
+### Features
+
+* **controller:** keep a provider while instances use it ([#473](https://github.com/open-platform-model/opm-controller/issues/473)) ([4098bd0](https://github.com/open-platform-model/opm-controller/commit/4098bd046202902e11d273242ef53db2af999cbd))
+* **controller:** let a deleted namespace go ([#475](https://github.com/open-platform-model/opm-controller/issues/475)) ([1c267a2](https://github.com/open-platform-model/opm-controller/commit/1c267a212b28b017f7a01d6f804d6839a3b11490))
+* **controller:** retry sooner and on request ([#476](https://github.com/open-platform-model/opm-controller/issues/476)) ([f654b0f](https://github.com/open-platform-model/opm-controller/commit/f654b0f7df60ee81c89b728678e8568f137ec5fb))
+
+
+### Bug Fixes
+
+* **deps:** bump library to v1.2.0 and opm CLI to v1.1.0 ([#472](https://github.com/open-platform-model/opm-controller/issues/472)) ([3e29ce9](https://github.com/open-platform-model/opm-controller/commit/3e29ce99803d46d309faf9bfee8712fcc1cb3503))
+
 ## [1.0.6](https://github.com/open-platform-model/opm-controller/compare/v1.0.5...v1.0.6) (2026-12-24)
 
 
