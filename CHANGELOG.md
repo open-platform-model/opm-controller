@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.6](https://github.com/open-platform-model/opm-controller/compare/v1.0.5...v1.0.6) (2026-12-24)
+
+
+### Bug Fixes
+
+* **controller:** check a provider upgrade before anything is applied ([#458](https://github.com/open-platform-model/opm-controller/issues/458)) ([1c216b7](https://github.com/open-platform-model/opm-controller/commit/1c216b7fa736f861c1ec8f62bf53b70946813456))
+* **deps:** bump library to v1.1.0 and opm CLI to v1.0.5 ([#456](https://github.com/open-platform-model/opm-controller/issues/456)) ([3d5aeb9](https://github.com/open-platform-model/opm-controller/commit/3d5aeb94a77eee1df6f234cfb887b96d960d9f65))
+
 ## [1.0.5](https://github.com/open-platform-model/opm-controller/compare/v1.0.4...v1.0.5) (2026-12-24)
 
 
