@@ -9,6 +9,7 @@ import (
 	"github.com/open-platform-model/library/opm/registration"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -84,13 +85,13 @@ func providerUsers(ctx context.Context, env deletionEnv, t deletionTarget) ([]he
 
 // orphanOverrides reports whether the force-delete-orphan annotation releases
 // this provider as it does without users: with prune off nothing is deleted
-// anyway, and otherwise the annotation counts only when the deleting identity
-// is unavailable.
-func orphanOverrides(ctx context.Context, env deletionEnv, t deletionTarget) bool {
+// anyway, and otherwise the annotation counts only when the ServiceAccount is
+// gone. A ServiceAccount that only could not be read holds the deletion.
+func orphanOverrides(t deletionTarget, deleting func() identityState) bool {
 	if !annotationOn(t.obj, releasesv1alpha1.AnnotationForceDeleteOrphan) {
 		return false
 	}
-	return !t.prune || resolveDeletingIdentity(ctx, env, t).client == nil
+	return !t.prune || deleting().gone
 }
 
 // reportProviderLost names, in a warning event, the instances that lose their
@@ -105,13 +106,17 @@ func reportProviderLost(env deletionEnv, t deletionTarget, users []string) {
 // deletion that goes on although nothing else would name them.
 func judgeProviderDelete(
 	ctx context.Context, env deletionEnv, t deletionTarget, claims []heldClaim, users []string,
+	deleting func() identityState,
 ) (bool, error) {
 	forced := forcesProviderDelete(t.obj)
-	if forced && t.prune {
+	switch {
+	case orphanOverrides(t, deleting):
+		reportProviderLost(env, t, users)
+		return false, nil
+	case forced && t.prune:
 		// Reported when the claim is released.
 		return false, nil
-	}
-	if forced || orphanOverrides(ctx, env, t) {
+	case forced:
 		reportProviderLost(env, t, users)
 		return false, nil
 	}
@@ -156,9 +161,10 @@ func readClaim(ctx context.Context, env deletionEnv, name string) (*releasesv1al
 }
 
 // otherInstances reads the demand of every ModuleInstance but self and those
-// that are being deleted: an instance on its way out holds no provider, so
-// that a provider, its users and their ServiceAccount can be deleted together.
-// The claim's own guard still counts it until it is gone.
+// whose deletion is under way: an instance on its way out holds no provider,
+// so that a provider, its users and their ServiceAccount can be deleted
+// together. One whose own deletion is held for its users still runs and
+// counts. The claim's own guard counts every instance until it is gone.
 func otherInstances(ctx context.Context, reader client.Reader, self client.ObjectKey) ([]registration.Instance, error) {
 	var list releasesv1alpha1.ModuleInstanceList
 	if err := reader.List(ctx, &list); err != nil {
@@ -167,7 +173,7 @@ func otherInstances(ctx context.Context, reader client.Reader, self client.Objec
 	instances := make([]registration.Instance, 0, len(list.Items))
 	for i := range list.Items {
 		mi := &list.Items[i]
-		if client.ObjectKeyFromObject(mi) == self || !mi.DeletionTimestamp.IsZero() {
+		if client.ObjectKeyFromObject(mi) == self || onItsWayOut(mi) {
 			continue
 		}
 		instances = append(instances, registration.Instance{
@@ -176,6 +182,16 @@ func otherInstances(ctx context.Context, reader client.Reader, self client.Objec
 		})
 	}
 	return instances, nil
+}
+
+// onItsWayOut reports whether mi is being deleted and that deletion is not
+// held because instances use mi as their provider.
+func onItsWayOut(mi *releasesv1alpha1.ModuleInstance) bool {
+	if mi.DeletionTimestamp.IsZero() {
+		return false
+	}
+	ready := apimeta.FindStatusCondition(mi.Status.Conditions, status.ReadyCondition)
+	return ready == nil || ready.Reason != status.DependentsRemainReason
 }
 
 // usersOf joins the users of every claim, each once, in name order.
@@ -211,8 +227,13 @@ func holdProviderDeletion(ctx context.Context, env deletionEnv, t deletionTarget
 	return ctrl.Result{RequeueAfter: env.wait.MaxRecheck}, nil
 }
 
-// registrationUsers names the instances that demand a contract of the claim.
+// registrationUsers names the instances that use the claim. Only a claim that
+// gives the platform a catalog has users: a refused one, such as a claim
+// another provider replaced, gives nothing they could lose.
 func registrationUsers(claim *releasesv1alpha1.TransformerRegistration, instances []registration.Instance) []string {
+	if _, contributes := providerclaim.Contribution(claim); !contributes {
+		return nil
+	}
 	return registration.Stranded(claim.Spec.Provides, instances).Instances
 }
 

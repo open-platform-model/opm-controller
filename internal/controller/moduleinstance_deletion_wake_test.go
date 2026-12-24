@@ -258,6 +258,14 @@ var _ = Describe("Held provider deletion watches", func() {
 		Expect(p.Generic(event.GenericEvent{Object: using})).To(BeFalse())
 	})
 
+	It("passes the update by which a held deletion starts", func() {
+		p := demandEnded()
+		held := wakeInstance(true, demanding, heldOn(status.DependentsRemainReason))
+		started := wakeInstance(true, demanding, heldOn(status.DeletionInProgressReason))
+		Expect(p.Update(event.UpdateEvent{ObjectOld: held, ObjectNew: started})).To(BeTrue())
+		Expect(p.Update(event.UpdateEvent{ObjectOld: started, ObjectNew: started})).To(BeFalse())
+	})
+
 	It("enqueues only the deletions held for their users", func() {
 		c := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(
 			wakeInstance(true, named("held"), heldOn(status.DependentsRemainReason)),
