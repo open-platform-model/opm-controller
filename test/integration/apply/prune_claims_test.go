@@ -59,8 +59,7 @@ func createClaim(name string, lbls map[string]string) {
 			Expect(apierrors.IsNotFound(err)).To(BeTrue())
 			return
 		}
-		live.Finalizers = nil
-		Expect(k8sClient.Update(ctx, &live)).To(Succeed())
+		Expect(dropFinalizers(&live)).To(Succeed())
 		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &live))).To(Succeed())
 	})
 }

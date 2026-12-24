@@ -107,8 +107,7 @@ var _ = Describe("Instance identities of a ModulePackage", func() {
 			Expect(apierrors.IsNotFound(err)).To(BeTrue())
 			return
 		}
-		pkg.Finalizers = nil
-		Expect(k8sClient.Update(ctx, &pkg)).To(Succeed())
+		Expect(dropFinalizers(&pkg)).To(Succeed())
 		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &pkg))).To(Succeed())
 	}
 

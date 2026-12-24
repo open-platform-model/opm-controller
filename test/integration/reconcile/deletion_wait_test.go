@@ -106,8 +106,7 @@ func (s *waitSubject) forceRemove() {
 	if obj == nil {
 		return
 	}
-	obj.SetFinalizers(nil)
-	Expect(k8sClient.Update(ctx, obj)).To(Succeed())
+	Expect(dropFinalizers(obj)).To(Succeed())
 	Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, obj))).To(Succeed())
 }
 
