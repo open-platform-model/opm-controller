@@ -23,6 +23,8 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/open-platform-model/library/opm/helper/platformmodule"
+	"github.com/open-platform-model/library/opm/platform"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/events"
@@ -60,6 +62,17 @@ func deferJudgement(ctx context.Context, name string) releasesv1alpha1.Transform
 		Store:         platformstore.NewStore(),
 	}
 	return judge(ctx, r, name)
+}
+
+// holdPackage puts a generated package into the reconciler's store: the given
+// built platform, under an identity that names the claim coordinates it took.
+func holdPackage(r *TransformerRegistrationReconciler, p *platform.Platform, claims ...platformstore.ClaimCoordinate) {
+	GinkgoHelper()
+	r.Store.SetGenerated(platformstore.Generated{
+		Identity: platformstore.NewPackageIdentity(1, claims),
+		Dir:      platformDirWith(map[string]string{"opmodel.dev/core@v1": "v1.0.0"}),
+		Platform: p,
+	})
 }
 
 // storedAcceptedBuild reads status.acceptedCatalog as the API server holds it,
@@ -172,6 +185,98 @@ var _ = Describe("TransformerRegistration: the build of the last acceptance", fu
 		Expect(judged.Status.Accepted).To(BeFalse())
 		Expect(readyOf(judged).Reason).To(Equal(status.DuplicateClaimReason))
 		Expect(readyOf(judged).Message).To(ContainSubstring(accepted.Name))
+	})
+
+	Context("moved to another catalog with the same contracts", func() {
+		var target string
+
+		// judgeAgainstHeld judges the claim against a platform whose package
+		// still takes the accepted build from the claim, beside the given
+		// further providers of the contract.
+		judgeAgainstHeld := func(further ...string) releasesv1alpha1.TransformerRegistration {
+			GinkgoHelper()
+			byEntry := map[string][]string{catalog: {contract}}
+			for _, entry := range further {
+				byEntry[entry] = []string{contract}
+			}
+			r := acceptanceReconciler(&stubCatalogs{cat: providerCatalog(contract)})
+			holdPackage(r, platformProviding(byEntry),
+				platformstore.ClaimCoordinate{Catalog: catalog, Version: "1.0.0"})
+			return judge(ctx, r, accepted.Name)
+		}
+
+		subscribe := func(enable bool) {
+			GinkgoHelper()
+			plat := &releasesv1alpha1.Platform{
+				ObjectMeta: metav1.ObjectMeta{Name: platformSingletonName},
+				Spec: releasesv1alpha1.PlatformSpec{
+					Type: "kubernetes",
+					Registry: map[string]releasesv1alpha1.Subscription{
+						catalog: {Version: "1.0.0", Enable: &enable},
+					},
+				},
+			}
+			Expect(k8sClient.Create(ctx, plat)).To(Succeed())
+			DeferCleanup(deletePlatform)
+		}
+
+		BeforeEach(func() {
+			target = claimCatalogFor(namespace + "-next")
+			editClaim(ctx, accepted.Name, func(s *releasesv1alpha1.TransformerRegistrationSpec) {
+				s.Catalog = target
+			})
+		})
+
+		It("is accepted at the first judgement, and stays so before the platform is rebuilt", func() {
+			for range 2 {
+				judged := judgeAgainstHeld()
+				Expect(judged.Status.Accepted).To(BeTrue())
+				Expect(storedAcceptedBuild(ctx, accepted.Name)).To(HaveKeyWithValue("catalog", target))
+			}
+		})
+
+		It("is accepted when the subscription of the old catalog is disabled", func() {
+			subscribe(false)
+			Expect(judgeAgainstHeld().Status.Accepted).To(BeTrue())
+		})
+
+		It("is refused when the old catalog is also an enabled subscription", func() {
+			subscribe(true)
+			judged := judgeAgainstHeld()
+			Expect(judged.Status.Accepted).To(BeFalse())
+			Expect(readyOf(judged).Reason).To(Equal(status.ContractSubscribedReason))
+			Expect(readyOf(judged).Message).To(ContainSubstring(catalog))
+		})
+
+		It("is refused when another entry provides the contract", func() {
+			other := claimCatalogFor(namespace + "-other")
+			judged := judgeAgainstHeld(other)
+			Expect(readyOf(judged).Reason).To(Equal(status.ContractSubscribedReason))
+			Expect(readyOf(judged).Message).To(ContainSubstring(other))
+		})
+
+		It("is refused when another claim contributes the old catalog too", func() {
+			second := storeActiveClaim(namespace+".second", catalog, "1.0.0")
+			DeferCleanup(func() { Expect(k8sClient.Delete(ctx, second)).To(Succeed()) })
+
+			judged := judgeAgainstHeld()
+			Expect(readyOf(judged).Reason).To(Equal(status.ContractSubscribedReason))
+			Expect(readyOf(judged).Message).To(ContainSubstring(catalog))
+		})
+	})
+
+	It("is refused an edit that needs a newer shared catalog than the platform has", func() {
+		edited := editClaim(ctx, accepted.Name, newVersion)
+		expectPlatformBuild(edited, catalog, "1.0.0")
+
+		r := buildCompatReconciler(
+			requiringCatalog(map[string]string{"opmodel.dev/catalogs/opm@v4": "v4.2.0"}, contract),
+			map[string]string{"opmodel.dev/catalogs/opm@v4": "v4.1.0"})
+		judged := judge(ctx, r, accepted.Name)
+
+		Expect(judged.Status.Accepted).To(BeFalse())
+		Expect(readyOf(judged).Reason).To(Equal(status.BuildIncompatibleReason))
+		Expect(storedAcceptedBuild(ctx, accepted.Name)).To(BeNil())
 	})
 
 	It("is read from the spec on a claim accepted before it was recorded", func() {
