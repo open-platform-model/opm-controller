@@ -182,24 +182,10 @@ func listMessages(head string, all []string) string {
 	return b.String()
 }
 
-// unprunedMaxNames is the most objects an UnprunedNote names.
-const unprunedMaxNames = 10
-
 // UnprunedNote is the note of a LeftBehind event for the objects that left the
-// render while spec.prune is off.
+// render while spec.prune is off. No object is read for it, so one that is
+// gone already, such as a finished Job, is named too.
 func UnprunedNote(entries []releasesv1alpha1.InventoryEntry) string {
-	names := make([]string, 0, unprunedMaxNames)
-	for _, entry := range entries[:min(len(entries), unprunedMaxNames)] {
-		name := entry.Name
-		if entry.Namespace != "" {
-			name = entry.Namespace + "/" + name
-		}
-		names = append(names, entry.Kind+"/"+name)
-	}
-	list := strings.Join(names, ", ")
-	if more := len(entries) - len(names); more > 0 {
-		list = fmt.Sprintf("%s and %d more", list, more)
-	}
-	return fmt.Sprintf("Left %d object(s) in the cluster that are no longer rendered, because spec.prune is off; "+
-		"they are no longer tracked: %s", len(entries), list)
+	return fmt.Sprintf("%d object(s) are no longer rendered and may still be in the cluster: spec.prune is off, "+
+		"and they are no longer tracked: %s", len(entries), EntryNames(entries))
 }

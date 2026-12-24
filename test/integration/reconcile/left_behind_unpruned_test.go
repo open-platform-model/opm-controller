@@ -44,6 +44,7 @@ var _ = Describe("Objects that leave the render while prune is off", func() {
 			Expect(events[0].eventType).To(Equal(corev1.EventTypeNormal))
 			Expect(events[0].note).To(ContainSubstring("ConfigMap/" + namespace + "/" + drop))
 			Expect(events[0].note).NotTo(ContainSubstring(keep))
+			Expect(events[0].note).To(ContainSubstring("may still be in the cluster"))
 			Expect(configMapExists(drop)).To(BeTrue())
 
 			s.apply(renderOf([]string{keep}, nil))

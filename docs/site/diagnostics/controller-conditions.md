@@ -82,11 +82,11 @@ A failed object waits before it tries again: up to 5 minutes, or 30 minutes for 
 kubectl annotate moduleinstance <name> -n <namespace> --overwrite opmodel.dev/reconcile-requested-at="$(date -Iseconds)"
 ```
 
-Each new value starts one reconcile. It also works on a ModulePackage, the Platform and a TransformerRegistration. A ModuleInstance and a ModulePackage record the value in `status.lastHandledReconcileAt`.
+Each new value starts one reconcile. On a suspended object it only repeats the `Suspended` event. It also works on a ModulePackage, the Platform and a TransformerRegistration. A ModuleInstance and a ModulePackage record the value in `status.lastHandledReconcileAt`.
 
 ## Objects left in the cluster
 
-When a new version no longer renders an object and `spec.prune` is not true, the object stays. The controller no longer tracks it, also not after you set `spec.prune` to true. One event with reason `LeftBehind` names such objects; delete them by hand.
+When a new version no longer renders an object and `spec.prune` is not true, the controller leaves it in place. The controller no longer tracks it, also not after you set `spec.prune` to true. One event with reason `LeftBehind` names such objects; delete them by hand.
 
 ## Deletion events without a condition
 
