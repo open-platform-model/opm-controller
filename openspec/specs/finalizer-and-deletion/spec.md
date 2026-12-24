@@ -702,6 +702,14 @@ In a terminating namespace, the cleanup of a ModuleInstance or ModulePackage wit
 - **WHEN** the inventory records a cluster-scoped object with the terminating namespace
 - **THEN** it counts as outside the namespace
 
+#### Scenario: A kind that is no longer served
+- **WHEN** the inventory names a kind that the API server does not serve
+- **THEN** nothing is there to remove and the entry holds nothing
+
+#### Scenario: The scope cannot be looked up
+- **WHEN** the lookup of a kind's scope fails for another cause
+- **THEN** the reconcile is retried and nothing is judged
+
 ### Requirement: Objects outside a terminating namespace are still pruned
 In a terminating namespace the controller SHALL prune the entries outside it under the rules of a live one. When they cannot be removed because the ServiceAccount is missing or refused, the finalizer SHALL stay, and the `Ready` message SHALL name those objects, at most ten and a count of the rest, and the ways out.
 

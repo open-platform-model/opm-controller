@@ -249,7 +249,10 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 		return ctrl.Result{}, err
 	}
 	if terminating {
-		outside := outsideNamespace(env.client, t.entries, namespace)
+		outside, err := outsideNamespace(env.client, t.entries, namespace)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
 		if t.provides {
 			if outside, err = removeClaimsAsSelf(ctx, env, t, outside); err != nil {
 				return ctrl.Result{}, err
