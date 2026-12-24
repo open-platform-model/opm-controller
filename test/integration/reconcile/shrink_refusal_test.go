@@ -166,6 +166,7 @@ func storeClaim(claimName, providerName string, provides ...string) *releasesv1a
 
 	stored.Status.Accepted = true
 	stored.Status.Active = true
+	stored.Status.ObservedGeneration = stored.Generation
 	apimeta.SetStatusCondition(&stored.Status.Conditions, metav1.Condition{
 		Type:    status.ReadyCondition,
 		Status:  metav1.ConditionTrue,

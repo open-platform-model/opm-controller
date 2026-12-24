@@ -255,11 +255,20 @@ const (
 	//
 	// The same reason reports a refused provider upgrade on the provider's
 	// ModuleInstance (enhancement 0015): a re-rendered claim dropping a
-	// still-demanded contract is withheld from apply, and the instance is
+	// still-demanded contract holds back the whole render, and the instance is
 	// Ready=False naming the claim, the contracts and the count. Both doors
 	// refuse the same act — taking a contract away from instances that
 	// depend on it — so they report it under one reason.
 	DependentsRemainReason = "DependentsRemain"
+
+	// ProviderUpgradeRefusedReason: the claim the instance's new render holds
+	// would be refused, and other instances would lose their provider with
+	// it. Nothing of the render is applied.
+	ProviderUpgradeRefusedReason = "ProviderUpgradeRefused"
+
+	// ProviderUpgradePendingReason: the claim the instance's new render holds
+	// cannot be judged now. Nothing of the render is applied.
+	ProviderUpgradePendingReason = "ProviderUpgradePending"
 
 	// Healthy reasons.
 

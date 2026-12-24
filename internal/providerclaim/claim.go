@@ -77,6 +77,25 @@ func Contribution(claim *releasesv1alpha1.TransformerRegistration) (releasesv1al
 	return AcceptedCatalog(claim), true
 }
 
+// BareVersion returns v without a leading "v": "0.1.0" and "v0.1.0" name the
+// same build.
+func BareVersion(v string) string { return strings.TrimPrefix(v, "v") }
+
+// AcceptedForSpec reports whether the claim holds an acceptance for what its
+// spec names now: it is accepted, the build it was accepted for is the one the
+// spec names, and the recorded outcome is for this generation.
+//
+// observedGeneration alone does not show an edit, because a deferred verdict
+// advances it too; the accepted build does, for spec.catalog and spec.version.
+func AcceptedForSpec(claim *releasesv1alpha1.TransformerRegistration) bool {
+	if !claim.Status.Accepted || claim.Status.ObservedGeneration != claim.Generation {
+		return false
+	}
+	build := AcceptedCatalog(claim)
+	return build.Catalog == claim.Spec.Catalog &&
+		BareVersion(build.Version) == BareVersion(claim.Spec.Version)
+}
+
 // Judged is the claim in the terms the library's rules read.
 func Judged(claim *releasesv1alpha1.TransformerRegistration) registration.Claim {
 	judged := registration.Claim{

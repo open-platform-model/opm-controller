@@ -148,7 +148,7 @@ func (r *TransformerRegistrationReconciler) Reconcile(ctx context.Context, req c
 	// is acquired before anything is compared.
 	cat, err := r.Catalogs.AcquireCatalogFromRegistry(ctx, claim.Spec.Catalog, claim.Spec.Version)
 	if err != nil {
-		if verdictStands(&claim) && registration.Transient(err) {
+		if providerclaim.AcceptedForSpec(&claim) && registration.Transient(err) {
 			// The registry did not answer. That is no answer about the
 			// claim, so an accepted claim keeps its verdict and the fetch is
 			// retried. A claim with no verdict for this spec has nothing to
@@ -400,25 +400,6 @@ func (r *TransformerRegistrationReconciler) deferVerdict(
 	claim.Status.ObservedGeneration = claim.Generation
 	status.MarkReconciling(claim, reason, "%s", msg)
 	return ctrl.Result{RequeueAfter: opmreconcile.StalledRecheckInterval}, r.patchStatus(ctx, patcher, claim)
-}
-
-// verdictStands reports whether the claim holds an acceptance that a
-// transient failure may keep: it is accepted, the build it was accepted for is
-// the one its spec names, and this reconciler has recorded an outcome for this
-// generation. An edited claim takes the refusal instead: its acceptance is for
-// another spec.
-//
-// observedGeneration alone does not show an edit, because a deferred verdict
-// advances it too; the accepted build does, for spec.catalog and spec.version.
-// An edit of another field whose first reconcile is deferred is still held.
-// That changes nothing in the platform, which takes the accepted build.
-func verdictStands(claim *releasesv1alpha1.TransformerRegistration) bool {
-	if !claim.Status.Accepted || claim.Status.ObservedGeneration != claim.Generation {
-		return false
-	}
-	build := providerclaim.AcceptedCatalog(claim)
-	return build.Catalog == claim.Spec.Catalog &&
-		bareVersion(build.Version) == bareVersion(claim.Spec.Version)
 }
 
 // holdJitter is the fraction of the backoff added at random, so claims held

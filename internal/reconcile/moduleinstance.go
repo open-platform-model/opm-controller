@@ -31,7 +31,6 @@ import (
 	opmmetrics "github.com/open-platform-model/opm-controller/internal/metrics"
 	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	"github.com/open-platform-model/opm-controller/internal/render"
-	"github.com/open-platform-model/opm-controller/internal/shrink"
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
@@ -511,7 +510,7 @@ func ReconcileModuleInstance(
 	// Phase 4: Plan actions — no-op detection, drift detection, compute stale set.
 	//
 	// The full rendered set was converted under the slot: the instance UUID
-	// and the shrink verdict below are read from it, and the apply list every
+	// and the claim check below are read from it, and the apply list every
 	// later phase uses is derived from it.
 	resources := converted.resources
 
@@ -547,23 +546,27 @@ func ReconcileModuleInstance(
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
 
-	// Phase 4a: judge the rendered claims before anything reaches the cluster
-	// (enhancement 0015). A provider upgrade whose re-rendered
-	// TransformerRegistration drops a contract instances still demand is
-	// withheld from the apply list, so the accepted claim keeps serving its
-	// dependents. Every other rendered resource applies as usual, and the
-	// inventory below is still built from the full rendered set.
+	// Phase 4a: judge a rendered TransformerRegistration before anything
+	// reaches the cluster (enhancement 0015). A provider upgrade whose claim
+	// would be refused while instances depend on the provider, or that drops a
+	// contract they demand, is held back whole: the software, the stored claim
+	// and the catalog stay together. So does one that cannot be judged now.
 	//
-	// This runs before drift detection and before the no-op return: what was
-	// withheld is a fact the phases after it read.
-	applyList, refused, err := withholdRefused(ctx, shrinkDecider(params), resources)
-	if err != nil {
-		// The verdict could not be reached, so the apply cannot proceed:
-		// applying on an unreadable answer is the abandonment the refusal
-		// exists to prevent. Transient — it is an API read that failed.
-		status.MarkNotReady(&mi, status.ApplyFailedReason, "%s", err)
+	// The return sits before drift detection, restore, the stored identity,
+	// apply and prune: nothing is written except status, and the inventory,
+	// the digests and both identities keep their values. Nothing is restored
+	// while the hold stands, because this render is not asserted and the one
+	// that was applied is not at hand.
+	//
+	// Transient, not stalled: the hold clears when the dependents, the
+	// platform or the registry change, with no action on this object, and no
+	// watch reports all of those. The bounded backoff re-decides it.
+	if decision := checkClaims(ctx, params, &mi, renderResult.RequiredContracts, resources); decision.Outcome != providerclaim.Proceed {
+		if decision.Outcome != providerclaim.Undecided {
+			phases.applyRan, phases.applyFailed = true, true
+		}
+		errMsg = holdUpgrade(ctx, params.EventRecorder, &mi, decision)
 		outcome = FailedTransient
-		errMsg = err.Error()
 		retryAfter = ComputeBackoff(reconcileFailureCount(mi.Status.FailureCounters) + 1)
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
@@ -576,19 +579,10 @@ func ReconcileModuleInstance(
 	}
 
 	// An identity change that is not settled is never a NoOp.
-	isNoOp := identities.keepsNoOp(noOp(digests, lastApplied, refused))
+	isNoOp := identities.keepsNoOp(status.IsNoOp(digests, lastApplied))
 
 	// Drift detection runs on every reconcile, including no-ops.
 	// Uses SSA dry-run to compare desired state against live cluster state.
-	//
-	// It compares the apply list, not the full rendered set, so a withheld
-	// resource is excluded. Drift reports that the cluster diverged from what
-	// the controller asserts; a withheld resource is one the controller is
-	// deliberately not asserting, so reporting it would name a difference the
-	// controller created on purpose and intends not to close — a condition that
-	// never clears, burying real drift on the same instance behind it. The
-	// refusal carries that signal instead. A resource that stops being
-	// withheld re-enters the apply list and is compared again from then on.
 	//
 	// The dry-run is sent by the client that applies: the impersonated
 	// ServiceAccount when one is effective, the controller's own otherwise.
@@ -610,7 +604,7 @@ func ReconcileModuleInstance(
 	// Without the client that applies there is no reader, so no guard runs:
 	// drift detection reports the error and the apply phase stalls on it.
 	guard := guardApply(ctx, impErr, appliedReader(effectiveSA, applyClient, params.APIReader, params.Client),
-		applyList, inventoryEntries(mi.Status.Inventory), identities.InstanceUUID, adoptedAtStart)
+		resources, inventoryEntries(mi.Status.Inventory), identities.InstanceUUID, adoptedAtStart)
 	// A reconcile whose guard failed writes nothing. With changed digests,
 	// or with no identity to ask with, it fails as a failed apply. With
 	// unchanged digests the failed read is reported as a failed drift check
@@ -627,7 +621,8 @@ func ReconcileModuleInstance(
 	// compared, not restored. An object that is taken in (it exists outside
 	// the inventory) is applied by this reconcile, so it is left out of the
 	// dry-run diff: the difference is about to be closed and is not drift.
-	applyList, adopted = guard.allowed, guard.adopted
+	applyList := guard.allowed
+	adopted = guard.adopted
 
 	phases.driftRan = true
 	var missing []*unstructured.Unstructured
@@ -717,38 +712,6 @@ func ReconcileModuleInstance(
 
 	// Record apply metrics.
 	opmmetrics.RecordApply(mi.Name, mi.Namespace, applyResult.Created, applyResult.Updated, applyResult.Unchanged)
-
-	// A refused upgrade is reported here, on the instance whose render
-	// produced the claim, because the instance's apply is what was refused
-	// (enhancement 0015). The claim's own conditions are left alone:
-	// acceptance owns them, and a claim whose stored spec was never replaced
-	// has nothing new to report.
-	//
-	// The return sits before ClearDrifted and before the prune on purpose.
-	// Clearing drift would claim an apply resolved a divergence this
-	// reconcile deliberately left standing, and pruning while refusing would
-	// delete on the strength of a render the controller just declined to
-	// assert. Leaving reconciled false is what keeps the refusal alive: the
-	// applied digests stay behind the rendered ones, so the next reconcile is
-	// not a no-op and the refusal is re-decided rather than forgotten.
-	//
-	// Transient, not stalled: the block clears the moment the dependents stop
-	// demanding the contract, with no action on this object, and no watch
-	// re-enqueues the provider when a dependent's demand moves. The bounded
-	// backoff (capped at five minutes) is the real recovery path, the same
-	// reasoning PlatformNotReady above is classified by.
-	if len(refused) > 0 {
-		msg := refusalMessage(refused)
-		params.EventRecorder.Eventf(&mi, nil, corev1.EventTypeWarning,
-			status.DependentsRemainReason, "Apply", "%s", msg)
-		status.MarkNotReady(&mi, status.DependentsRemainReason, "%s", msg)
-		log.Info("Refused a provides shrink that would abandon dependents",
-			"claims", len(refused), "message", msg)
-		outcome = FailedTransient
-		errMsg = msg
-		retryAfter = ComputeBackoff(reconcileFailureCount(mi.Status.FailureCounters) + 1)
-		return ctrl.Result{RequeueAfter: retryAfter}, nil
-	}
 
 	// A successful apply of the rendered set resolves any drift. A restore
 	// applied only what was missing, so what drift detection found stands.
@@ -964,17 +927,6 @@ func retryIntervalFor(outcome Outcome, failures int64) time.Duration {
 		return ComputeBackoff(failures + 1)
 	}
 	return StalledRecheckInterval
-}
-
-// noOp reports whether this reconcile has nothing to do.
-//
-// A reconcile that withheld a resource never has nothing to do: the cluster
-// does not hold what the render produced. The digests say the same thing on
-// their own — a refusal commits none of them — but stating it here keeps the
-// requirement readable instead of leaving it to be re-derived from where the
-// refusal returns.
-func noOp(digests, lastApplied status.DigestSet, refused []shrink.Decision) bool {
-	return len(refused) == 0 && status.IsNoOp(digests, lastApplied)
 }
 
 // phaseOutcomes tracks which phases ran and whether they failed,

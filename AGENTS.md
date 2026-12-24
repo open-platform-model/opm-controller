@@ -40,7 +40,7 @@ cmd/            manager entrypoint and controller registration
 config/         Kustomize: generated CRDs and RBAC, samples, manager, network-policy, prometheus
 docs/           rendering note, design/ notes, site/ pages the docs bundle ships
 hack/           helper scripts and controller-module/ tooling
-internal/       apply, controller, inventory, metrics, moduleacquire, platform, reconcile, render, shrink, source, status, version
+internal/       apply, controller, inventory, metrics, moduleacquire, platform, providerclaim, reconcile, render, source, status, version
 modules/        opm_controller/, the controller's own OPM module (its own release unit)
 openspec/       OpenSpec config, specs, changes
 references/     detail files that CONTEXT.md routes to
