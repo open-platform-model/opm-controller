@@ -32,6 +32,7 @@ import (
 
 	oerrors "github.com/open-platform-model/library/opm/errors"
 	"github.com/open-platform-model/library/opm/kernel"
+	"github.com/open-platform-model/library/opm/registration"
 
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
 )
@@ -109,7 +110,7 @@ func TestCatalogDependencyLoadTokenEndpoint(t *testing.T) {
 			assert.Equal(t, tc.kind, fe.Kind, "kind %s: %v", fe.Kind, err)
 			assert.Equal(t, tc.status, fe.Status, "status: %v", err)
 			assert.True(t, opmreconcile.IsTransientFailure(err), "every typed fetch failure retries: %v", err)
-			assert.Equal(t, tc.keeps, keepsVerdict(err), "keepsVerdict: %v", err)
+			assert.Equal(t, tc.keeps, registration.Transient(err), "registration.Transient: %v", err)
 		})
 	}
 }

@@ -308,7 +308,7 @@ var _ = Describe("Instance identities of a ModuleInstance", func() {
 		Expect(ready(nn).Status).To(Equal(metav1.ConditionFalse))
 	})
 
-	It("keeps both identities when the apply succeeds and the reconcile is refused afterwards", func() {
+	It("keeps the identities as they are when a shrinking claim holds the render back", func() {
 		providerName := "id-refused"
 		claimName := namespace + "." + providerName
 		consumer := demandContracts("id-refused-consumer", contractBackup)
@@ -320,6 +320,7 @@ var _ = Describe("Instance identities of a ModuleInstance", func() {
 			cleanupShrinkFixtures(claimName, providerName, nn, consumer)
 		})
 		params.APIReader = k8sClient
+		params.ClaimSources = shrinkClaimSources(contractStorage, contractBackup)
 
 		first := providerRenderResult(claimName, providerName, contractStorage, contractBackup)
 		params.Renderer = &stubRenderer{result: first}
@@ -328,7 +329,7 @@ var _ = Describe("Instance identities of a ModuleInstance", func() {
 		expectIdentities(nn, stubInstanceUUID, "")
 		inventory := instanceStatus(nn).Inventory.DeepCopy()
 
-		By("a render of another identity that also shrinks the claim: applied, then refused")
+		By("a render of another identity that also shrinks the claim: no identity is stored")
 		shrinking := providerRenderResult(claimName, providerName, contractStorage)
 		shrinking.Resources = append(identityRender(identityB, "idrf-marker").Resources, shrinking.Resources...)
 		requeue, err := reconcileWith(nn, shrinking)
@@ -336,9 +337,23 @@ var _ = Describe("Instance identities of a ModuleInstance", func() {
 
 		Expect(requeue).To(BeNumerically(">", 0))
 		Expect(ready(nn).Reason).To(Equal(status.DependentsRemainReason))
-		Expect(configMapExists("idrf-marker")).To(BeTrue(), "the apply ran")
-		expectIdentities(nn, identityB, stubInstanceUUID)
+		Expect(configMapExists("idrf-marker")).To(BeFalse(), "nothing was applied")
+		expectIdentities(nn, stubInstanceUUID, "")
 		Expect(instanceStatus(nn).Inventory.Entries).To(Equal(inventory.Entries))
+
+		By("an unsettled change keeps both identities through a held reconcile")
+		changed := providerRenderResult(claimName, providerName, contractStorage, contractBackup)
+		changed.Resources = append(identityRender(identityB, "idrf-marker").Resources, changed.Resources...)
+		f.failApply = true
+		_, err = reconcileWith(nn, changed)
+		Expect(err).NotTo(HaveOccurred())
+		f.failApply = false
+		expectIdentities(nn, identityB, stubInstanceUUID)
+
+		_, err = reconcileWith(nn, shrinking)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ready(nn).Reason).To(Equal(status.DependentsRemainReason))
+		expectIdentities(nn, identityB, stubInstanceUUID)
 	})
 
 	It("keeps both identities when the reconcile panics after they were stored", func() {

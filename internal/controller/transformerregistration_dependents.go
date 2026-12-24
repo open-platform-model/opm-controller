@@ -19,10 +19,10 @@ package controller
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/fluxcd/pkg/runtime/patch"
+	"github.com/open-platform-model/library/opm/registration"
 	corev1 "k8s.io/api/core/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -30,15 +30,14 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
+	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
 // ClaimFinalizerName is the finalizer that holds a TransformerRegistration
-// while instances still demand contracts it provides (enhancement 0015).
-// It is distinct from the ModuleInstance cleanup finalizer: this one deletes
-// nothing on release, it only decides when release is allowed.
-const ClaimFinalizerName = "opmodel.dev/dependents"
+// while instances still demand contracts it provides.
+const ClaimFinalizerName = providerclaim.FinalizerName
 
 // dependents returns the names of the ModuleInstances demanding at least one
 // contract the claim provides, in name order.
@@ -62,23 +61,15 @@ func (r *TransformerRegistrationReconciler) dependents(
 		return nil, fmt.Errorf("listing module instances: %w", err)
 	}
 
-	provided := make(map[string]struct{}, len(claim.Spec.Provides))
-	for _, fqn := range claim.Spec.Provides {
-		provided[fqn] = struct{}{}
-	}
-
-	var names []string
+	instances := make([]registration.Instance, 0, len(list.Items))
 	for i := range list.Items {
 		instance := &list.Items[i]
-		for _, fqn := range instance.Status.RequiredContracts {
-			if _, ok := provided[fqn]; ok {
-				names = append(names, instance.Namespace+"/"+instance.Name)
-				break
-			}
-		}
+		instances = append(instances, registration.Instance{
+			Name:     instance.Namespace + "/" + instance.Name,
+			Requires: instance.Status.RequiredContracts,
+		})
 	}
-	slices.Sort(names)
-	return names, nil
+	return registration.Stranded(claim.Spec.Provides, instances).Instances, nil
 }
 
 // reconcileDeletion runs when the claim carries a deletion timestamp: it
@@ -161,17 +152,4 @@ func (r *TransformerRegistrationReconciler) releaseClaim(
 	mergePatch := client.MergeFrom(claim.DeepCopy())
 	controllerutil.RemoveFinalizer(claim, ClaimFinalizerName)
 	return r.Patch(ctx, claim, mergePatch)
-}
-
-// claimContributesAfterDeletion reports whether a claim carrying a deletion
-// timestamp still belongs in the platform's active set: it does exactly while
-// the guard finalizer holds it.
-//
-// This is the pairing the finalizer needs to mean anything. Without it the
-// active set drops a claim the instant it is marked for deletion, so the
-// catalog leaves the next generated platform while the block is still
-// reported as holding — and the dependents the block is protecting lose their
-// provider anyway, through the door the block was supposed to close.
-func claimContributesAfterDeletion(claim *releasesv1alpha1.TransformerRegistration) bool {
-	return controllerutil.ContainsFinalizer(claim, ClaimFinalizerName)
 }

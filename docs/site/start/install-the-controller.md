@@ -258,6 +258,24 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### Controller 1.0.6
+
+Install the CLI 1.0.6 and run `opm controller install`. Nothing changes for you if no module in your cluster registers its own catalog as a provider. `kubectl get transformerregistrations` lists the ones that do.
+
+**An upgrade of a provider is now checked before anything is installed.** When the controller would refuse the new version, and instances depend on the provider, it installs nothing of that version. The old software and the old catalog keep working together. Before, the new software was installed first, and then the provider could drop out of the Platform. The instance of the provider shows `Ready` `False` with one of these reasons:
+
+| Reason | What it means |
+| --- | --- |
+| `ProviderUpgradeRefused` | The new version does not pass the check. The message names the rule and the instances. Use a version that passes. |
+| `DependentsRemain` | The new version no longer offers something that instances use. |
+| `ProviderUpgradePending` | The check cannot be made now, for example because the registry does not answer. |
+
+The controller tries again by itself, so a repaired version goes through with no further step.
+
+**Instances that the CLI installed.** The controller counts them only when they were applied with the CLI 1.0.6 or newer. If such an instance depends on a provider, apply it once more after the upgrade.
+
+An older CLI and `kubectl` do not run this check. After such an upgrade, a refused provider drops out of the Platform, as before.
+
 ### Controller 1.0.5
 
 Install the CLI 1.0.5 and run `opm controller install`. It also updates the custom resource definitions. Most clusters need nothing more. Look at the second point if a module in your cluster registers its own catalog as a provider.

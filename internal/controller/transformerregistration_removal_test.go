@@ -32,6 +32,7 @@ import (
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
+	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
@@ -268,7 +269,7 @@ var _ = Describe("TransformerRegistration removal guard: D3 — a claim with dep
 			r := acceptanceReconciler(&stubCatalogs{cat: providerCatalog(contract)})
 			blocked := judge(ctx, r, claim.Name)
 
-			Expect(claimContributesAfterDeletion(&blocked)).To(BeTrue())
+			Expect(providerclaim.ContributesAfterDeletion(&blocked)).To(BeTrue())
 			_, contributes := claimContribution(&blocked)
 			Expect(contributes).To(BeTrue(),
 				"a blocked claim still supplies the catalog its dependents render against")

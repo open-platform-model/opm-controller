@@ -29,6 +29,7 @@ import (
 
 	oerrors "github.com/open-platform-model/library/opm/errors"
 	"github.com/open-platform-model/library/opm/kernel"
+	"github.com/open-platform-model/library/opm/registration"
 
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
 )
@@ -89,7 +90,7 @@ func TestCatalogAcquisitionClassification(t *testing.T) {
 			require.True(t, typed, "want a *FetchError, got %T: %v", err, err)
 			assert.True(t, opmreconcile.IsTransientFailure(err), "a typed fetch failure with no terminal cause: %v", err)
 			assert.Equal(t, tc.transient, errors.Is(err, oerrors.ErrTransient), "ErrTransient: %v", err)
-			assert.Equal(t, tc.transient, keepsVerdict(err), "keepsVerdict: %v", err)
+			assert.Equal(t, tc.transient, registration.Transient(err), "registration.Transient: %v", err)
 		})
 	}
 }

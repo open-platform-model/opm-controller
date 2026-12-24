@@ -1,8 +1,8 @@
 ## Purpose
 
-Define what stops a provider abandoning its dependents: when a `TransformerRegistration` may not be deleted, when a re-rendered one may not be applied, and what each refusal tells the operator. Enhancement 0015 ("A transformer registration is a cluster-scoped CR, gated by the RBAC the operator already enforces" and "Shrinking `provides` while dependents exist is a removal, and is refused before the old claim is lost") treat deletion and shrinking as the same act through two doors; this capability governs both.
+Define what stops a provider abandoning its dependents: when a `TransformerRegistration` may not be deleted, when a provider's render may not be applied, and what each refusal tells the operator. Enhancement 0015 ("A transformer registration is a cluster-scoped CR, gated by the RBAC the operator already enforces" and "Shrinking `provides` while dependents exist is a removal, and is refused before the old claim is lost") treat deletion and shrinking as the same act through two doors; this capability governs both.
 
-**The shrinking door is bounded to writes the controller makes.** The refusal site is the controller's own apply path: a claim is rendered output, so the controller is its writer and can decline to write, which takes effect while the previously accepted claim is still the stored one. Neither of the alternatives was needed — a validating webhook would change the install surface this controller ships, and D16's hold-last-good fallback would give a claim two answers to what it provides. The cost is that a writer who is not the controller is outside the guarantee: editing a claim directly requires platform-admin RBAC, which ships unbound. A webhook would stack on top of this without undoing it, and is its own decision.
+**The shrinking door is bounded to writes the controller makes.** The refusal site is the controller's own apply path: the provider's software and its claim are one rendered output, so the controller is their writer and declines to write any of it, which takes effect while the installed software and the accepted claim are still together. Neither of the alternatives was needed: a validating webhook would change the install surface this controller ships, and a hold-last-good fallback would give a claim two answers to what it provides. The cost is that a writer who is not the controller is outside the guarantee: editing a claim directly requires platform-admin RBAC, which ships unbound. A webhook would stack on top of this without undoing it, and is its own decision.
 
 The mechanism by which dependents are counted is deliberately not specified: this capability states the guarantee rather than the machinery.
 
@@ -57,12 +57,12 @@ The controller SHALL refuse to apply a rendered `TransformerRegistration` that r
 #### Scenario: A non-shrinking upgrade passes untouched
 
 - **WHEN** a provider upgrade re-renders its claim with the same contract set at a new catalog version
-- **THEN** this requirement does not refuse it, and the new claim is applied
+- **THEN** this requirement does not refuse it
 
 #### Scenario: Dropping a contract nobody demands is allowed
 
 - **WHEN** an upgrade removes a contract from `provides` that no instance demands
-- **THEN** it is applied
+- **THEN** this requirement does not refuse it
 
 #### Scenario: A provider that renders no claim is unaffected
 
@@ -84,7 +84,7 @@ As in requirement "Shrinking provides while dependents exist is refused before i
 - **THEN** it is outside the guarantee, and the controller does not report a guarantee it does not hold
 
 ### Requirement: A refused shrink is reported on the ModuleInstance whose render produced the claim
-The controller SHALL report a refused shrink on the `ModuleInstance` whose render produced the claim, naming the claim, the dropped contracts and the dependent count. The instance SHALL NOT report ready while one of its rendered resources is being withheld, so a refused upgrade is visible as an unconverged instance rather than as a silent partial apply.
+The controller SHALL report a refused shrink on the `ModuleInstance` whose render produced the claim, naming the claim, the dropped contracts and the dependent count. The instance SHALL NOT report ready, and nothing of its render SHALL be applied, so a refused upgrade leaves the installed version whole.
 
 #### Scenario: The instance names what was refused
 
@@ -103,3 +103,71 @@ As in requirement "A refused shrink is reported on the ModuleInstance whose rend
 
 - **WHEN** an upgrade is refused
 - **THEN** the claim's conditions still describe the accepted claim, unchanged by the refusal
+
+### Requirement: A changed claim is judged before anything of its render is applied
+The controller SHALL judge a rendered claim that differs from the stored claim, or whose stored claim is not accepted for its spec, before it applies any object of the render, when the platform takes a build from the stored claim and instances demand a contract it provides. It SHALL use the rules of claim acceptance. It SHALL judge no other claim.
+
+#### Scenario: An unchanged, accepted claim is not judged
+- **WHEN** the rendered claim equals the stored claim and that claim is accepted for it
+- **THEN** no catalog is acquired and the render is applied
+
+#### Scenario: A claim that nothing depends on is not judged
+- **WHEN** no instance demands a contract of the stored claim, or the platform takes no build from it
+- **THEN** no catalog is acquired, no platform is read and the render is applied
+
+#### Scenario: A new claim is not judged
+- **WHEN** the cluster does not hold the rendered claim
+- **THEN** the render is applied
+
+#### Scenario: An accepted upgrade is applied
+- **WHEN** the changed claim would be accepted and drops no demanded contract
+- **THEN** the render is applied
+
+### Requirement: A refused provider upgrade applies nothing while instances depend on the provider
+When the changed claim would be refused, the platform takes a catalog build from the stored claim, and instances demand a contract the stored claim provides, the controller SHALL apply nothing of the render. It SHALL prune nothing and write only the instance's status.
+
+#### Scenario: The installed version stays whole
+- **WHEN** an upgrade is refused while another instance demands a contract of the provider
+- **THEN** the provider's objects, the stored claim, the inventory, the applied digests and both identities are unchanged
+- **AND** the instance is `Ready=False` with reason `ProviderUpgradeRefused`, naming the claim, the verdict and the dependents
+
+#### Scenario: A refusal nobody depends on is applied
+- **WHEN** the claim would be refused and no instance demands a contract of the provider
+- **THEN** the render is applied, and the claim reconciler reports the refusal
+
+#### Scenario: A claim that contributes nothing is applied
+- **WHEN** the claim would be refused and the platform takes no build from the stored claim
+- **THEN** the render is applied
+
+#### Scenario: A repaired version goes through
+- **WHEN** a later render holds a claim that would be accepted
+- **THEN** it is applied with no other action
+
+### Requirement: No verdict applies nothing
+When a claim that has to be judged cannot be judged now, the controller SHALL apply nothing of the render, SHALL report reason `ProviderUpgradePending` and SHALL retry on the bounded backoff.
+
+#### Scenario: The registry does not answer
+- **WHEN** the catalog of the changed claim cannot be acquired for a transient registry failure
+- **THEN** nothing is applied and the reconcile is retried
+
+#### Scenario: There is no platform
+- **WHEN** no platform has been generated
+- **THEN** nothing is applied and the reconcile is retried
+
+### Requirement: A render that drops a depended-on claim applies nothing
+When a render no longer holds a claim that the instance's inventory records, the platform takes a build from the stored claim and other instances demand a contract it provides, the controller SHALL apply nothing of the render and SHALL report reason `DependentsRemain`. Deleting the instance is not such a render.
+
+#### Scenario: The claim is left out of an upgrade
+- **WHEN** a new render holds no claim while another instance demands a contract of the recorded one
+- **THEN** nothing is applied or pruned, and the refusal names the claim, the contracts and the dependents
+
+#### Scenario: No other instance depends on the claim
+- **WHEN** a new render holds no claim and no other instance demands a contract of it
+- **THEN** the render is applied
+
+### Requirement: The provider's own instance does not hold its upgrade for a dropped demand
+The instance that renders the claim SHALL count as a dependent only for a contract that both its recorded demand and its new render hold.
+
+#### Scenario: The new render drops the demand
+- **WHEN** only the provider's own instance demands the lost contract and its new render no longer does
+- **THEN** the render is applied

@@ -45,6 +45,8 @@ import (
 	"github.com/open-platform-model/library/opm/kernel"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
+	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
+	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	"github.com/open-platform-model/opm-controller/internal/render"
 	"github.com/open-platform-model/opm-controller/test/collector"
 )
@@ -268,4 +270,10 @@ func acquireFailureRenderer() *stubRenderer {
 // reconcile loop classifies as RenderFailed (not ResolutionFailed).
 func renderErrorRenderer(msg string) *stubRenderer {
 	return &stubRenderer{err: fmt.Errorf("%s", msg)}
+}
+
+// unusedClaimSources satisfies the wiring of a manager-run ModuleInstance
+// reconciler in a spec that renders no claim.
+func unusedClaimSources() providerclaim.Sources {
+	return providerclaim.Sources{Catalogs: kernel.New(), Store: platformstore.NewStore()}
 }
