@@ -36,7 +36,7 @@ type acquireError struct{ err *explained }
 
 func (e *acquireError) Error() string           { return e.err.Error() }
 func (e *acquireError) Unwrap() []error         { return []error{ErrAcquire, e.err} }
-func (e *acquireError) within(limit int) string { return e.err.within(limit) }
+func (e *acquireError) Within(limit int) string { return e.err.Within(limit) }
 
 // acquireFailed marks a worded acquisition failure with ErrAcquire.
 func acquireFailed(err *explained) error { return &acquireError{err: err} }
@@ -133,7 +133,7 @@ func (r *KernelModuleRenderer) synthesize(
 ) (*module.Instance, error) {
 	mod, err := moduleacquire.Acquire(ctx, r.Kernel, modulePath, moduleVersion, r.Registry)
 	if err != nil {
-		return nil, acquireFailed(kernelFailure(ctx, err, "spec.module: ", view{instance: true}))
+		return nil, acquireFailed(kernelFailure(ctx, err, "spec.module: ", view{instance: true, source: "spec.module"}))
 	}
 	return r.synthesizeFrom(ctx, mod, name, namespace, values)
 }

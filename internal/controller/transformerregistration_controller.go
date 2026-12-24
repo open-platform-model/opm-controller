@@ -46,6 +46,7 @@ import (
 	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
 	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
+	"github.com/open-platform-model/opm-controller/internal/render"
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
@@ -148,6 +149,9 @@ func (r *TransformerRegistrationReconciler) Reconcile(ctx context.Context, req c
 	// is acquired before anything is compared.
 	cat, err := r.Catalogs.AcquireCatalogFromRegistry(ctx, claim.Spec.Catalog, claim.Spec.Version)
 	if err != nil {
+		// Worded once, so that the claim and the instance that renders it
+		// read the same about one failed catalog.
+		worded := render.ExplainedGenerated(ctx, err, generated.Dir)
 		if providerclaim.AcceptedForSpec(&claim) && registration.Transient(err) {
 			// The registry did not answer. That is no answer about the
 			// claim, so an accepted claim keeps its verdict and the fetch is
@@ -155,7 +159,7 @@ func (r *TransformerRegistrationReconciler) Reconcile(ctx context.Context, req c
 			// keep and takes the refusal below.
 			return r.holdVerdict(ctx, patcher, &claim, err)
 		}
-		refusal := registration.AcquisitionRefusal(providerclaim.Judged(&claim), err)
+		refusal := registration.AcquisitionRefusal(providerclaim.Judged(&claim), worded)
 		return r.refuse(ctx, patcher, &claim, string(refusal.Reason), refusal.Message)
 	}
 
@@ -175,12 +179,14 @@ func (r *TransformerRegistrationReconciler) Reconcile(ctx context.Context, req c
 	platformReqs, err := registration.PlatformRequirements(generated.Dir)
 	if err != nil {
 		return r.deferVerdict(ctx, patcher, &claim, status.PlatformNotReadyReason,
-			fmt.Sprintf("The generated platform's resolution could not be read: %v", err))
+			fmt.Sprintf("The generated platform's resolution could not be read: %v",
+				render.ExplainedGenerated(ctx, err, generated.Dir)))
 	}
 	input, err := providerclaim.Input(ctx, r.Client, providerclaim.Judged(&claim), generated.Identity)
 	if err != nil {
 		return r.deferVerdict(ctx, patcher, &claim, status.PlatformNotReadyReason,
-			fmt.Sprintf("What the claim is judged against could not be read: %v", err))
+			fmt.Sprintf("What the claim is judged against could not be read: %v",
+				render.ExplainedGenerated(ctx, err, generated.Dir)))
 	}
 	input.Catalog = cat
 	input.Platform = generated.Platform
@@ -188,7 +194,8 @@ func (r *TransformerRegistrationReconciler) Reconcile(ctx context.Context, req c
 
 	verdict, err := registration.Judge(input)
 	if err != nil {
-		return r.deferVerdict(ctx, patcher, &claim, status.PlatformNotReadyReason, err.Error())
+		return r.deferVerdict(ctx, patcher, &claim, status.PlatformNotReadyReason,
+			render.ExplainedGenerated(ctx, err, generated.Dir).Error())
 	}
 	if !verdict.Accepted {
 		return r.refuse(ctx, patcher, &claim, string(verdict.Reason), verdict.Message)
@@ -354,6 +361,7 @@ func (r *TransformerRegistrationReconciler) refuse(
 	claim *releasesv1alpha1.TransformerRegistration,
 	reason, msg string,
 ) (ctrl.Result, error) {
+	msg = releasesv1alpha1.BoundMessage(msg)
 	if r.transitioned(claim, reason, msg) {
 		r.EventRecorder.Eventf(claim, nil, corev1.EventTypeWarning, reason, "Accept", "%s", msg)
 	}

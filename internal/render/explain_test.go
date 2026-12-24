@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	cueerrors "cuelang.org/go/cue/errors"
+	"cuelang.org/go/cue/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -21,7 +22,7 @@ func TestExplainWordsFindingsAndKeepsTheChain(t *testing.T) {
 		{Component: "conf", FQN: "c/resources/x@v1", Kind: "resource"},
 		{Component: "web", FQN: "c/resources/y@v1", Kind: "resource"},
 	}}
-	err := Explained(fmt.Errorf("kernel text: %w", demands), "rendering module instance: ")
+	err := explain(fmt.Errorf("kernel text: %w", demands), "rendering module instance: ", view{})
 
 	lines := strings.Split(err.Error(), "\n")
 	require.Len(t, lines, 2)
@@ -52,7 +53,8 @@ func TestFindingPosition(t *testing.T) {
 		Positions:       []oerrors.Position{{File: "/tmp/x/instance.cue", Line: 3, Column: 4}},
 		ModulePositions: []oerrors.Position{{Module: "m@v0.1.0", File: "a.cue", Line: 1, Column: 2}, {File: "b.cue"}},
 	}
-	assert.Equal(t, "instance.cue:3:4", findingPosition(f, view{root: "/tmp/x"}))
+	assert.Equal(t, "instance.cue:3:4", WithoutDir(findingPosition(f, view{root: "/tmp/x"}), "/tmp/x"))
+	assert.Equal(t, "m@v0.1.0 a.cue:1:2", findingPosition(f, view{generated: true}), "a generated file has no line to show")
 	assert.Equal(t, "m@v0.1.0 a.cue:1:2", findingPosition(f, view{instance: true}),
 		"a position in spec.values counts in a form nobody sees")
 }
@@ -97,4 +99,21 @@ func TestSynthesizeFromWordsUnreadableValues(t *testing.T) {
 	var worded *explained
 	require.ErrorAs(t, err, &worded)
 	assert.Contains(t, err.Error(), "spec.values")
+}
+
+// A finding in a module that cannot be acquired is not a path in the user's
+// object, so the field that names the module stands in front.
+func TestExplainNamesTheSourceOfAModuleFinding(t *testing.T) {
+	cause := cueerrors.Newf(token.NoPos, "conflicting values %q and %d", "a", 1)
+	err := explain(cueerrors.Promote(cause, ""), "spec.module: ", view{instance: true, source: "spec.module"})
+	assert.True(t, strings.HasPrefix(err.Error(), "spec.module: "), err.Error())
+
+	err = explain(&oerrors.UnresolvedDemandsError{Demands: []oerrors.UnresolvedDemand{{Component: "name", FQN: "x"}}},
+		"", view{instance: true, source: "spec.module"})
+	assert.True(t, strings.HasPrefix(err.Error(), "spec.module: components.name: "), err.Error())
+}
+
+// A directory that is new on every reconcile is named nowhere.
+func TestWithoutDirNamesNoDirectory(t *testing.T) {
+	assert.Equal(t, "no files in releases/app under .", WithoutDir("no files in /tmp/x1/releases/app under /tmp/x1", "/tmp/x1"))
 }

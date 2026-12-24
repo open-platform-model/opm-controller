@@ -46,6 +46,7 @@ import (
 	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
 	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
+	"github.com/open-platform-model/opm-controller/internal/render"
 	"github.com/open-platform-model/opm-controller/internal/status"
 	"github.com/open-platform-model/opm-controller/internal/version"
 )
@@ -228,7 +229,7 @@ func (r *PlatformReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	if err != nil {
 		// The pinned build does not exist, or the registry is unreachable:
 		// the error names the module path and version.
-		return r.failReconcile(ctx, patcher, &plat, status.BuildFailedReason, err, fmt.Sprintf("spec.registry: resolving the catalogs and their dependencies: %v", err))
+		return r.failReconcile(ctx, patcher, &plat, status.BuildFailedReason, err, fmt.Sprintf("spec.registry: resolving the catalogs and their dependencies: %v", render.ExplainedGenerated(ctx, err, r.Layout.Root)))
 	}
 
 	files, err := platformmodule.Generate(platformmodule.Input{
@@ -239,7 +240,7 @@ func (r *PlatformReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		Deps:       deps,
 	})
 	if err != nil {
-		return r.failReconcile(ctx, patcher, &plat, status.GenerateFailedReason, err, fmt.Sprintf("spec.registry: generating the platform module: %v", err))
+		return r.failReconcile(ctx, patcher, &plat, status.GenerateFailedReason, err, fmt.Sprintf("spec.registry: generating the platform module: %v", render.ExplainedGenerated(ctx, err, r.Layout.Root)))
 	}
 
 	// No kernel gate: every Kernel verb builds in a context of its own
@@ -250,7 +251,7 @@ func (r *PlatformReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 
 	dir, err := r.Layout.Write(identity, files)
 	if err != nil {
-		return r.failReconcile(ctx, patcher, &plat, status.GenerateFailedReason, err, fmt.Sprintf("writing the platform module to the controller's disk: %v", err))
+		return r.failReconcile(ctx, patcher, &plat, status.GenerateFailedReason, err, fmt.Sprintf("writing the platform module to the controller's disk: %v", render.ExplainedGenerated(ctx, err, r.Layout.Root)))
 	}
 
 	// The build is the validation: it proves the pins resolve and exercises
@@ -260,7 +261,7 @@ func (r *PlatformReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	// platform from (Kernel.Render requires Platform.Source).
 	p, err := r.Kernel.AcquirePlatformFromDir(ctx, dir)
 	if err != nil {
-		reason, msg := platformBuildRefusal(err)
+		reason, msg := platformBuildRefusal(err, dir)
 		return r.failReconcile(ctx, patcher, &plat, reason, err, msg)
 	}
 
@@ -273,7 +274,7 @@ func (r *PlatformReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	// derives it.
 	inv, err := p.Contracts()
 	if err != nil {
-		return r.failReconcile(ctx, patcher, &plat, status.BuildFailedReason, err, fmt.Sprintf("reading the platform's contract inventory: %v", err))
+		return r.failReconcile(ctx, patcher, &plat, status.BuildFailedReason, err, fmt.Sprintf("reading the platform's contract inventory: %v", render.ExplainedGenerated(ctx, err, dir)))
 	}
 	// A refusal is not transient (nil classify error), so it requeues on the
 	// stalled interval. Nothing else is needed to recover it: the fix is a
@@ -474,6 +475,8 @@ func (r *PlatformReconciler) failReconcile(
 		msg += lastGoodNote
 	}
 
+	msg = releasesv1alpha1.BoundMessage(msg)
+
 	// Capture the pre-mutation Ready condition to gate the event on transition.
 	prior := apimeta.FindStatusCondition(plat.Status.Conditions, status.ReadyCondition)
 	transition := prior == nil ||
@@ -655,10 +658,15 @@ func claimContributionPredicate() predicate.Predicate {
 // *opmerrors.CoreMajorMismatchError, gets CoreMajorMismatch and the error's own
 // text, because that text names the modules and the cores. Any other build
 // failure gets BuildFailed and the generic build message.
-func platformBuildRefusal(err error) (reason string, message string) {
+//
+// The build reads only files the controller wrote and published catalogs, so
+// the kernel's text holds no user value. It is used as it is, without dir,
+// which is new for every generation: a conflict between a pin and a catalog
+// has to name both values, and the findings of the library do not.
+func platformBuildRefusal(err error, dir string) (reason string, message string) {
 	var mismatch *opmerrors.CoreMajorMismatchError
 	if errors.As(err, &mismatch) {
-		return status.CoreMajorMismatchReason, mismatch.Error()
+		return status.CoreMajorMismatchReason, render.WithoutDir(mismatch.Error(), dir)
 	}
-	return status.BuildFailedReason, fmt.Sprintf("building platform module: %v", err)
+	return status.BuildFailedReason, render.WithoutDir(fmt.Sprintf("building platform module: %v", err), dir)
 }

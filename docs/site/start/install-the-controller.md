@@ -269,7 +269,7 @@ The same holds for a Platform that has a registry key without a major and no sta
 
 One case needs a step. A ModuleInstance with such a name that has no status at all, for example one created while no controller ran, refuses edits to its labels and finalizers. It never worked: delete it and create it again with a valid name.
 
-**A failed render names your own fields.** `Ready` and its event now show one line for each problem, for example `spec.values.mesage: the module has no field "mesage", did you mean "message"?`. The reasons are the same. The message no longer holds positions in `spec.values`, and it shows at most 20 problems. A secret value is never part of it. A failed registry request names the module; the registry's own answer is in the controller's debug log.
+**A failed render names your own fields.** `Ready` and its event now show one line for each problem, for example `spec.values.mesage: the module has no field "mesage", did you mean "message"?`. The reasons are the same. The message no longer holds positions in `spec.values`, and it shows at most 20 problems. The value of a field that the module marks as secret is never part of it. A failed registry request names the module; the registry's own answer is in the controller's debug log.
 
 **A refused provider claim shows on the instance.** Look for the condition `ProviderClaimAccepted`. The instance stays `Ready`.
 

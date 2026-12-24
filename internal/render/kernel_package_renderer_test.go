@@ -74,3 +74,16 @@ func TestKernelPackageRenderer_PlatformNotReady(t *testing.T) {
 	assert.Equal(t, KindModuleInstance, kind)
 	assert.Nil(t, result)
 }
+
+// A package that cannot be loaded names no directory: it is extracted to a new
+// one on every reconcile.
+func TestKernelPackageRenderer_NoTemporaryDirectoryInAFailure(t *testing.T) {
+	dir := writeInstancePackage(t, KindModuleInstance)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "instance.cue"), []byte("kind: \"ModuleInstance\"\n"), 0o644))
+
+	_, _, err := newPackageRenderer().Render(context.Background(), dir)
+
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), dir, "message: %s", err)
+	assert.NotContains(t, err.Error(), filepath.Base(dir), "message: %s", err)
+}

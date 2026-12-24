@@ -21,11 +21,11 @@ const (
 	conditionMessageLimit = 32768
 )
 
-// bounded is an error that can word itself within a length. Its Error text
-// is the wording within conditionMessageLimit.
-type bounded interface {
+// Bounded is an error that can word itself within a length. Its Error text
+// is the wording within the condition limit.
+type Bounded interface {
 	error
-	within(limit int) string
+	Within(limit int) string
 }
 
 // EventNote returns the text of a render failure for an event note: err's
@@ -41,10 +41,10 @@ func EventNote(err error) string {
 	}
 	// Only a wording that is the whole text may replace it: a bounded error
 	// under a wrap would lose what the wrap wrote in front.
-	if b, ok := errors.AsType[bounded](err); ok && b.Error() == text {
-		return b.within(eventNoteLimit)
+	if b, ok := errors.AsType[Bounded](err); ok && b.Error() == text {
+		return b.Within(eventNoteLimit)
 	}
-	return cutText(text, eventNoteLimit)
+	return CutText(text, eventNoteLimit)
 }
 
 // view is how a finding of one kind of object is worded.
@@ -52,6 +52,13 @@ type view struct {
 	// instance says that the user's values are spec.values of a
 	// ModuleInstance. Their positions count in a JSON form nobody sees.
 	instance bool
+	// source is the field that names the module a finding is in. It stands
+	// in front of every finding with a path, which is a path in that module
+	// and not in the user's object.
+	source string
+	// generated says that the files are ones the controller wrote, so their
+	// lines tell a user nothing.
+	generated bool
 	// root is the CUE module root of a ModulePackage's extracted source. The
 	// package is extracted to a new temporary directory on every reconcile,
 	// and the message of an unchanged package must not change with it.
@@ -69,32 +76,30 @@ type explained struct {
 	err  error
 }
 
-func (e *explained) Error() string { return e.within(conditionMessageLimit) }
+func (e *explained) Error() string { return e.Within(conditionMessageLimit) }
 func (e *explained) Unwrap() error { return e.err }
 
 // within words the error in at most limit bytes: one line per finding, the
 // first problem first, and a count of the findings that do not fit.
-func (e *explained) within(limit int) string {
+func (e *explained) Within(limit int) string {
 	if list, ok := listWithin(e.lines, e.more, limit); ok {
 		return list
 	}
-	return cutText(strings.Join(e.lines, "\n"), limit)
+	return CutText(strings.Join(e.lines, "\n"), limit)
 }
-
-// Explained words a kernel error as its findings, without the error's own
-// text. frame starts the message when the first finding names no field.
-func Explained(err error, frame string) error { return explain(err, frame, view{}) }
 
 func explain(err error, frame string, v view) *explained {
 	x := oerrors.Explain(err)
 	lines := make([]string, 0, len(x.Findings))
 	for i, f := range x.Findings {
 		path := f.Path
-		if v.instance {
+		if v.instance && v.source == "" {
 			path = specPath(path)
 		}
 		line := f.Message
-		if path != "" {
+		if v.source != "" && path != "" {
+			line = v.source + ": " + path + ": " + line
+		} else if path != "" {
 			line = path + ": " + line
 		} else if i == 0 {
 			line = frame + line
@@ -102,7 +107,7 @@ func explain(err error, frame string, v view) *explained {
 		if at := findingPosition(f, v); at != "" {
 			line += " (" + at + ")"
 		}
-		lines = append(lines, line)
+		lines = append(lines, WithoutDir(line, v.root))
 	}
 	return &explained{lines: lines, more: x.More, err: err}
 }
@@ -129,17 +134,37 @@ func specPath(path string) string {
 // findingPosition is the one place a finding shows: the line of the user's
 // own package file, else the line in a module.
 func findingPosition(f oerrors.Finding, v view) string {
-	if !v.instance && len(f.Positions) > 0 {
-		p := f.Positions[0]
-		if v.root != "" {
-			p.File = strings.TrimPrefix(p.File, v.root+string(filepath.Separator))
-		}
-		return p.String()
+	if !v.instance && !v.generated && len(f.Positions) > 0 {
+		return f.Positions[0].String()
 	}
 	if len(f.ModulePositions) > 0 {
 		return f.ModulePositions[0].String()
 	}
 	return ""
+}
+
+// WithoutDir writes the paths under dir relative to it, and dir itself as
+// ".": the directory is new on every reconcile and means nothing to a user.
+func WithoutDir(text, dir string) string {
+	if dir == "" {
+		return text
+	}
+	dirs := []string{dir}
+	if real, err := filepath.EvalSymlinks(dir); err == nil && real != dir {
+		dirs = append(dirs, real)
+	}
+	for _, d := range dirs {
+		text = strings.ReplaceAll(text, d+string(filepath.Separator), "")
+		text = strings.ReplaceAll(text, d, ".")
+	}
+	return text
+}
+
+// ExplainedGenerated words the failure of a kernel call on files the
+// controller wrote under dir, such as the platform module: their lines are
+// left out and dir is not named. It logs a registry's answer at debug level.
+func ExplainedGenerated(ctx context.Context, err error, dir string) error {
+	return kernelFailure(ctx, err, "", view{root: dir, generated: true})
 }
 
 // logRegistryAnswer writes the registry's own answer to the debug log. A
@@ -200,10 +225,10 @@ func listWithin(items []string, more, budget int) (string, bool) {
 // moreFindings is the tail of a list that leaves n findings out.
 func moreFindings(n int) string { return fmt.Sprintf("\nand %d more", n) }
 
-// cutText returns text in at most limit bytes: text itself when it fits,
+// CutText returns text in at most limit bytes: text itself when it fits,
 // else its start, cut between two characters, and a count of the characters
 // left out.
-func cutText(text string, limit int) string {
+func CutText(text string, limit int) string {
 	if len(text) <= limit {
 		return text
 	}

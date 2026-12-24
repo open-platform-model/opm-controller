@@ -263,7 +263,7 @@ func (in *ModulePackage) GetConditions() []metav1.Condition {
 
 // SetConditions sets the status conditions on the ModulePackage.
 func (in *ModulePackage) SetConditions(conditions []metav1.Condition) {
-	in.Status.Conditions = conditions
+	in.Status.Conditions = boundConditions(conditions)
 }
 
 func init() {

@@ -106,7 +106,7 @@ In both cases the resources may still exist: check the namespace.
 
 ## Render messages
 
-A failed render of a ModuleInstance or a ModulePackage has one line for each problem, the first problem first. A line names the field you edit (`spec.values...` on a ModuleInstance, `values...` in a package) or the component. It can end with one position: a line of your package, or of the module. A value of a secret field is never shown.
+A failed render of a ModuleInstance or a ModulePackage has one line for each problem, the first problem first. A line names the field you edit (`spec.values...` on a ModuleInstance, `values...` in a package) or the component. It can end with one position: a line of your package, or of the module. The value of a field that the module marks as secret is never shown.
 
 | Message | What to do |
 | --- | --- |

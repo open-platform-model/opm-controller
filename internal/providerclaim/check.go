@@ -291,9 +291,9 @@ func (c *Check) judge(
 	if err != nil {
 		if ctx.Err() != nil || registration.Transient(err) {
 			return registration.Verdict{}, fmt.Errorf("acquiring catalog %s at %s: %w",
-				claim.Catalog, claim.Version, render.Explained(err, ""))
+				claim.Catalog, claim.Version, render.ExplainedGenerated(ctx, err, generated.Dir))
 		}
-		return registration.AcquisitionRefusal(claim, render.Explained(err, "")), nil
+		return registration.AcquisitionRefusal(claim, render.ExplainedGenerated(ctx, err, generated.Dir)), nil
 	}
 	requirements, err := registration.PlatformRequirements(generated.Dir)
 	if err != nil {
