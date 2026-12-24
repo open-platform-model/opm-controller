@@ -13,6 +13,6 @@ deps: {
 		v: "v1.2.0"
 	}
 	"testing.opmodel.dev/modules/controller/hello@v0": {
-		v: "v0.0.18"
+		v: "v0.0.17"
 	}
 }

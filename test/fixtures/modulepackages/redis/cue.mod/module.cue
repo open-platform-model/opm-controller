@@ -13,6 +13,6 @@ deps: {
 		v: "v1.2.0"
 	}
 	"testing.opmodel.dev/modules/controller/redis@v0": {
-		v: "v0.1.20"
+		v: "v0.1.19"
 	}
 }
