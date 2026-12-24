@@ -1,14 +1,21 @@
 version: '3'
 
 tasks:
+  node-image:
+    desc: 'Build a kind node image of KUBERNETES_NEXT_VERSION from the official release files, under the name KIND_NODE_IMAGE'
+    requires:
+      vars: [KIND_NODE_IMAGE]
+    cmds:
+      - '{{.KIND}} build node-image v{{.KUBERNETES_NEXT_VERSION}} --image {{.KIND_NODE_IMAGE}}'
+
   setup:
-    desc: Create the Kind cluster if it does not exist
+    desc: Create the Kind cluster if it does not exist (KIND_NODE_IMAGE names another node image than the default of kind)
     cmds:
       - |
         command -v {{.KIND}} >/dev/null 2>&1 || { echo "Kind is not installed. Please install Kind manually."; exit 1; }
         case "$({{.KIND}} get clusters)" in
           *"{{.KIND_CLUSTER}}"*) echo "Kind cluster '{{.KIND_CLUSTER}}' already exists. Skipping creation." ;;
-          *) echo "Creating Kind cluster '{{.KIND_CLUSTER}}'..."; {{.KIND}} create cluster --name {{.KIND_CLUSTER}} ;;
+          *) echo "Creating Kind cluster '{{.KIND_CLUSTER}}'..."; {{.KIND}} create cluster --name {{.KIND_CLUSTER}}{{if .KIND_NODE_IMAGE}} --image {{.KIND_NODE_IMAGE}}{{end}} ;;
         esac
 
   cleanup:
