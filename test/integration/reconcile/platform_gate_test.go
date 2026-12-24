@@ -109,6 +109,7 @@ var _ = Describe("Platform-gated re-enqueue (manager-driven)", func() {
 		store := platformstore.NewStore()
 
 		reconciler := &opmcontroller.ModuleInstanceReconciler{
+			ClaimSources:    unusedClaimSources(),
 			Client:          mgr.GetClient(),
 			APIReader:       mgr.GetAPIReader(),
 			Scheme:          mgr.GetScheme(),

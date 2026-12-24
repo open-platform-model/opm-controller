@@ -60,6 +60,7 @@ var _ = Describe("Finalizer-add requeue (manager-driven)", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		reconciler := &opmcontroller.ModuleInstanceReconciler{
+			ClaimSources:    unusedClaimSources(),
 			Client:          mgr.GetClient(),
 			APIReader:       mgr.GetAPIReader(),
 			Scheme:          mgr.GetScheme(),

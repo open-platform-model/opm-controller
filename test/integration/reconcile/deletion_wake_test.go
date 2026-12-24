@@ -112,6 +112,7 @@ var _ = Describe("Recovery of a stalled deletion (manager-driven)", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		reconciler := &opmcontroller.ModuleInstanceReconciler{
+			ClaimSources:    unusedClaimSources(),
 			Client:          mgr.GetClient(),
 			APIReader:       mgr.GetAPIReader(),
 			Scheme:          mgr.GetScheme(),

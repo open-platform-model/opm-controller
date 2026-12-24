@@ -152,6 +152,7 @@ var _ = Describe("Concurrent renders (manager-driven)", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		reconciler := &opmcontroller.ModuleInstanceReconciler{
+			ClaimSources:         unusedClaimSources(),
 			Client:               mgr.GetClient(),
 			APIReader:            mgr.GetAPIReader(),
 			Scheme:               mgr.GetScheme(),
@@ -260,6 +261,7 @@ var _ = Describe("Concurrent kernel renders (manager-driven, registry-backed)", 
 			RuntimeName: labels.ManagedByController,
 		}
 		reconciler := &opmcontroller.ModuleInstanceReconciler{
+			ClaimSources:         unusedClaimSources(),
 			Client:               mgr.GetClient(),
 			APIReader:            mgr.GetAPIReader(),
 			Scheme:               mgr.GetScheme(),

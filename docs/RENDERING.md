@@ -451,6 +451,45 @@ Every render also logs the resolved-versions rows (each OPM path the module
 requires, the build it asked for and the build the platform carries) at
 verbosity 1.
 
+## A provider upgrade is checked before it is applied
+
+A provider module renders its software and a `TransformerRegistration`, the
+claim that names its catalog. Before a ModuleInstance reconcile applies anything,
+it asks what the render could take away, and judges a rendered claim only when
+that is something, with the rules the claim reconciler uses (library
+`opm/registration`).
+
+| The check says | Effect |
+| --- | --- |
+| The cluster does not hold the claim, or it equals the stored one and is accepted for it | the render is applied, unjudged |
+| The claim drops a contract that instances demand | nothing of the render is applied, `DependentsRemain` |
+| The platform takes no build from the stored claim, or no instance demands a contract of it | the render is applied, unjudged; no catalog is acquired |
+| Else, the claim would be accepted | the render is applied |
+| Else, the claim would be refused | nothing is applied, `ProviderUpgradeRefused` |
+| Else, no verdict now: a transient registry failure, no platform | nothing is applied, `ProviderUpgradePending` |
+| The render no longer holds a claim of the inventory, the platform takes a build from it, and other instances demand a contract of it | nothing is applied, `DependentsRemain` |
+
+The claim reconciler judges every stored claim after the apply. A read of the
+stored claim or of the instances that fails holds the render as
+`ProviderUpgradePending`.
+
+The instance that renders the claim counts as a dependent only for a contract
+that its recorded demand and its new render both hold.
+
+A held render writes status only. `status.requiredContracts` then lists the
+demand of the applied version and of the new render together. The inventory, the applied digests and both
+instance identities keep their values, no drift check runs, and a deleted or
+changed object of the applied version is not restored until the hold ends.
+`Drifted` and `Healthy` keep their last values. The retry uses the backoff, at
+most 5 minutes.
+
+A ModulePackage render is not checked. A claim is accepted only when the
+inventory of the ModuleInstance that its `spec.providerRef` names holds it, so a
+claim from a package is never accepted and no instance can depend on it.
+
+Deleting the instance is not held: the claim's finalizer keeps the claim while
+instances depend on it.
+
 ## The contract gate on the Platform
 
 A generated platform module that builds is not yet a package renders may
@@ -539,4 +578,4 @@ core major.
 | `DuplicateIdentities` | two rendered objects share one `apiVersion`, `kind`, `namespace` and `name`, so the last apply would silently overwrite the first | remove or rename one of the components the message names |
 | `RenderFailed` | a transformer failed, the instance could not be synthesized, or any other evaluation error after the module was acquired (a registry fetch failure after acquisition is `ResolutionFailed`, not this). Over-subscription also reaches here as a fallback, for a package recorded before the contract gate existed; the gate refuses it at the Platform now, and the gate and the render read one provider count, so a fresh package cannot reach a render over-subscribed | fix the module or the platform |
 | `RenderTimedOut` | the render ran longer than `--render-timeout` (default `10m`), usually waiting on the registry, or a module far larger than the timeout allows; or an earlier render of the object timed out and is still running | automatic retry on the backoff (5 minute cap); check that the registry is reachable, then raise `--render-timeout` if the module is simply slow; the render's slot stays held until it returns, so other renders may wait meanwhile |
-| `ReconcilePanic` | the reconcile panicked anywhere after the status commit is set up (render, export for apply, shrink judgment, drift detection, apply, prune): a controller bug or an input the controller could not handle. The attempt is recorded as a failure (`Reconciling=True`, not stalled) before the panic propagates, and the inventory and last-applied digests keep the last success | automatic retry on controller-runtime's rate limiter, so `nextRetryAt` stays empty; read the controller log for the stack, then upgrade the controller or report the bug |
+| `ReconcilePanic` | the reconcile panicked anywhere after the status commit is set up (render, export for apply, claim check, drift detection, apply, prune): a controller bug or an input the controller could not handle. The attempt is recorded as a failure (`Reconciling=True`, not stalled) before the panic propagates, and the inventory and last-applied digests keep the last success | automatic retry on controller-runtime's rate limiter, so `nextRetryAt` stays empty; read the controller log for the stack, then upgrade the controller or report the bug |

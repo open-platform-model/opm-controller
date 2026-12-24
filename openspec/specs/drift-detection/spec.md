@@ -64,7 +64,7 @@ If the SSA dry-run API call fails, or drift detection cannot run because the eff
 - **AND** the reconcile continues (drift failure is non-blocking)
 
 ### Requirement: A missing object is restored
-An object that the render produces and that does not exist on the cluster is not drift, and the `Drifted` condition SHALL NOT report it. When a ModuleInstance reconcile renders, finds every digest unchanged, withholds nothing, and its dry-run shows that one or more rendered objects do not exist, the controller SHALL apply those missing objects through the identity that applies the instance.
+An object that the render produces and that does not exist on the cluster is not drift, and the `Drifted` condition SHALL NOT report it. When a ModuleInstance reconcile renders, finds every digest unchanged, holds nothing back, and its dry-run shows that one or more rendered objects do not exist, the controller SHALL apply those missing objects through the identity that applies the instance.
 
 #### Scenario: A deleted object is created again
 
@@ -183,33 +183,6 @@ The drift render interval (`--drift-render-interval`) bounds how long such skips
 - **GIVEN** the same instance, reconciled again after the drift render interval
 - **WHEN** the controller reconciles
 - **THEN** it renders, drift is detected and `Drifted=True` is set
-
-### Requirement: Drift detection skips a resource the reconcile withheld from apply
-Drift detection SHALL skip a resource the reconcile withheld from apply, and its difference from live state SHALL NOT set the `Drifted` condition.
-Drift reports that the cluster diverged from what the controller asserts. A withheld resource is one the controller is deliberately not asserting, so reporting it as drift would name a difference the controller created on purpose and intends not to close: a condition that never clears, and one that would bury real drift on the same instance behind it.
-
-#### Scenario: A withheld resource does not set Drifted
-
-- **WHEN** a reconcile withholds a resource whose live state differs from the rendered one
-- **THEN** the `Drifted` condition is not set by that difference
-
-#### Scenario: Drift returns when the resource stops being withheld
-
-- **WHEN** a previously withheld resource is applied on a later reconcile
-- **THEN** it is included in drift detection from that point on
-
-#### Scenario: Real drift is still reported alongside
-
-- **WHEN** an instance has both a withheld resource and another resource that genuinely drifted
-- **THEN** the `Drifted` condition is set, reflecting only the genuinely drifted resource
-
-### Requirement: The refusal that withheld a resource carries the signal that drift does not
-As in requirement "Drift detection skips a resource the reconcile withheld from apply": The refusal that withheld the resource SHALL carry that signal instead.
-
-#### Scenario: A withheld resource is reported by its refusal
-
-- **WHEN** a reconcile withholds a resource whose live state differs from the rendered one
-- **THEN** the refusal that withheld the resource carries that signal instead
 
 ### Requirement: The restore step also applies a rendered object that is taken in
 As in requirement "A missing object is restored": The same step SHALL apply the rendered objects that are taken in: objects that exist, are not in `status.inventory` and that the apply verdict allows (`reconcile-loop-assembly`, "An allowed object outside the inventory is taken in"), also when nothing is missing. It SHALL apply these two sets and only these.
@@ -366,3 +339,10 @@ As in requirement "An object adopted by another instance is neither drift nor re
 - **GIVEN** an effective ServiceAccount that may not get ConfigMaps, and unchanged digests
 - **WHEN** the controller reconciles
 - **THEN** `Drifted` is `Unknown` with reason `DriftCheckForbidden`, nothing is restored and `status.inventory` keeps its entries
+
+### Requirement: A held render runs no drift detection
+A reconcile whose render is held back by the claim check MUST NOT run drift detection and MUST NOT restore an object. It SHALL leave the `Drifted` condition as it was.
+
+#### Scenario: A changed object stays as it is
+- **WHEN** an applied object was changed by hand and the render is held
+- **THEN** no dry-run is sent and the object is not written
