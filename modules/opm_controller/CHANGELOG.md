@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.1.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v1.0.6...opm_controller-v1.1.0) (2026-12-24)
+
+
+### Features
+
+* **controller:** let a deleted namespace go ([#475](https://github.com/open-platform-model/opm-controller/issues/475)) ([1c267a2](https://github.com/open-platform-model/opm-controller/commit/1c267a212b28b017f7a01d6f804d6839a3b11490))
+* **controller:** retry sooner and on request ([#476](https://github.com/open-platform-model/opm-controller/issues/476)) ([f654b0f](https://github.com/open-platform-model/opm-controller/commit/f654b0f7df60ee81c89b728678e8568f137ec5fb))
+
+
+### Bug Fixes
+
+* **deps:** deploy controller v1.1.0 from the controller module ([#478](https://github.com/open-platform-model/opm-controller/issues/478)) ([16455e8](https://github.com/open-platform-model/opm-controller/commit/16455e81b8c4e36138fb4aefb9780b1ad0f13885))
+
 ## [1.0.6](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v1.0.5...opm_controller-v1.0.6) (2026-12-24)
 
 
