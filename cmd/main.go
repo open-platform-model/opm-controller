@@ -378,6 +378,7 @@ func main() {
 		MaxConcurrentRenders:  maxConcurrentRenders,
 		RenderSlots:           renderSlots,
 		RenderTimeout:         renderTimeout,
+		PlatformStore:         platformStore,
 		ControllerVersion:     controllerVersion,
 		LibraryVersion:        libraryVersion,
 		DriftRenderInterval:   driftRenderInterval,

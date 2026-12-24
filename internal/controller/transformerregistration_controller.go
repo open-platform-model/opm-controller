@@ -527,7 +527,9 @@ func claimSpecOrDeletionChanged() predicate.Predicate {
 // either waiting out the interval requeue.
 func (r *TransformerRegistrationReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&releasesv1alpha1.TransformerRegistration{}, builder.WithPredicates(claimSpecOrDeletionChanged())).
+		For(&releasesv1alpha1.TransformerRegistration{}, builder.WithPredicates(
+			predicate.Or(claimSpecOrDeletionChanged(), reconcileRequested()),
+		)).
 		Watches(
 			&releasesv1alpha1.Platform{},
 			handler.EnqueueRequestsFromMapFunc(r.mapPlatformToRegistrations),

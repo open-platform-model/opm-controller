@@ -6,8 +6,7 @@ Report, in a `Healthy` condition separate from `Ready`, whether the objects a Mo
 ## Requirements
 
 ### Requirement: Health is judged only after a successful outcome
-
-The reconciler SHALL judge `Healthy` on every reconcile that leaves the object `Ready=True` with reason `ReconciliationSucceeded`. That is after a successful apply, and after the prune when it runs, on a `NoOp`, and on a reconcile that skips its render because its inputs are unchanged. It SHALL judge the entries the reconcile committed to `status.inventory`. A reconcile that fails, is refused, times out, panics, is suspended or is being deleted SHALL leave `Healthy` as it was.
+The reconciler SHALL judge `Healthy` on every reconcile that leaves the object `Ready=True` with reason `ReconciliationSucceeded` (after an apply and prune, on a `NoOp`, on a skipped render), from the entries committed to `status.inventory`. Another reconcile SHALL leave `Healthy` as it was, except a `NoOp` that finds the ServiceAccount missing, which reports it `Unknown`.
 
 #### Scenario: A failed render keeps the last judgement
 

@@ -34,6 +34,12 @@ const AnnotationForceDeleteOrphan = "opm.dev/force-delete-orphan"
 // value other than the literal string "true" is treated as absent.
 const AnnotationForceProviderDelete = "opmodel.dev/force-provider-delete"
 
+// AnnotationReconcileRequestedAt asks for a reconcile now: each new value of
+// the annotation starts one, also while the object waits for a retry. Any
+// value works, such as the current time. ModuleInstance and ModulePackage
+// record the value they acted on in status.lastHandledReconcileAt.
+const AnnotationReconcileRequestedAt = "opmodel.dev/reconcile-requested-at"
+
 // SourceReference points to a Flux source object.
 // Used by Release; ModuleInstance uses CUE-native module resolution instead.
 type SourceReference = fluxmeta.NamespacedObjectKindReference
