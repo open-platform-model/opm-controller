@@ -262,7 +262,7 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 This version checks an upgrade of a provider module before it applies anything. A provider module is a module that installs a `TransformerRegistration`. An upgrade that the controller would refuse, while other instances depend on the provider, now changes nothing: the old software keeps running, and the instance is `Ready` `False` with the reason `ProviderUpgradeRefused` or `DependentsRemain`. Before, the controller installed the new software.
 
-The check runs in the controller. An `opm instance apply` of a provider is not checked by it.
+The controller checks an instance that it applies. `opm instance apply` and `opm module apply` of the CLI 1.0.6 run the same check before their first write. An older CLI, or `kubectl`, goes around the check, and then a refused registration drops the provider as before.
 
 After the upgrade of the controller, look at the registrations:
 

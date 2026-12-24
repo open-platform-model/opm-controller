@@ -4,9 +4,11 @@ A provider module installs its software and a `TransformerRegistration` that nam
 
 ## What Changes
 
-- Before a ModuleInstance reconcile applies anything, it judges a changed or unaccepted rendered claim with the library package `opm/registration`.
+- Before a ModuleInstance reconcile applies anything, it judges a changed or unaccepted rendered claim with the library package `opm/registration`, when instances depend on the provider.
 - A claim that would be refused while instances depend on the provider holds back the whole render, with `Ready=False` and reason `ProviderUpgradeRefused`.
-- A claim that cannot be judged now holds back the whole render, with reason `ProviderUpgradePending`.
+- A claim that has to be judged and cannot be judged now holds back the whole render, with reason `ProviderUpgradePending`.
+- A render that no longer holds a claim that other instances depend on is held back, with reason `DependentsRemain`.
+- A held reconcile records the old and the new contract demand together.
 - A dropped, demanded contract now holds back the whole render too, not only the claim. The reason stays `DependentsRemain`.
 - The claim reconciler judges with the same library rules. Its verdicts do not change.
 

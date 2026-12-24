@@ -455,22 +455,29 @@ verbosity 1.
 
 A provider module renders its software and a `TransformerRegistration`, the
 claim that names its catalog. Before a ModuleInstance reconcile applies anything,
-it judges a rendered claim with the rules the claim reconciler uses (library
-`opm/registration`). A claim the cluster does not hold yet is not judged. A claim
-that equals the stored one and is accepted for it is not judged and acquires no
-catalog.
+it asks what the render could take away, and judges a rendered claim only when
+that is something, with the rules the claim reconciler uses (library
+`opm/registration`).
 
 | The check says | Effect |
 | --- | --- |
+| The cluster does not hold the claim, or it equals the stored one and is accepted for it | the render is applied, unjudged |
 | The claim drops a contract that instances demand | nothing of the render is applied, `DependentsRemain` |
-| The claim would be refused, the platform takes a build from the stored claim, and instances demand a contract of it | nothing is applied, `ProviderUpgradeRefused` |
-| No verdict now: a transient registry failure, no platform, a read that failed | nothing is applied, `ProviderUpgradePending`, also when nobody depends on the provider |
-| Anything else, a refusal nobody depends on included | the render is applied; the claim reconciler then judges the stored claim |
+| The platform takes no build from the stored claim, or no instance demands a contract of it | the render is applied, unjudged; no catalog is acquired |
+| Else, the claim would be accepted | the render is applied |
+| Else, the claim would be refused | nothing is applied, `ProviderUpgradeRefused` |
+| Else, no verdict now: a transient registry failure, no platform | nothing is applied, `ProviderUpgradePending` |
+| The render no longer holds a claim of the inventory, the platform takes a build from it, and other instances demand a contract of it | nothing is applied, `DependentsRemain` |
+
+The claim reconciler judges every stored claim after the apply. A read of the
+stored claim or of the instances that fails holds the render as
+`ProviderUpgradePending`.
 
 The instance that renders the claim counts as a dependent only for a contract
 that its recorded demand and its new render both hold.
 
-A held render writes status only. The inventory, the applied digests and both
+A held render writes status only. `status.requiredContracts` then lists the
+demand of the applied version and of the new render together. The inventory, the applied digests and both
 instance identities keep their values, no drift check runs, and a deleted or
 changed object of the applied version is not restored until the hold ends.
 `Drifted` and `Healthy` keep their last values. The retry uses the backoff, at
@@ -480,9 +487,8 @@ A ModulePackage render is not checked. A claim is accepted only when the
 inventory of the ModuleInstance that its `spec.providerRef` names holds it, so a
 claim from a package is never accepted and no instance can depend on it.
 
-The check does not cover a render that no longer holds the claim: the prune
-deletes the claim, and its finalizer keeps it while instances depend on it, but
-the rest of the render is applied.
+Deleting the instance is not held: the claim's finalizer keeps the claim while
+instances depend on it.
 
 ## The contract gate on the Platform
 

@@ -105,11 +105,15 @@ As in requirement "A refused shrink is reported on the ModuleInstance whose rend
 - **THEN** the claim's conditions still describe the accepted claim, unchanged by the refusal
 
 ### Requirement: A changed claim is judged before anything of its render is applied
-The controller SHALL judge a rendered claim whose spec differs from the stored claim, or whose stored claim is not accepted for its spec, with the rules of claim acceptance, before it applies any object of that render. A claim the cluster does not hold SHALL NOT be judged.
+The controller SHALL judge a rendered claim that differs from the stored claim, or whose stored claim is not accepted for its spec, before it applies any object of the render, when the platform takes a build from the stored claim and instances demand a contract it provides. It SHALL use the rules of claim acceptance. It SHALL judge no other claim.
 
 #### Scenario: An unchanged, accepted claim is not judged
 - **WHEN** the rendered claim equals the stored claim and that claim is accepted for it
 - **THEN** no catalog is acquired and the render is applied
+
+#### Scenario: A claim that nothing depends on is not judged
+- **WHEN** no instance demands a contract of the stored claim, or the platform takes no build from it
+- **THEN** no catalog is acquired, no platform is read and the render is applied
 
 #### Scenario: A new claim is not judged
 - **WHEN** the cluster does not hold the rendered claim
@@ -140,7 +144,7 @@ When the changed claim would be refused, the platform takes a catalog build from
 - **THEN** it is applied with no other action
 
 ### Requirement: No verdict applies nothing
-When the changed claim cannot be judged now, the controller SHALL apply nothing of the render, SHALL report reason `ProviderUpgradePending` and SHALL retry on the bounded backoff, also when no instance depends on the provider.
+When a claim that has to be judged cannot be judged now, the controller SHALL apply nothing of the render, SHALL report reason `ProviderUpgradePending` and SHALL retry on the bounded backoff.
 
 #### Scenario: The registry does not answer
 - **WHEN** the catalog of the changed claim cannot be acquired for a transient registry failure
@@ -149,6 +153,17 @@ When the changed claim cannot be judged now, the controller SHALL apply nothing 
 #### Scenario: There is no platform
 - **WHEN** no platform has been generated
 - **THEN** nothing is applied and the reconcile is retried
+
+### Requirement: A render that drops a depended-on claim applies nothing
+When a render no longer holds a claim that the instance's inventory records, the platform takes a build from the stored claim and other instances demand a contract it provides, the controller SHALL apply nothing of the render and SHALL report reason `DependentsRemain`. Deleting the instance is not such a render.
+
+#### Scenario: The claim is left out of an upgrade
+- **WHEN** a new render holds no claim while another instance demands a contract of the recorded one
+- **THEN** nothing is applied or pruned, and the refusal names the claim, the contracts and the dependents
+
+#### Scenario: No other instance depends on the claim
+- **WHEN** a new render holds no claim and no other instance demands a contract of it
+- **THEN** the render is applied
 
 ### Requirement: The provider's own instance does not hold its upgrade for a dropped demand
 The instance that renders the claim SHALL count as a dependent only for a contract that both its recorded demand and its new render hold.

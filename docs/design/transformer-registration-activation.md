@@ -85,6 +85,10 @@ whole render when the platform would lose a provider that instances depend on.
 The old software, claim and catalog then stay together. `docs/RENDERING.md` has
 the cases.
 
+A claim is judged only when instances depend on the stored one; otherwise no
+verdict could change what is applied. A render that leaves out a claim that
+instances depend on is held back too.
+
 The claim reconciler still judges the stored claim. A claim that turns bad with
 no upgrade, a write by another actor, or a change between the check and the apply
 is refused there, and the provider leaves the platform.

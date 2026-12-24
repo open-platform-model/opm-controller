@@ -67,7 +67,7 @@ The reconciler MUST clean up any temporary directories used for artifact extract
 - **THEN** the temp directory is removed via deferred cleanup
 
 ### Requirement: The instance's contract demand is recorded on its status
-The reconciler SHALL record on `ModuleInstance.status.requiredContracts` the set of contract FQNs the instance's components declare, as the render reports it, and SHALL write it on every reconcile whose render succeeds. The field SHALL be derived from the rendered instance and SHALL NOT be readable from, or influenced by, anything a module author writes into `spec`.
+The reconciler SHALL record on `ModuleInstance.status.requiredContracts` the set of contract FQNs the instance's components declare, as the render reports it, and SHALL write it on every reconcile whose render succeeds. A reconcile that holds its render back SHALL write the recorded and the new set together, sorted and without duplicates. The field SHALL be derived from the rendered instance and SHALL NOT be readable from, or influenced by, anything a module author writes into `spec`.
 
 #### Scenario: A successful render records the demand
 
@@ -83,6 +83,11 @@ The reconciler SHALL record on `ModuleInstance.status.requiredContracts` the set
 
 - **WHEN** an instance's module is changed to one whose components declare a different contract set, and it renders successfully
 - **THEN** `status.requiredContracts` reports the new set and no longer reports the contracts only the previous module declared
+
+#### Scenario: A held render keeps both demands
+
+- **WHEN** a render is held back and its demand differs from the recorded one
+- **THEN** `status.requiredContracts` lists the contracts of both, and the next applied render writes its own
 
 ### Requirement: A second identity change waits until the first is settled
 While `status.previousInstanceUUID` is set, a render whose identity is neither `status.instanceUUID` nor `status.previousInstanceUUID` MUST NOT be applied, and nothing MUST be pruned for it. The reconcile MUST report `Ready=False` and `Stalled=True` with reason `IdentityChangeUnsettled`, MUST leave both identity fields and the inventory as they are, and MUST recheck on the stalled interval. The deletion cleanup is not affected.
@@ -620,7 +625,7 @@ On a stop signal the controller SHALL release its leader lease after its reconci
 - **THEN** the pod is killed with the lease held, and the next pod takes the lease when it expires
 
 ### Requirement: A held claim holds the whole render
-When the check of a rendered claim holds it (capability `registration-removal-guard`), the reconciler SHALL end before drift detection, restore, the stored identity, apply and prune. It SHALL report `Ready=False`, SHALL NOT report a no-op and SHALL requeue on the transient backoff. The inventory, the digests and both identities SHALL keep their values.
+When the claim check holds a render (capability `registration-removal-guard`), the reconciler SHALL end before drift detection, restore, the stored identity, apply and prune. It SHALL report `Ready=False`, SHALL NOT report a no-op and SHALL requeue on the transient backoff. The inventory, the digests and both identities SHALL keep their values.
 
 #### Scenario: Nothing but status is written
 - **WHEN** a render is held
