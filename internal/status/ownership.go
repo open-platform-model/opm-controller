@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
+
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/open-platform-model/library/opm/k8s/ownership"
@@ -178,4 +180,26 @@ func listMessages(head string, all []string) string {
 		fmt.Fprintf(&b, "; and %d more.", rest)
 	}
 	return b.String()
+}
+
+// unprunedMaxNames is the most objects an UnprunedNote names.
+const unprunedMaxNames = 10
+
+// UnprunedNote is the note of a LeftBehind event for the objects that left the
+// render while spec.prune is off.
+func UnprunedNote(entries []releasesv1alpha1.InventoryEntry) string {
+	names := make([]string, 0, unprunedMaxNames)
+	for _, entry := range entries[:min(len(entries), unprunedMaxNames)] {
+		name := entry.Name
+		if entry.Namespace != "" {
+			name = entry.Namespace + "/" + name
+		}
+		names = append(names, entry.Kind+"/"+name)
+	}
+	list := strings.Join(names, ", ")
+	if more := len(entries) - len(names); more > 0 {
+		list = fmt.Sprintf("%s and %d more", list, more)
+	}
+	return fmt.Sprintf("Left %d object(s) in the cluster that are no longer rendered, because spec.prune is off; "+
+		"they are no longer tracked: %s", len(entries), list)
 }

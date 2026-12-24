@@ -259,6 +259,12 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### Controller 1.1.0
+
+**An instance with a missing ServiceAccount is no longer `Ready`.** When the ServiceAccount of an instance or a package does not exist, it shows `Ready` `False` with reason `ImpersonationFailed`, also when nothing changed. Before, it could stay `Ready` `True`. After the upgrade, check for such instances and create the ServiceAccount they name.
+
+You can now start a retry: give the annotation `opmodel.dev/reconcile-requested-at` a new value. `opm controller install` updates the custom resource definitions that it needs.
+
 ### Controller 1.0.6
 
 Install the CLI 1.1.0 and run `opm controller install`. Nothing changes for you if no module in your cluster registers its own catalog as a provider. `kubectl get transformerregistrations` lists the ones that do.

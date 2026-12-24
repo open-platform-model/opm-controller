@@ -70,6 +70,21 @@ type Store struct {
 	// kept on disk by the PlatformReconciler's prune, whatever the current
 	// identity is.
 	leases map[PackageIdentity]int
+
+	// filled are the channels of Subscribe.
+	filled []chan struct{}
+}
+
+// Subscribe returns a channel that receives when a record is stored in an
+// empty store: the first package after a start, or after Clear. An object
+// that waited for the platform can render from then on. A replaced record
+// sends nothing. The channel holds one signal, and a send never blocks.
+func (s *Store) Subscribe() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ch := make(chan struct{}, 1)
+	s.filled = append(s.filled, ch)
+	return ch
 }
 
 // NewStore returns an empty Store holding no platform.
@@ -92,6 +107,14 @@ func (s *Store) Identity() PackageIdentity {
 func (s *Store) SetGenerated(g Generated) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.generated == nil {
+		for _, ch := range s.filled {
+			select {
+			case ch <- struct{}{}:
+			default:
+			}
+		}
+	}
 	s.generated = &g
 	s.identity = g.Identity
 }

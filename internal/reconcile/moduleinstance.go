@@ -84,6 +84,12 @@ type ModuleInstanceParams struct {
 	// events are emitted on transition only. Nil emits every non-empty set.
 	Warnings *WarningTracker
 
+	// PlatformHeld reports whether the platform store holds a platform now.
+	// A render that found none, while the store has one by then, lost a race
+	// with the Platform reconciler and is retried soon. Nil never retries
+	// sooner than the backoff.
+	PlatformHeld func() bool
+
 	// ControllerVersion and LibraryVersion are the running controller's
 	// version.Full() and version.Library(), parts of the render input key.
 	// They are injected so tests can set them; an empty one makes every key
@@ -293,6 +299,9 @@ func ReconcileModuleInstance(
 		return res, nil
 	}
 
+	// This attempt acts on the request; the deferred commit records it.
+	mi.Status.LastHandledReconcileAt = mi.Annotations[releasesv1alpha1.AnnotationReconcileRequestedAt]
+
 	// Track digests and outcome across phases for deferred status commit.
 	var (
 		outcome    Outcome
@@ -487,7 +496,7 @@ func ReconcileModuleInstance(
 		// registry may answer a minute later. Stalled render/resolution
 		// errors, an acquisition failure the library did not classify among
 		// them, keep the long recheck.
-		retryAfter = retryIntervalFor(outcome, reconcileFailureCount(mi.Status.FailureCounters))
+		retryAfter = renderRetry(outcome, &mi, err, params.PlatformHeld)
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
 
@@ -663,6 +672,17 @@ func ReconcileModuleInstance(
 	}
 	letGo := guard.letGo
 
+	// Apply and prune use the identity built for drift detection above. An
+	// identity that could not be built stalls here, where it is needed. With
+	// unchanged digests nothing needs it, but an instance whose
+	// ServiceAccount does not exist is not Ready either way. Only that typed
+	// answer counts then: a read that failed says nothing about it.
+	if stallsOnIdentity(impErr, isNoOp, effectiveSA) {
+		outcome, errMsg = stallOnIdentity(ctx, params, &mi, applyClient, impErr, isNoOp)
+		retryAfter = StalledRecheckInterval
+		return ctrl.Result{RequeueAfter: retryAfter}, nil
+	}
+
 	if isNoOp {
 		log.Info("No changes detected, skipping apply")
 		params.EventRecorder.Eventf(&mi, nil, corev1.EventTypeNormal, status.NoOpReason, "Reconcile", "No changes detected")
@@ -682,16 +702,6 @@ func ReconcileModuleInstance(
 		previousEntries = mi.Status.Inventory.Entries
 	}
 	staleSet := staleEntries(previousEntries, converted.entries)
-
-	// Apply and prune use the identity built for drift detection above. An
-	// identity that could not be built stalls here, where it is needed.
-	if impErr != nil {
-		status.MarkStalled(&mi, status.ImpersonationFailedReason, "%s", impErr)
-		outcome = FailedStalled
-		errMsg = impErr.Error()
-		retryAfter = StalledRecheckInterval
-		return ctrl.Result{RequeueAfter: retryAfter}, nil
-	}
 
 	// Phase 5: Apply resources.
 	phases.applyRan = true
@@ -841,7 +851,13 @@ func judgeSkippedInstance(
 	patcher *patch.SerialPatcher,
 	mi *releasesv1alpha1.ModuleInstance,
 ) (ctrl.Result, bool) {
-	v := judgeInstanceHealth(ctx, params, mi, inventoryEntries(mi.Status.Inventory))
+	_, applyClient, buildErr := buildApplyClient(ctx, params, mi)
+	// A ServiceAccount that is gone ends the skip: the render's reconcile
+	// reports it.
+	if sa, _ := resolveEffectiveSA(mi.Spec.ServiceAccountName, params.DefaultServiceAccount); apply.IsServiceAccountGone(buildErr, sa) {
+		return ctrl.Result{}, false
+	}
+	v := judgeHealthAs(ctx, params, mi, applyClient, buildErr, inventoryEntries(mi.Status.Inventory))
 	if v.absentJob && driftFailureCount(mi.Status.FailureCounters) == 0 {
 		logf.FromContext(ctx).Info("An inventory Job is absent, rendering to classify it")
 		return ctrl.Result{}, false
@@ -1464,6 +1480,9 @@ func pruneStaleResources(
 	effectiveSA string,
 	recorder events.EventRecorder,
 ) (Outcome, bool, int, error) {
+	if !mi.Spec.Prune {
+		reportUnpruned(recorder, mi, staleSet)
+	}
 	if !mi.Spec.Prune || len(staleSet) == 0 {
 		return Applied, true, 0, nil
 	}
@@ -1551,6 +1570,59 @@ func reportLeftBehind(recorder events.EventRecorder, obj runtime.Object, action 
 	}
 	recorder.Eventf(obj, nil, status.LeftBehindEventType(objects), status.LeftBehindReason, action,
 		"%s", status.LeftBehindNote(objects))
+}
+
+// reportUnpruned emits one LeftBehind event that names the objects that left
+// the render while spec.prune is off. The new inventory does not hold them, so
+// this is the only place that says which they were.
+func reportUnpruned(recorder events.EventRecorder, obj runtime.Object, stale []releasesv1alpha1.InventoryEntry) {
+	if len(stale) == 0 {
+		return
+	}
+	recorder.Eventf(obj, nil, corev1.EventTypeNormal, status.LeftBehindReason, "Prune",
+		"%s", status.EventNote(status.UnprunedNote(stale)))
+}
+
+// stallsOnIdentity reports whether an identity that could not be built ends
+// the reconcile. With unchanged digests only a ServiceAccount that does not
+// exist does.
+func stallsOnIdentity(impErr error, isNoOp bool, sa string) bool {
+	return impErr != nil && (!isNoOp || apply.IsServiceAccountGone(impErr, sa))
+}
+
+// stallOnIdentity marks the instance stalled on its ServiceAccount.
+func stallOnIdentity(
+	ctx context.Context,
+	params *ModuleInstanceParams,
+	mi *releasesv1alpha1.ModuleInstance,
+	applyClient client.Client,
+	impErr error,
+	isNoOp bool,
+) (Outcome, string) {
+	if isNoOp {
+		// Health cannot be read either, and a Healthy left True would be
+		// as wrong as the Ready.
+		applyHealth(mi, judgeHealthAs(ctx, params, mi, applyClient, impErr, inventoryEntries(mi.Status.Inventory)))
+	}
+	status.MarkStalled(mi, status.ImpersonationFailedReason, "%s", impErr)
+	return FailedStalled, impErr.Error()
+}
+
+// renderRetry is the retry interval of a failed render: the backoff of the
+// outcome, or the shortest delay when the platform was built meanwhile.
+func renderRetry(
+	outcome Outcome, mi *releasesv1alpha1.ModuleInstance, err error, held func() bool,
+) time.Duration {
+	if builtMeanwhile(err, held) {
+		return BackoffBaseDelay
+	}
+	return retryIntervalFor(outcome, reconcileFailureCount(mi.Status.FailureCounters))
+}
+
+// builtMeanwhile reports whether a render found no platform although the store
+// holds one now.
+func builtMeanwhile(err error, held func() bool) bool {
+	return held != nil && errors.Is(err, render.ErrPlatformNotReady) && held()
 }
 
 // refuseIdentityChange records the refusal of a render that carries a third
@@ -1756,7 +1828,8 @@ func reportResume(ctx context.Context, recorder events.EventRecorder, mi *releas
 // Platform and the running versions matches status.lastAppliedInputs, under
 // the conditions of renderSkip.maySkip. It logs the skip.
 func instanceRenderSkippable(ctx context.Context, params *ModuleInstanceParams, mi *releasesv1alpha1.ModuleInstance) bool {
-	if params.DriftRenderInterval <= 0 || mi.Status.LastAppliedInputs == nil {
+	if params.DriftRenderInterval <= 0 || mi.Status.LastAppliedInputs == nil ||
+		mi.Annotations[releasesv1alpha1.AnnotationReconcileRequestedAt] != mi.Status.LastHandledReconcileAt {
 		return false
 	}
 	key := func() status.RenderInputKey {
