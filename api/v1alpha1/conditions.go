@@ -27,5 +27,5 @@ func (in *ModuleInstance) GetConditions() []metav1.Condition {
 
 // SetConditions sets the status conditions on the ModuleInstance.
 func (in *ModuleInstance) SetConditions(conditions []metav1.Condition) {
-	in.Status.Conditions = conditions
+	in.Status.Conditions = boundConditions(conditions)
 }

@@ -167,3 +167,38 @@ func TestNameOwners(t *testing.T) {
 		})
 	}
 }
+
+// Many unresolved demands: the note names few, the event note keeps whole
+// lines, the count and the note.
+func TestExplainRenderStaysSmall(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := releasesv1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	demands := &oerrors.UnresolvedDemandsError{}
+	for i := range 600 {
+		demands.Demands = append(demands.Demands, oerrors.UnresolvedDemand{
+			Component: fmt.Sprintf("c%03d", i), FQN: fmt.Sprintf("example.com/x/resources/r%03d@v1", i), Kind: "resource",
+		})
+	}
+	plat := &releasesv1alpha1.Platform{ObjectMeta: metav1.ObjectMeta{Name: "cluster"}}
+	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(plat).Build()
+
+	got := explainRender(context.Background(), reader, render.ExplainedGenerated(context.Background(), demands, ""))
+
+	text := got.Error()
+	if len(text) > releasesv1alpha1.MaxConditionMessage || !strings.Contains(text, "r004@v1 and 595 more") {
+		t.Errorf("message of %d bytes:\n%.3000s", len(text), text)
+	}
+	note := render.EventNote(got)
+	if len(note) > 1024 || !strings.Contains(note, "and 595 more: see kubectl get platform cluster -o yaml") {
+		t.Errorf("event note of %d bytes:\n%s", len(note), note)
+	}
+}
+
+func TestExplainRenderNamesTheSkewPolicy(t *testing.T) {
+	got := explainRender(context.Background(), nil, &oerrors.SkewError{Path: "p@v1", ModuleVersion: "v2", PlatformVersion: "v1"})
+	if !strings.Contains(got.Error(), "spec.skewPolicy is Refuse") {
+		t.Errorf("message = %q", got)
+	}
+}

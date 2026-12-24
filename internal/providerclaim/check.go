@@ -32,6 +32,7 @@ import (
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
+	"github.com/open-platform-model/opm-controller/internal/render"
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
@@ -289,20 +290,28 @@ func (c *Check) judge(
 	cat, err := c.Sources.Catalogs.AcquireCatalogFromRegistry(ctx, claim.Catalog, claim.Version)
 	if err != nil {
 		if ctx.Err() != nil || registration.Transient(err) {
-			return registration.Verdict{}, fmt.Errorf("acquiring catalog %s at %s: %w", claim.Catalog, claim.Version, err)
+			return registration.Verdict{}, fmt.Errorf("acquiring catalog %s at %s: %w",
+				claim.Catalog, claim.Version, render.ExplainedGenerated(ctx, err, generated.Dir))
 		}
-		return registration.AcquisitionRefusal(claim, err), nil
+		return registration.AcquisitionRefusal(claim, render.ExplainedGenerated(ctx, err, generated.Dir)), nil
 	}
+	// These errors can name the generated platform's directory, which is new
+	// for every generation.
+	worded := func(err error) error { return render.ExplainedGenerated(ctx, err, generated.Dir) }
 	requirements, err := registration.PlatformRequirements(generated.Dir)
 	if err != nil {
-		return registration.Verdict{}, err
+		return registration.Verdict{}, worded(err)
 	}
 	input, err := Input(ctx, c.Reader, claim, generated.Identity)
 	if err != nil {
-		return registration.Verdict{}, err
+		return registration.Verdict{}, worded(err)
 	}
 	input.Catalog, input.Platform, input.Requirements = cat, generated.Platform, requirements
-	return registration.Judge(input)
+	verdict, err := registration.Judge(input)
+	if err != nil {
+		return registration.Verdict{}, worded(err)
+	}
+	return verdict, nil
 }
 
 // sameSpec compares two claim specs; the order of provides means nothing.

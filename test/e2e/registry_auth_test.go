@@ -198,7 +198,7 @@ var _ = Describe("Registry login for module pulls", Ordered, func() {
 		msg, err := utils.Run(exec.Command("kubectl", "-n", instanceNS, "get", "moduleinstance", instanceName,
 			"-o", "jsonpath={.status.conditions[?(@.type=='Ready')].message}"))
 		Expect(err).NotTo(HaveOccurred())
-		Expect(strings.ToLower(msg)).To(ContainSubstring("unauthorized"))
+		Expect(strings.ToLower(msg)).To(ContainSubstring("the registry refused access"))
 	})
 
 	It("pulls the module once the three rendered parts of registryAuth are applied", func() {

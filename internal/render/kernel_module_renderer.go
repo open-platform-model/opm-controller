@@ -3,8 +3,6 @@ package render
 import (
 	"context"
 	"errors"
-	"fmt"
-	"strings"
 
 	"github.com/open-platform-model/library/opm/k8s/object"
 	"github.com/open-platform-model/library/opm/kernel"
@@ -34,28 +32,14 @@ var ErrAcquire = errors.New("acquiring module source")
 // acquireError marks err as an acquisition failure (ErrAcquire) without
 // changing its message; errors.Is finds the sentinel and errors.AsType still
 // reaches every typed cause under err.
-type acquireError struct {
-	msg string
-	err error
-}
+type acquireError struct{ err *explained }
 
-func (e *acquireError) Error() string   { return e.within(conditionMessageLimit) }
-func (e *acquireError) Unwrap() []error { return []error{ErrAcquire, e.err} }
+func (e *acquireError) Error() string           { return e.err.Error() }
+func (e *acquireError) Unwrap() []error         { return []error{ErrAcquire, e.err} }
+func (e *acquireError) Within(limit int) string { return e.err.Within(limit) }
 
-// within words the error in at most limit bytes: a cause that can word
-// itself within a length does so in what the message leaves; any other text
-// is cut.
-func (e *acquireError) within(limit int) string {
-	head := e.msg + ": "
-	if b, ok := e.err.(bounded); ok && limit > len(head) {
-		return head + b.within(limit-len(head))
-	}
-	return cutText(head+e.err.Error(), limit)
-}
-
-// acquireFailed wraps err as msg + ": " + err, the same text as
-// fmt.Errorf("%s: %w", msg, err), and marks it with ErrAcquire.
-func acquireFailed(msg string, err error) error { return &acquireError{msg: msg, err: err} }
+// acquireFailed marks a worded acquisition failure with ErrAcquire.
+func acquireFailed(err *explained) error { return &acquireError{err: err} }
 
 // valuesOrigin is the origin the ModuleInstance's raw values are loaded
 // under: the CR field they were read from. A values error is reported at
@@ -127,7 +111,7 @@ func (r *KernelModuleRenderer) RenderModule(
 		Skew:        rec.Skew,
 	})
 	if err != nil {
-		return nil, wordRefusal(fmt.Errorf("rendering module instance: %w", err))
+		return nil, kernelFailure(ctx, err, "rendering module instance: ", view{instance: true})
 	}
 
 	result, err := resultFromRender(out, rec.Identity)
@@ -149,7 +133,7 @@ func (r *KernelModuleRenderer) synthesize(
 ) (*module.Instance, error) {
 	mod, err := moduleacquire.Acquire(ctx, r.Kernel, modulePath, moduleVersion, r.Registry)
 	if err != nil {
-		return nil, acquireFailed("spec.module", err)
+		return nil, acquireFailed(kernelFailure(ctx, err, "spec.module: ", view{instance: true, source: "spec.module"}))
 	}
 	return r.synthesizeFrom(ctx, mod, name, namespace, values)
 }
@@ -158,10 +142,7 @@ func (r *KernelModuleRenderer) synthesize(
 // values. It is the part of synthesize that needs no registry fetch of the
 // module itself. Synthesis checks the values against the module's #config
 // (types, constraints, fields the schema does not allow, required values left
-// unset); a failure is worded with every finding and its positions
-// (withFindings). The positions of the module's own files are left as CUE
-// reports them: a module from the registry lies in the CUE module cache,
-// whose paths do not change between reconciles.
+// unset); a failure is worded as the library's findings (explain).
 func (r *KernelModuleRenderer) synthesizeFrom(
 	ctx context.Context,
 	mod *module.Module,
@@ -181,7 +162,7 @@ func (r *KernelModuleRenderer) synthesizeFrom(
 	}
 	src, err := r.Kernel.LoadSourceFromBytes(valuesOrigin, raw)
 	if err != nil {
-		return nil, fmt.Errorf("spec.values: %w", err)
+		return nil, explain(err, "spec.values: ", view{instance: true})
 	}
 
 	inst, err := r.Kernel.SynthesizeInstance(ctx, kernel.InstanceInput{
@@ -191,10 +172,7 @@ func (r *KernelModuleRenderer) synthesizeFrom(
 		Values:    []kernel.Source{src},
 	})
 	if err != nil {
-		worded := withFindings("building the instance: ", err, "")
-		// The kernel's verb name says nothing to the reader of a condition.
-		worded.frame = strings.Replace(worded.frame, "Kernel.SynthesizeInstance: ", "", 1)
-		return nil, worded
+		return nil, kernelFailure(ctx, err, "building the instance: ", view{instance: true})
 	}
 	return inst, nil
 }

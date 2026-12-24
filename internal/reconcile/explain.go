@@ -31,11 +31,34 @@ const showPlatform = "kubectl get platform " + platformstore.SingletonName + " -
 // keeps the chain, so every classifier still finds the typed cause.
 type explainedError struct {
 	msg string
-	err error
+	// note is what the Platform adds below the error's own text. It is empty
+	// when msg replaces that text.
+	note string
+	err  error
 }
 
-func (e *explainedError) Error() string { return e.msg }
+func (e *explainedError) Error() string { return e.Within(releasesv1alpha1.MaxConditionMessage) }
 func (e *explainedError) Unwrap() error { return e.err }
+
+// Within words the error in at most limit bytes. The note stays whole where
+// it fits: the error's findings give up lines, and keep their count.
+func (e *explainedError) Within(limit int) string {
+	if e.note == "" {
+		return e.msg
+	}
+	room := limit - len(e.note)
+	text := e.err.Error()
+	if len(text) <= room {
+		return text + e.note
+	}
+	if bounded, ok := errors.AsType[render.Bounded](e.err); ok && room > 0 {
+		return bounded.Within(room) + e.note
+	}
+	if room > 0 {
+		return render.CutText(text, room) + e.note
+	}
+	return render.CutText(e.note, limit)
+}
 
 // explainRender returns err with what the Platform has to do with it: why
 // there is no platform to render against, or, for an unresolved demand, which
@@ -44,6 +67,10 @@ func (e *explainedError) Unwrap() error { return e.err }
 func explainRender(ctx context.Context, reader client.Reader, err error) error {
 	waiting := errors.Is(err, render.ErrPlatformNotReady)
 	demands, unresolved := errors.AsType[*oerrors.UnresolvedDemandsError](err)
+	if _, skewed := errors.AsType[*oerrors.SkewError](err); skewed {
+		return &explainedError{err: err, note: "\nPlatform " + platformstore.SingletonName +
+			" refuses this module: its spec.skewPolicy is Refuse"}
+	}
 	if reader == nil || (!waiting && !unresolved) {
 		return err
 	}
@@ -67,7 +94,7 @@ func explainRender(ctx context.Context, reader client.Reader, err error) error {
 	if note == "" {
 		return err
 	}
-	return &explainedError{err: err, msg: err.Error() + note}
+	return &explainedError{err: err, note: note}
 }
 
 // platformWait says why there is no platform to render against.
@@ -81,6 +108,17 @@ func platformWait(ready *metav1.Condition) string {
 	default:
 		return "the controller is still building " + name + ": " + showPlatform
 	}
+}
+
+// noteMaxNames is the most contracts or catalogs a note names.
+const noteMaxNames = 5
+
+// fewNames lists at most noteMaxNames names and counts the rest.
+func fewNames(names []string) string {
+	if len(names) <= noteMaxNames {
+		return strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(names[:noteMaxNames], ", "), len(names)-noteMaxNames)
 }
 
 // demandNote says, on lines of their own, what the Platform lacks for the
@@ -116,13 +154,14 @@ func demandNote(plat *releasesv1alpha1.Platform, demands []oerrors.UnresolvedDem
 		missing = append(missing, d.FQN)
 	}
 	var note strings.Builder
-	for _, path := range slices.Compact(slices.Sorted(slices.Values(disabled))) {
+	disabled = slices.Compact(slices.Sorted(slices.Values(disabled)))
+	for _, path := range disabled[:min(len(disabled), noteMaxNames)] {
 		fmt.Fprintf(&note, "\nPlatform %s has catalog %s disabled: set spec.registry[%q].enable to true",
 			plat.Name, path, path)
 	}
 	if missing = slices.Compact(slices.Sorted(slices.Values(missing))); len(missing) > 0 {
 		fmt.Fprintf(&note, "\nNo enabled catalog or provider of Platform %s has %s: see kubectl get platform %s -o yaml",
-			plat.Name, strings.Join(missing, ", "), plat.Name)
+			plat.Name, fewNames(missing), plat.Name)
 	}
 	return note.String()
 }
