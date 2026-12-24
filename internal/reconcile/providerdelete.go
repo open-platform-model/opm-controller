@@ -24,6 +24,12 @@ import (
 // its TransformerRegistration away together, so it is held as a whole: while
 // other instances use the provider, nothing is deleted.
 
+// annotationOn reports whether an override annotation is set: only the literal
+// value "true" counts.
+func annotationOn(obj client.Object, key string) bool {
+	return obj.GetAnnotations()[key] == "true"
+}
+
 // heldClaim is a claim of a deleting instance that the claim's own guard holds.
 type heldClaim struct {
 	name string
@@ -65,6 +71,37 @@ func heldClaims(ctx context.Context, env deletionEnv, t deletionTarget) ([]heldC
 	return claims, nil
 }
 
+// providerUsers returns the guarded claims of a deleting instance and the
+// instances that use them. Neither for a kind that cannot be a provider.
+func providerUsers(ctx context.Context, env deletionEnv, t deletionTarget) ([]heldClaim, []string, error) {
+	if !t.provides {
+		return nil, nil, nil
+	}
+	claims, err := heldClaims(ctx, env, t)
+	if err != nil {
+		return nil, nil, err
+	}
+	return claims, usersOf(claims), nil
+}
+
+// orphanOverrides reports whether the force-delete-orphan annotation releases
+// this provider as it does without users: with prune off nothing is deleted
+// anyway, and otherwise the annotation counts only when the deleting identity
+// is unavailable.
+func orphanOverrides(ctx context.Context, env deletionEnv, t deletionTarget) bool {
+	if !annotationOn(t.obj, releasesv1alpha1.AnnotationForceDeleteOrphan) {
+		return false
+	}
+	return !t.prune || resolveDeletingIdentity(ctx, env, t).client == nil
+}
+
+// reportProviderLost names, in a warning event, the instances that lose their
+// provider with a release the operator asked for.
+func reportProviderLost(env deletionEnv, t deletionTarget, users []string) {
+	env.recorder.Eventf(t.obj, nil, corev1.EventTypeWarning, status.ProviderForceDeletedReason, "Delete",
+		"%s", status.EventNote(status.ProviderLostNote(users)))
+}
+
 // readClaim reads a claim uncached; nil when the cluster does not hold it.
 func readClaim(ctx context.Context, env deletionEnv, name string) (*releasesv1alpha1.TransformerRegistration, error) {
 	reader := env.apiReader
@@ -81,8 +118,10 @@ func readClaim(ctx context.Context, env deletionEnv, name string) (*releasesv1al
 	return &claim, nil
 }
 
-// otherInstances reads the demand of every ModuleInstance but self. One that
-// is being deleted counts: its resources still run until it is gone.
+// otherInstances reads the demand of every ModuleInstance but self and those
+// that are being deleted: an instance on its way out holds no provider, so
+// that a provider, its users and their ServiceAccount can be deleted together.
+// The claim's own guard still counts it until it is gone.
 func otherInstances(ctx context.Context, reader client.Reader, self client.ObjectKey) ([]registration.Instance, error) {
 	var list releasesv1alpha1.ModuleInstanceList
 	if err := reader.List(ctx, &list); err != nil {
@@ -91,7 +130,7 @@ func otherInstances(ctx context.Context, reader client.Reader, self client.Objec
 	instances := make([]registration.Instance, 0, len(list.Items))
 	for i := range list.Items {
 		mi := &list.Items[i]
-		if client.ObjectKeyFromObject(mi) == self {
+		if client.ObjectKeyFromObject(mi) == self || !mi.DeletionTimestamp.IsZero() {
 			continue
 		}
 		instances = append(instances, registration.Instance{
@@ -115,7 +154,7 @@ func usersOf(claims []heldClaim) []string {
 // forcesProviderDelete reports whether the operator asked to delete the
 // provider although other instances use it.
 func forcesProviderDelete(obj client.Object) bool {
-	return obj.GetAnnotations()[releasesv1alpha1.AnnotationForceProviderDelete] == "true"
+	return annotationOn(obj, releasesv1alpha1.AnnotationForceProviderDelete)
 }
 
 // holdProviderDeletion marks the deleting instance as held because other

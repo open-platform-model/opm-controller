@@ -173,7 +173,7 @@ The instance that renders the claim SHALL count as a dependent only for a contra
 - **THEN** the render is applied
 
 ### Requirement: Deleting a provider that is in use removes nothing
-The controller SHALL delete no object of a ModuleInstance with `spec.prune: true` that is being deleted while another ModuleInstance demands a contract of a held claim in its inventory that names it as provider. It SHALL report `Ready=False` with reason `DependentsRemain`, naming at most ten of those instances as namespace/name, a count of the rest, and how to go on.
+While a ModuleInstance that is not being deleted demands a contract of a held claim in the inventory of a deleting instance that the claim names as provider, the controller SHALL delete nothing of that instance and keep its finalizer, whatever `spec.prune`. It SHALL report `Ready=False` with reason `DependentsRemain`, naming at most ten users as namespace/name, a count of the rest, and how to go on.
 
 #### Scenario: A provider in use is deleted
 - **WHEN** the instance of a provider is deleted while another instance demands one of its contracts
@@ -184,12 +184,16 @@ The controller SHALL delete no object of a ModuleInstance with `spec.prune: true
 - **THEN** the deletion of the provider runs to its end with no other action, without waiting for the long recheck
 
 #### Scenario: A user is being deleted too
-- **WHEN** a dependent is being deleted but still exists
-- **THEN** it still counts
+- **WHEN** every dependent is itself being deleted
+- **THEN** the provider's deletion is not held
 
 #### Scenario: Prune is off
 - **WHEN** the instance of a provider in use has `spec.prune: false` and is deleted
-- **THEN** its finalizer is released at once, and its objects and its claim stay
+- **THEN** it is held, and its finalizer, its objects and its claim stay
+
+#### Scenario: The orphan annotation overrides
+- **WHEN** `opm.dev/force-delete-orphan: "true"` is set, and prune is off or the ServiceAccount is unavailable
+- **THEN** the finalizer is released with nothing deleted, and a warning event names the users
 
 ### Requirement: A forced provider delete runs to the end
 The annotation `opmodel.dev/force-provider-delete: "true"` on a ModuleInstance that is being deleted SHALL make the controller delete the instance's objects although others depend on its provider, and release the guard finalizer of the claim it deletes. The controller SHALL record a warning event that names the instances that lose their provider. Any other value of the annotation SHALL count as absent. Setting it SHALL take effect without waiting for a recheck.
@@ -197,3 +201,7 @@ The annotation `opmodel.dev/force-provider-delete: "true"` on a ModuleInstance t
 #### Scenario: The delete is forced
 - **WHEN** the annotation is set on a held deletion
 - **THEN** the provider's objects and its claim are deleted, the instance is removed, and a warning event names the dependents
+
+#### Scenario: A forced delete with prune off
+- **WHEN** the annotation is set on a held deletion with `spec.prune: false`
+- **THEN** the instance is removed with its objects left in place, and a warning event names the dependents

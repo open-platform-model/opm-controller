@@ -252,6 +252,7 @@ var _ = Describe("Held provider deletion watches", func() {
 		using, done := wakeInstance(false, demanding), wakeInstance(false)
 		Expect(p.Delete(event.DeleteEvent{Object: using})).To(BeTrue())
 		Expect(p.Update(event.UpdateEvent{ObjectOld: using, ObjectNew: done})).To(BeTrue())
+		Expect(p.Update(event.UpdateEvent{ObjectOld: using, ObjectNew: wakeInstance(true, demanding)})).To(BeTrue())
 		Expect(p.Update(event.UpdateEvent{ObjectOld: using, ObjectNew: using})).To(BeFalse())
 		Expect(p.Create(event.CreateEvent{Object: using})).To(BeFalse())
 		Expect(p.Generic(event.GenericEvent{Object: using})).To(BeFalse())
