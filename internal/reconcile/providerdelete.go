@@ -33,7 +33,8 @@ func annotationOn(obj client.Object, key string) bool {
 
 // heldClaim is a claim of a deleting instance that the claim's own guard holds.
 type heldClaim struct {
-	name string
+	claim *releasesv1alpha1.TransformerRegistration
+	name  string
 	// users are the other instances that demand a contract the claim
 	// provides, as <namespace>/<name> in name order.
 	users []string
@@ -64,14 +65,7 @@ func heldClaims(ctx context.Context, env deletionEnv, t deletionTarget) ([]heldC
 				return nil, err
 			}
 		}
-		held := heldClaim{name: claim.Name}
-		// Only a claim that gives the platform a catalog has users: a
-		// refused one, such as a claim another provider replaced, gives
-		// nothing they could lose.
-		if _, contributes := providerclaim.Contribution(claim); contributes {
-			held.users = registration.Stranded(claim.Spec.Provides, instances).Instances
-		}
-		claims = append(claims, held)
+		claims = append(claims, heldClaim{claim: claim, name: claim.Name, users: registrationUsers(claim, instances)})
 	}
 	return claims, nil
 }
@@ -105,6 +99,49 @@ func orphanOverrides(t deletionTarget, deleting func() identityState) bool {
 func reportProviderLost(env deletionEnv, t deletionTarget, users []string) {
 	env.recorder.Eventf(t.obj, nil, corev1.EventTypeWarning, status.ProviderForceDeletedReason, "Delete",
 		"%s", status.EventNote(status.ProviderLostNote(users)))
+}
+
+// judgeProviderDelete decides about the deletion of a provider that has users:
+// it reports true when the deletion is held. It reports the users of a
+// deletion that goes on although nothing else would name them.
+func judgeProviderDelete(
+	ctx context.Context, env deletionEnv, t deletionTarget, claims []heldClaim, users []string,
+	deleting func() identityState,
+) (bool, error) {
+	forced := forcesProviderDelete(t.obj)
+	switch {
+	case orphanOverrides(t, deleting):
+		reportProviderLost(env, t, users)
+		return false, nil
+	case forced && t.prune:
+		// Reported when the claim is released.
+		return false, nil
+	case forced:
+		reportProviderLost(env, t, users)
+		return false, nil
+	}
+	terminating, err := namespaceTerminating(ctx, env, t.obj.GetNamespace(), "")
+	if err != nil || !terminating {
+		return true, err
+	}
+	// The software goes with the namespace. With prune on, the claim is
+	// removed with it; with prune off it stays, and the users are named on
+	// it, because this namespace takes no event.
+	if !t.prune {
+		reportOnClaims(env, claims)
+	}
+	return false, nil
+}
+
+// reportOnClaims names, in a warning event on each claim, the instances that
+// lose their provider because its namespace is deleted with prune off.
+func reportOnClaims(env deletionEnv, claims []heldClaim) {
+	for _, held := range claims {
+		if len(held.users) > 0 {
+			env.recorder.Eventf(held.claim, nil, corev1.EventTypeWarning, status.ProviderForceDeletedReason, "Delete",
+				"%s", status.EventNote(status.ProviderLostNote(held.users)))
+		}
+	}
 }
 
 // readClaim reads a claim uncached; nil when the cluster does not hold it.
@@ -190,28 +227,45 @@ func holdProviderDeletion(ctx context.Context, env deletionEnv, t deletionTarget
 	return ctrl.Result{RequeueAfter: env.wait.MaxRecheck}, nil
 }
 
-// releaseForcedClaims removes the guard finalizer from the claims whose delete
-// was sent, on a forced provider deletion, and reports who loses the provider.
-// A claim that is not being deleted keeps its finalizer: the API server
-// refuses a new finalizer on an object that is being deleted, so none returns.
+// registrationUsers names the instances that use the claim. Only a claim that
+// gives the platform a catalog has users: a refused one, such as a claim
+// another provider replaced, gives nothing they could lose.
+func registrationUsers(claim *releasesv1alpha1.TransformerRegistration, instances []registration.Instance) []string {
+	if _, contributes := providerclaim.Contribution(claim); !contributes {
+		return nil
+	}
+	return registration.Stranded(claim.Spec.Provides, instances).Instances
+}
+
+// releaseClaim removes the guard finalizer from a claim that is being deleted
+// and returns the claim it released; nil when there was nothing to release. A
+// claim that is not being deleted keeps its finalizer: the API server refuses
+// a new finalizer on an object that is being deleted, so none returns.
+func releaseClaim(ctx context.Context, env deletionEnv, name string) (*releasesv1alpha1.TransformerRegistration, error) {
+	claim, err := readClaim(ctx, env, name)
+	if err != nil || claim == nil || claim.DeletionTimestamp.IsZero() {
+		return nil, err
+	}
+	released := claim.DeepCopy()
+	if !controllerutil.RemoveFinalizer(released, providerclaim.FinalizerName) {
+		return nil, nil
+	}
+	patch := client.MergeFromWithOptions(claim, client.MergeFromWithOptimisticLock{})
+	if err := env.client.Patch(ctx, released, patch); client.IgnoreNotFound(err) != nil {
+		return nil, fmt.Errorf("releasing claim %s: %w", name, err)
+	}
+	return released, nil
+}
+
+// releaseForcedClaims releases the claims whose delete was sent, on a forced
+// provider deletion, and reports who loses the provider.
 func releaseForcedClaims(ctx context.Context, env deletionEnv, t deletionTarget, claims []heldClaim) error {
 	for _, held := range claims {
-		claim, err := readClaim(ctx, env, held.name)
+		released, err := releaseClaim(ctx, env, held.name)
 		if err != nil {
 			return err
 		}
-		if claim == nil || claim.DeletionTimestamp.IsZero() {
-			continue
-		}
-		released := claim.DeepCopy()
-		if !controllerutil.RemoveFinalizer(released, providerclaim.FinalizerName) {
-			continue
-		}
-		patch := client.MergeFromWithOptions(claim, client.MergeFromWithOptimisticLock{})
-		if err := env.client.Patch(ctx, released, patch); client.IgnoreNotFound(err) != nil {
-			return fmt.Errorf("releasing claim %s: %w", held.name, err)
-		}
-		if len(held.users) > 0 {
+		if released != nil && len(held.users) > 0 {
 			env.recorder.Eventf(t.obj, nil, corev1.EventTypeWarning, status.ProviderForceDeletedReason, "Delete",
 				"%s", status.EventNote(status.ProviderForceDeletedNote(held.name, held.users)))
 		}

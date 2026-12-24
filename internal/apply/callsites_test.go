@@ -244,6 +244,9 @@ func TestDeleteCallSitesAreClosed(t *testing.T) {
 	allowed := map[string]int{
 		"internal/apply/deletion.go": 1,
 		"internal/apply/claims.go":   2,
+		// The claim of an instance whose namespace is being deleted, with a
+		// UID precondition.
+		"internal/apply/registration.go": 1,
 	}
 	calls := findDeleteCalls(t, "./internal/...", "./cmd/...")
 
