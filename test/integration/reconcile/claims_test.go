@@ -139,8 +139,7 @@ func settledClaim(name string) *corev1.PersistentVolumeClaim {
 	var pvc corev1.PersistentVolumeClaim
 	nn := types.NamespacedName{Name: name, Namespace: namespace}
 	Expect(k8sClient.Get(ctx, nn, &pvc)).To(Succeed())
-	pvc.Finalizers = nil
-	Expect(k8sClient.Update(ctx, &pvc)).To(Succeed())
+	Expect(dropFinalizers(&pvc)).To(Succeed())
 	Expect(k8sClient.Get(ctx, nn, &pvc)).To(Succeed())
 	return &pvc
 }
@@ -224,6 +223,13 @@ func expectClaimDeleted(name string) {
 	Expect(deleteRequested).To(BeTrue(), "claim %s must be deleted", name)
 }
 
+// dropFinalizers removes the finalizers of a claim with a merge patch. The
+// patch carries no resourceVersion, so it does not fail with a conflict when
+// the API server writes the claim at the same time, as an update would.
+func dropFinalizers(pvc *corev1.PersistentVolumeClaim) error {
+	return k8sClient.Patch(ctx, pvc, client.RawPatch(types.MergePatchType, []byte(`{"metadata":{"finalizers":null}}`)))
+}
+
 // removeClaims force-removes claims after a test.
 func removeClaims(names ...string) {
 	GinkgoHelper()
@@ -233,11 +239,7 @@ func removeClaims(names ...string) {
 			Expect(apierrors.IsNotFound(err)).To(BeTrue())
 			continue
 		}
-		// A merge patch carries no resourceVersion. The API server may still be
-		// writing the delete that the spec asked for, and an update would then
-		// fail with a conflict.
-		patch := client.RawPatch(types.MergePatchType, []byte(`{"metadata":{"finalizers":null}}`))
-		Expect(client.IgnoreNotFound(k8sClient.Patch(ctx, &pvc, patch))).To(Succeed())
+		Expect(client.IgnoreNotFound(dropFinalizers(&pvc))).To(Succeed())
 		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &pvc))).To(Succeed())
 	}
 }
