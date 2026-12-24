@@ -289,10 +289,10 @@ When the effective ServiceAccount cannot be impersonated (it does not exist, or 
 - **WHEN** the controller reconciles and renders with unchanged digests
 - **THEN** no dry-run is sent, by any identity
 - **AND** `Drifted` is `Unknown` with reason `ImpersonationFailed`
-- **AND** `status.failureCounters.drift` is incremented and `Ready=True` is preserved
+- **AND** `status.failureCounters.drift` is incremented and `Ready` is `False` with reason `ImpersonationFailed`
 
 ### Requirement: A refused or unidentified drift check counts as failed and restores nothing
-As in requirements "A Forbidden read or dry-run sets Drifted to Unknown" and "A ServiceAccount that cannot be impersonated sets Drifted to Unknown": Both cases SHALL count as a failed drift detection, SHALL leave the missing set unknown so that nothing is restored, and SHALL NOT change the `Ready` condition or the outcome of a reconcile with unchanged digests.
+As in requirements "A Forbidden read or dry-run sets Drifted to Unknown" and "A ServiceAccount that cannot be impersonated sets Drifted to Unknown": Both cases SHALL count as a failed drift detection, SHALL leave the missing set unknown so that nothing is restored, and SHALL NOT change `Ready` or the outcome of a reconcile with unchanged digests, except for a ServiceAccount that does not exist.
 
 #### Scenario: A refused drift check restores nothing
 - **WHEN** the dry-run or the read is refused as `Forbidden`

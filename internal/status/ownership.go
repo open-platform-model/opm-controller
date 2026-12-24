@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
+
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/open-platform-model/library/opm/k8s/ownership"
@@ -178,4 +180,12 @@ func listMessages(head string, all []string) string {
 		fmt.Fprintf(&b, "; and %d more.", rest)
 	}
 	return b.String()
+}
+
+// UnprunedNote is the note of a LeftBehind event for the objects that left the
+// render while spec.prune is off. No object is read for it, so one that is
+// gone already, such as a finished Job, is named too.
+func UnprunedNote(entries []releasesv1alpha1.InventoryEntry) string {
+	return fmt.Sprintf("%d object(s) are no longer rendered and may still be in the cluster: spec.prune is off, "+
+		"and they are no longer tracked: %s", len(entries), EntryNames(entries))
 }

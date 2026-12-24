@@ -455,6 +455,14 @@ package opm_controller
 								lastAttemptedDuration: type:     "string"
 								lastAttemptedRenderDigest: type: "string"
 								lastAttemptedSourceDigest: type: "string"
+								lastHandledReconcileAt: {
+									description: """
+	LastHandledReconcileAt is the value of the
+	opmodel.dev/reconcile-requested-at annotation that a reconcile last
+	acted on.
+	"""
+									type: "string"
+								}
 								nextRetryAt: {
 									description: """
 	NextRetryAt indicates when the controller will next attempt reconciliation
@@ -994,6 +1002,14 @@ package opm_controller
 								lastAttemptedDuration: type:     "string"
 								lastAttemptedRenderDigest: type: "string"
 								lastAttemptedSourceDigest: type: "string"
+								lastHandledReconcileAt: {
+									description: """
+	LastHandledReconcileAt is the value of the
+	opmodel.dev/reconcile-requested-at annotation that a reconcile last
+	acted on.
+	"""
+									type: "string"
+								}
 								nextRetryAt: {
 									description: """
 	NextRetryAt indicates when the controller will next attempt reconciliation

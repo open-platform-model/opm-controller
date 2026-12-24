@@ -144,6 +144,7 @@ func (r *ModuleInstanceReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		RenderTimeout:         r.RenderTimeout,
 		DefaultServiceAccount: r.DefaultServiceAccount,
 		Warnings:              &r.warnings,
+		PlatformHeld:          platformHeld(r.ClaimSources.Store),
 		ControllerVersion:     r.ControllerVersion,
 		LibraryVersion:        r.LibraryVersion,
 		DriftRenderInterval:   r.DriftRenderInterval,
@@ -197,9 +198,11 @@ func (r *ModuleInstanceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		&releasesv1alpha1.ModuleInstance{}, moduleInstancePlatformIndex, moduleInstancePlatform); err != nil {
 		return fmt.Errorf("indexing ModuleInstances by the Platform they render against: %w", err)
 	}
-	return ctrl.NewControllerManagedBy(mgr).
+	b := ctrl.NewControllerManagedBy(mgr).
+		WatchesRawSource(platformBuilt(r.ClaimSources.Store.Subscribe(), r.waitingForPlatform))
+	return b.
 		For(&releasesv1alpha1.ModuleInstance{}, builder.WithPredicates(
-			predicate.Or(predicate.GenerationChangedPredicate{}, deletionAnnotationSet()),
+			predicate.Or(predicate.GenerationChangedPredicate{}, deletionAnnotationSet(), reconcileRequested()),
 		)).
 		Watches(
 			&releasesv1alpha1.Platform{},

@@ -41,6 +41,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
+	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
 	"github.com/open-platform-model/opm-controller/internal/render"
 	opmsource "github.com/open-platform-model/opm-controller/internal/source"
@@ -94,6 +95,10 @@ type ModulePackageReconciler struct {
 	// deadline.
 	RenderTimeout time.Duration
 
+	// PlatformStore is the store the Platform reconciler fills; a package
+	// that waits for the platform is woken when it does. Nil wakes none.
+	PlatformStore *platformstore.Store
+
 	// ControllerVersion and LibraryVersion are the running controller's
 	// version.Full() and version.Library(), parts of the render input key.
 	// Empty makes every key incomplete: nothing is recorded or skipped.
@@ -138,6 +143,7 @@ func (r *ModulePackageReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		Warnings:              &r.warnings,
 		ControllerVersion:     r.ControllerVersion,
 		LibraryVersion:        r.LibraryVersion,
+		PlatformHeld:          platformHeld(r.PlatformStore),
 		DriftRenderInterval:   r.DriftRenderInterval,
 	}, req)
 }
@@ -166,7 +172,9 @@ func (r *ModulePackageReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 // so the only bound is memory, and it holds across both kinds.
 func (r *ModulePackageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	b := ctrl.NewControllerManagedBy(mgr).
-		For(&releasesv1alpha1.ModulePackage{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		For(&releasesv1alpha1.ModulePackage{}, builder.WithPredicates(
+			predicate.Or(predicate.GenerationChangedPredicate{}, reconcileRequested()),
+		)).
 		Watches(
 			&releasesv1alpha1.Platform{},
 			handler.EnqueueRequestsFromMapFunc(r.mapPlatformToModulePackages),
@@ -205,6 +213,10 @@ func (r *ModulePackageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			"controller", "modulepackage",
 			"kinds", "OCIRepository,GitRepository,Bucket",
 		)
+	}
+
+	if r.PlatformStore != nil {
+		b = b.WatchesRawSource(platformBuilt(r.PlatformStore.Subscribe(), r.waitingForPlatform))
 	}
 
 	return b.

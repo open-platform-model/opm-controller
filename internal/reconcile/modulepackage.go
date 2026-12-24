@@ -38,6 +38,9 @@ const DefaultModulePackageInterval = 5 * time.Minute
 
 // ModulePackageParams holds the dependencies for the ModulePackage reconcile loop.
 type ModulePackageParams struct {
+	// PlatformHeld is ModuleInstanceParams.PlatformHeld.
+	PlatformHeld func() bool
+
 	Client client.Client
 	// APIReader is an uncached reader used for one-off reads (e.g. ServiceAccount
 	// existence checks for impersonation) that should not provision a cache informer.
@@ -158,6 +161,8 @@ func ReconcileModulePackage(
 	}
 
 	reportPackageResume(ctx, params.EventRecorder, &pkg)
+	// Whether this attempt has a request to act on; the commit records it.
+	pending := takeReconcileRequest(&pkg)
 
 	// Check dependsOn before any other work.
 	if blocker, checkErr := checkDependsOn(ctx, params.Client, &pkg); checkErr != nil {
@@ -319,7 +324,7 @@ func ReconcileModulePackage(
 
 	// Skip the render, and the artifact fetch before it, when the inputs are
 	// unchanged.
-	if sourceRecorded && packageRenderSkippable(ctx, params, &pkg, conditionsAtStart, digests.Source) {
+	if skipsPackageRender(ctx, params, &pkg, sourceRecorded, pending, conditionsAtStart, digests.Source) {
 		renderSkipped = true
 		// The transient Reconciling this attempt set is never written: the
 		// skip patches the Healthy condition alone.
@@ -425,6 +430,26 @@ func ReconcileModulePackage(
 	return ctrl.Result{RequeueAfter: packageRequeue(healthRequeue(v, &now, now.Time), interval)}, nil
 }
 
+// takeReconcileRequest records the reconcile request of pkg as acted on and
+// reports whether it was a new one.
+func takeReconcileRequest(pkg *releasesv1alpha1.ModulePackage) bool {
+	requested := pkg.Annotations[releasesv1alpha1.AnnotationReconcileRequestedAt]
+	pending := requested != pkg.Status.LastHandledReconcileAt
+	pkg.Status.LastHandledReconcileAt = requested
+	return pending
+}
+
+// serviceAccountGone reports whether the ServiceAccount the package is applied
+// as does not exist. A read that failed for another cause reports false.
+func serviceAccountGone(ctx context.Context, params *ModulePackageParams, pkg *releasesv1alpha1.ModulePackage) bool {
+	sa, _ := resolveEffectiveSA(pkg.Spec.ServiceAccountName, params.DefaultServiceAccount)
+	if sa == "" {
+		return false
+	}
+	_, _, err := buildModulePackageApplyClient(ctx, params, pkg)
+	return apply.IsServiceAccountGone(err, sa)
+}
+
 // judgePackageHealth is judgeInstanceHealth for a ModulePackage.
 func judgePackageHealth(
 	ctx context.Context,
@@ -462,6 +487,19 @@ func judgeSkippedPackage(
 	return ctrl.Result{RequeueAfter: packageRequeue(healthRequeue(v, pkg.Status.LastAppliedAt, time.Now()), interval)}
 }
 
+// skipsPackageRender skips the render only for a recorded source, without a
+// pending reconcile request and with unchanged inputs.
+func skipsPackageRender(
+	ctx context.Context,
+	params *ModulePackageParams,
+	pkg *releasesv1alpha1.ModulePackage,
+	sourceRecorded, requested bool,
+	conditions []metav1.Condition,
+	sourceDigest string,
+) bool {
+	return sourceRecorded && !requested && packageRenderSkippable(ctx, params, pkg, conditions, sourceDigest)
+}
+
 // packageRenderSkippable reports whether this reconcile of pkg may skip its
 // render because the render input key computed from the resolved artifact
 // digest, the cluster Platform and the running versions matches
@@ -478,6 +516,11 @@ func packageRenderSkippable(
 	sourceDigest string,
 ) bool {
 	if params.DriftRenderInterval <= 0 || pkg.Status.LastAppliedInputs == nil {
+		return false
+	}
+	// A ServiceAccount that is gone ends the skip: the render's reconcile
+	// reports it.
+	if serviceAccountGone(ctx, params, pkg) {
 		return false
 	}
 	key := func() status.RenderInputKey {
@@ -701,7 +744,11 @@ func renderModulePackage(
 		if errors.Is(err, render.ErrPlatformNotReady) {
 			status.MarkNotReady(pkg, status.PlatformNotReadyReason, "%s", err)
 			params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.PlatformNotReadyReason, "Render", "%s", err)
-			return nil, &phaseFail{FailedTransient, err.Error(), interval}, nil
+			retry := interval
+			if builtMeanwhile(err, params.PlatformHeld) {
+				retry = min(interval, BackoffBaseDelay)
+			}
+			return nil, &phaseFail{FailedTransient, err.Error(), retry}, nil
 		}
 		// A registry fetch failure the library typed (a CUE dependency the
 		// registry did not serve), in the package load or the render build,
@@ -817,6 +864,9 @@ func applyAndPruneModulePackage(
 	// Prune.
 	phases.pruneRan = true
 	outcome := Applied
+	if !pkg.Spec.Prune {
+		reportUnpruned(params.EventRecorder, pkg, staleSet)
+	}
 	if pkg.Spec.Prune && len(staleSet) > 0 {
 		pruneResult, pruneErr := apply.Prune(ctx, applyClient, identities.Prune, staleSet,
 			apply.PruneOptions{DeleteData: pkg.Spec.DataPolicy.DeletesClaims()})
