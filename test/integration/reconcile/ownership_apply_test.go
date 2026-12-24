@@ -614,7 +614,8 @@ var _ = Describe("Ownership guard on the apply of a ModuleInstance", func() {
 		// The same reader serves the health judgement of the inventory, one
 		// read per entry, as before the guard.
 		Expect(f.configMapGet.Load()).To(BeEquivalentTo(2*len(names)), "the guard reads each object once")
-		Expect(diffs.configMapGet.Load()).To(BeEquivalentTo(len(names)), "drift detection sends no read of its own beside the diff's")
+		Expect(diffs.configMapGet.Load()).To(BeEquivalentTo(len(names)),
+			"drift detection sends no read of its own beside the diff's")
 	})
 
 	It("counts a custom resource whose kind a CRD of the same render defines as an object that does not exist", func() {
