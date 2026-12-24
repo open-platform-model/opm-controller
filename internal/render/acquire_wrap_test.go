@@ -85,6 +85,6 @@ func TestKernelModuleRenderer_AcquireFailureIsMarked(t *testing.T) {
 	assert.ErrorIs(t, err, ErrAcquire)
 	_, isFetch := errors.AsType[*oerrors.FetchError](err)
 	assert.False(t, isFetch, "an unparsable version must not classify as a registry fetch failure: %v", err)
-	assert.True(t, strings.HasPrefix(err.Error(), "acquiring module: "), "message: %s", err)
+	assert.True(t, strings.HasPrefix(err.Error(), "spec.module: "), "message: %s", err)
 	assert.Nil(t, result)
 }

@@ -23,6 +23,9 @@ spec:
     - jsonPath: .status.conditions[?(@.type=='Healthy')].status
       name: Healthy
       type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].reason
+      name: Reason
+      type: string
     - jsonPath: .spec.module.path
       name: Module
       type: string
@@ -32,7 +35,14 @@ spec:
     - jsonPath: .status.nextRetryAt
       name: Retry
       priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
       type: date
+    - jsonPath: .status.conditions[?(@.type=='Ready')].message
+      name: Message
+      priority: 1
+      type: string
     name: v1alpha1
     schema:
       openAPIV3Schema:
@@ -446,6 +456,12 @@ spec:
         required:
         - spec
         type: object
+        x-kubernetes-validations:
+        - message: the name of a ModuleInstance must be at most 63 characters of lowercase
+            letters, digits and hyphens, starting and ending with a letter or digit,
+            for example my-app
+          rule: has(self.status) || (size(self.metadata.name) <= 63 && self.metadata.name.matches('^[a-z0-9-]+$')
+            && !self.metadata.name.startsWith('-') && !self.metadata.name.endsWith('-'))
     served: true
     storage: true
     subresources:

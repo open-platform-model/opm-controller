@@ -259,6 +259,16 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### Controller 1.2.0
+
+**Messages and `kubectl get` changed.** Condition and event messages are reworded; reasons and condition types are the same. A script that matches a message text needs a check. `kubectl get` shows `Reason` and `Age` for all four kinds, and the message with `-o wide`.
+
+**Two inputs that never worked are now refused.** A new `spec.registry` key of the Platform needs its major version, for example `opmodel.dev/catalogs/opm@v4`. A new ModuleInstance name has at most 63 characters of lowercase letters, digits and hyphens. Objects that exist already stay as they are. Check the manifests that you keep in Git.
+
+**A refused provider claim shows on the instance.** Look for the condition `ProviderClaimAccepted`. The instance stays `Ready`.
+
+`opm controller install` of the new version updates the custom resource definitions.
+
 ### Controller 1.1.0
 
 **A delete of a namespace with instances now finishes.** Before, the namespace stayed `Terminating` when an instance with `spec.prune: true` lost its ServiceAccount first. The controller needs two more rights for this: `get` on namespaces and `delete` on transformer registrations. `opm controller install` of the new version grants them. If you manage the controller's role yourself, add both. Without them a namespace delete behaves as before, with one difference: a provider with `spec.prune` false that other instances use now waits for them, so its namespace stays `Terminating` until they are gone.

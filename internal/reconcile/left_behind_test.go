@@ -1,6 +1,8 @@
 package reconcile
 
 import (
+	"context"
+
 	"strings"
 	"testing"
 
@@ -41,7 +43,7 @@ func TestReportLeftBehind(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := events.NewFakeRecorder(4)
-			reportLeftBehind(rec, deletingMR("", ""), "Delete", tt.left)
+			reportLeftBehind(context.Background(), nil, rec, deletingMR("", ""), "Delete", tt.left)
 			got := drainEvents(rec)
 			if tt.want == "" {
 				if len(got) != 0 {

@@ -483,7 +483,7 @@ func awaitGone(
 		// Reported before the finalizer goes: afterwards the object, and
 		// with it the inventory that named the claims, no longer exists.
 		reportKeptClaims(env.recorder, t.obj, "Delete", check.report.Kept)
-		reportLeftBehind(env.recorder, t.obj, "Delete", check.report.Left)
+		reportLeftBehind(ctx, env.client, env.recorder, t.obj, "Delete", check.report.Left)
 	}
 	if len(left) == 0 {
 		return releaseFinalizer(ctx, t)

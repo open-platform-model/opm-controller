@@ -45,6 +45,11 @@ const (
 	// ReconciliationSucceeded writes it, so after a failure it keeps
 	// describing the last applied render.
 	HealthyCondition = "Healthy"
+
+	// ProviderClaimAcceptedCondition is on a ModuleInstance only while a
+	// TransformerRegistration it renders is refused, with the claim's reason.
+	// Ready is not moved: the instance's objects are applied.
+	ProviderClaimAcceptedCondition = "ProviderClaimAccepted"
 )
 
 // Condition reasons.

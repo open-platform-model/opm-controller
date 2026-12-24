@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/open-platform-model/library/opm/k8s/object"
 	"github.com/open-platform-model/library/opm/kernel"
@@ -126,7 +127,7 @@ func (r *KernelModuleRenderer) RenderModule(
 		Skew:        rec.Skew,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("rendering module instance: %w", err)
+		return nil, wordRefusal(fmt.Errorf("rendering module instance: %w", err))
 	}
 
 	result, err := resultFromRender(out, rec.Identity)
@@ -148,7 +149,7 @@ func (r *KernelModuleRenderer) synthesize(
 ) (*module.Instance, error) {
 	mod, err := moduleacquire.Acquire(ctx, r.Kernel, modulePath, moduleVersion, r.Registry)
 	if err != nil {
-		return nil, acquireFailed("acquiring module", err)
+		return nil, acquireFailed("spec.module", err)
 	}
 	return r.synthesizeFrom(ctx, mod, name, namespace, values)
 }
@@ -180,7 +181,7 @@ func (r *KernelModuleRenderer) synthesizeFrom(
 	}
 	src, err := r.Kernel.LoadSourceFromBytes(valuesOrigin, raw)
 	if err != nil {
-		return nil, fmt.Errorf("compiling values: %w", err)
+		return nil, fmt.Errorf("spec.values: %w", err)
 	}
 
 	inst, err := r.Kernel.SynthesizeInstance(ctx, kernel.InstanceInput{
@@ -190,7 +191,10 @@ func (r *KernelModuleRenderer) synthesizeFrom(
 		Values:    []kernel.Source{src},
 	})
 	if err != nil {
-		return nil, withFindings("synthesizing release: ", err, "")
+		worded := withFindings("building the instance: ", err, "")
+		// The kernel's verb name says nothing to the reader of a condition.
+		worded.frame = strings.Replace(worded.frame, "Kernel.SynthesizeInstance: ", "", 1)
+		return nil, worded
 	}
 	return inst, nil
 }

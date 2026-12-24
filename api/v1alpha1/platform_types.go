@@ -41,6 +41,7 @@ type PlatformSpec struct {
 	// catalog CUE module path (e.g. "opmodel.dev/catalogs/opm@v2"), projecting
 	// core #Platform.#registry. The key's major must agree with the major of
 	// the subscribed version.
+	// +kubebuilder:validation:XValidation:rule="self.all(k, k.matches('^.+@v[0-9]+$'))",message="every key must end in the major version: add the major, for example opmodel.dev/catalogs/opm@v4"
 	// +optional
 	Registry map[string]Subscription `json:"registry,omitempty"`
 
@@ -240,6 +241,8 @@ type PlatformStatus struct {
 // +kubebuilder:printcolumn:name="Ready",type=string,JSONPath=".status.conditions[?(@.type=='Ready')].status"
 // +kubebuilder:printcolumn:name="Reason",type=string,JSONPath=".status.conditions[?(@.type=='Ready')].reason"
 // +kubebuilder:printcolumn:name="Controller",type=string,JSONPath=".status.controllerVersion"
+// +kubebuilder:printcolumn:name="Age",type=date,JSONPath=".metadata.creationTimestamp"
+// +kubebuilder:printcolumn:name="Message",type=string,JSONPath=".status.conditions[?(@.type=='Ready')].message",priority=1
 
 // Platform declares the catalogs the controller renders against: the controller
 // generates a platform CUE module from it, and renders ModuleInstances and

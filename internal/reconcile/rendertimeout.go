@@ -19,7 +19,7 @@ func renderKey(kind, namespace, name string) string {
 func renderTimeoutMessage(err error, timeout time.Duration) (string, bool) {
 	switch {
 	case errors.Is(err, render.ErrRenderTimedOut):
-		return fmt.Sprintf("render did not finish within %s; its render slot stays held until the render returns", timeout), true
+		return fmt.Sprintf("render did not finish within %s; raise --render-timeout if the module needs longer", timeout), true
 	case errors.Is(err, render.ErrRenderStillRunning):
 		return fmt.Sprintf("the previous render of this object did not finish within %s and is still running; no new render was started", timeout), true
 	}

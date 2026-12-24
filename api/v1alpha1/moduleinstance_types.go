@@ -242,12 +242,16 @@ type ModuleInstanceStatus struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
+// +kubebuilder:validation:XValidation:rule="has(self.status) || (size(self.metadata.name) <= 63 && self.metadata.name.matches('^[a-z0-9-]+$') && !self.metadata.name.startsWith('-') && !self.metadata.name.endsWith('-'))",message="the name of a ModuleInstance must be at most 63 characters of lowercase letters, digits and hyphens, starting and ending with a letter or digit, for example my-app"
 // +kubebuilder:resource:scope=Namespaced,shortName=mi
 // +kubebuilder:printcolumn:name="Ready",type=string,JSONPath=".status.conditions[?(@.type=='Ready')].status"
 // +kubebuilder:printcolumn:name="Healthy",type=string,JSONPath=".status.conditions[?(@.type=='Healthy')].status"
+// +kubebuilder:printcolumn:name="Reason",type=string,JSONPath=".status.conditions[?(@.type=='Ready')].reason"
 // +kubebuilder:printcolumn:name="Module",type=string,JSONPath=".spec.module.path"
 // +kubebuilder:printcolumn:name="Version",type=string,JSONPath=".spec.module.version"
-// +kubebuilder:printcolumn:name="Retry",type=date,JSONPath=".status.nextRetryAt",priority=1
+// +kubebuilder:printcolumn:name="Retry",type=string,JSONPath=".status.nextRetryAt",priority=1
+// +kubebuilder:printcolumn:name="Age",type=date,JSONPath=".metadata.creationTimestamp"
+// +kubebuilder:printcolumn:name="Message",type=string,JSONPath=".status.conditions[?(@.type=='Ready')].message",priority=1
 
 // ModuleInstance asks the controller to render one CUE module at a pinned
 // version with the given values and apply the result.
