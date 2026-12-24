@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sync/atomic"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -85,9 +86,11 @@ var configMapKind = reflect.TypeFor[corev1.ConfigMap]().Name()
 // ownershipFaults is a client that counts and can disturb the requests the
 // apply guard and the apply send.
 type ownershipFaults struct {
-	failRead     bool // every GET of a ConfigMap fails
-	configMapGet int  // GETs of ConfigMaps that reached the client
-	applied      int  // server-side applies that are no dry run
+	failRead bool // every GET of a ConfigMap fails
+	// configMapGet counts the GETs of ConfigMaps that reached the client. The
+	// health judgement sends its reads at the same time.
+	configMapGet atomic.Int64
+	applied      int // server-side applies that are no dry run
 
 	// replace names a ConfigMap that another writer deletes and creates
 	// again, unlabelled, just before the replaceAt-th apply request for it
@@ -104,7 +107,7 @@ func (f *ownershipFaults) client() client.WithWatch {
 			ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption,
 		) error {
 			if obj.GetObjectKind().GroupVersionKind().Kind == configMapKind {
-				f.configMapGet++
+				f.configMapGet.Add(1)
 				if f.failRead {
 					return errors.New("injected read failure")
 				}
@@ -605,13 +608,14 @@ var _ = Describe("Ownership guard on the apply of a ModuleInstance", func() {
 		dc := diffs.client()
 		params.Client, params.ResourceManager = dc, apply.NewResourceManager(dc, "opm-controller")
 
-		f.configMapGet = 0
+		f.configMapGet.Store(0)
 		reconcileWith(nn, ownedRender(identityA, "v1", names...))
 		expectReady(nn)
 		// The same reader serves the health judgement of the inventory, one
 		// read per entry, as before the guard.
-		Expect(f.configMapGet).To(Equal(2*len(names)), "the guard reads each object once")
-		Expect(diffs.configMapGet).To(Equal(len(names)), "drift detection sends no read of its own beside the diff's")
+		Expect(f.configMapGet.Load()).To(BeEquivalentTo(2*len(names)), "the guard reads each object once")
+		Expect(diffs.configMapGet.Load()).To(BeEquivalentTo(len(names)),
+			"drift detection sends no read of its own beside the diff's")
 	})
 
 	It("counts a custom resource whose kind a CRD of the same render defines as an object that does not exist", func() {
