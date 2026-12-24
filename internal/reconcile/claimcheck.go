@@ -18,6 +18,7 @@ package reconcile
 
 import (
 	"context"
+	"slices"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -30,8 +31,9 @@ import (
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
-// checkClaims judges the claims of a render before anything of it reaches the
-// cluster, and returns the first decision that holds the render back, or the
+// checkClaims judges the claims of a render, and the claims of the inventory
+// that the render no longer holds, before anything of it reaches the cluster.
+// It returns the first decision that holds the render back, or the
 // zero decision. demands lists the contracts the render demands. The check is
 // built from the params, and it fails closed: without ClaimSources a claim
 // that needs judging holds the render back.
@@ -55,12 +57,33 @@ func checkClaims(
 		Instance:  types.NamespacedName{Namespace: mi.Namespace, Name: mi.Name},
 		Demands:   demands,
 	}
+	rendered := map[string]bool{}
 	for _, resource := range resources {
+		if providerclaim.IsClaim(resource) {
+			rendered[resource.GetName()] = true
+		}
 		if decision := check.Claim(ctx, resource); decision.Outcome != providerclaim.Proceed {
 			return decision
 		}
 	}
+	for _, entry := range inventoryEntries(mi.Status.Inventory) {
+		if entry.Group != releasesv1alpha1.GroupVersion.Group || entry.Kind != providerclaim.Kind || rendered[entry.Name] {
+			continue
+		}
+		if decision := check.Removed(ctx, entry.Name); decision.Outcome != providerclaim.Proceed {
+			return decision
+		}
+	}
 	return providerclaim.Decision{}
+}
+
+// heldDemand is the demand a held reconcile records: the recorded one and the
+// new render's, sorted. The applied version still runs, so what it demands
+// stays counted; the next applied render records its own.
+func heldDemand(recorded, rendered []string) []string {
+	union := slices.Concat(recorded, rendered)
+	slices.Sort(union)
+	return slices.Compact(union)
 }
 
 // holdUpgrade reports a render that the check of its claim held back: the

@@ -534,6 +534,7 @@ func ReconcileModuleInstance(
 	// Every path that returns before this point leaves the previous value,
 	// which over-reports demand and so blocks a claim deletion that could
 	// have proceeded. That is the direction a guard should fail in.
+	recordedDemand := mi.Status.RequiredContracts
 	mi.Status.RequiredContracts = renderResult.RequiredContracts
 
 	// A third identity while an earlier change is not settled is refused
@@ -565,6 +566,7 @@ func ReconcileModuleInstance(
 		if decision.Outcome != providerclaim.Undecided {
 			phases.applyRan, phases.applyFailed = true, true
 		}
+		mi.Status.RequiredContracts = heldDemand(recordedDemand, renderResult.RequiredContracts)
 		errMsg = holdUpgrade(ctx, params.EventRecorder, &mi, decision)
 		outcome = FailedTransient
 		retryAfter = ComputeBackoff(reconcileFailureCount(mi.Status.FailureCounters) + 1)

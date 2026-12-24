@@ -56,13 +56,13 @@ func (s Sources) Wired() bool {
 	return s.Catalogs != nil && s.Store != nil
 }
 
-// claimKind is the kind of the rendered object the check judges.
-const claimKind = "TransformerRegistration"
+// Kind is the kind of the object the check judges.
+const Kind = "TransformerRegistration"
 
 // IsClaim reports whether a rendered object is a TransformerRegistration.
 func IsClaim(obj *unstructured.Unstructured) bool {
 	gvk := obj.GroupVersionKind()
-	return gvk.Group == releasesv1alpha1.GroupVersion.Group && gvk.Kind == claimKind
+	return gvk.Group == releasesv1alpha1.GroupVersion.Group && gvk.Kind == Kind
 }
 
 // Outcome says whether the render that holds a claim may be applied.
@@ -132,11 +132,11 @@ type Check struct {
 // return Proceed without listing anything or acquiring a catalog.
 //
 // A claim that drops a contract instances demand is Shrinks, whatever a
-// verdict would say. Otherwise the claim is judged as the claim reconciler
-// would judge it once stored. With no verdict it is Undecided, also when
-// nobody depends on the provider. A refusal holds the render back only when
-// the platform takes a build from the stored claim now and instances demand a
-// contract of it.
+// verdict would say. Otherwise a verdict can only matter when the platform
+// takes a build from the stored claim now and instances demand a contract of
+// it: else the claim is Proceed, with no catalog, platform or verdict. Only
+// then is it judged, as the claim reconciler would judge it once stored: a
+// refusal is Refused, and no verdict is Undecided.
 func (c *Check) Claim(ctx context.Context, rendered *unstructured.Unstructured) Decision {
 	if !IsClaim(rendered) {
 		return Decision{}
@@ -171,13 +171,7 @@ func (c *Check) Claim(ctx context.Context, rendered *unstructured.Unstructured) 
 		return Decision{Outcome: Shrinks, Claim: name, Dropped: loss.Contracts, Instances: loss.Instances}
 	}
 
-	verdict, err := c.judge(ctx, &stored, &next)
-	if err != nil {
-		return undecided(err)
-	}
-	if verdict.Accepted {
-		return Decision{}
-	}
+	// What a refusal would take away.
 	if _, contributes := Contribution(&stored); !contributes {
 		return Decision{}
 	}
@@ -185,7 +179,55 @@ func (c *Check) Claim(ctx context.Context, rendered *unstructured.Unstructured) 
 	if len(loss.Instances) == 0 {
 		return Decision{}
 	}
+
+	verdict, err := c.judge(ctx, &stored, &next)
+	if err != nil {
+		return undecided(err)
+	}
+	if verdict.Accepted {
+		return Decision{}
+	}
 	return Decision{Outcome: Refused, Claim: name, Instances: loss.Instances, Verdict: verdict}
+}
+
+// Removed judges a claim that the instance's inventory records and its new
+// render no longer holds. Applying that render would leave the claim's catalog
+// in the platform, held by its finalizer, beside software that no longer
+// installs it. It is Shrinks, with the whole provides lost, when the platform
+// takes a build from the claim now and other instances demand a contract of
+// it. A claim the cluster does not hold, or one that names another instance as
+// its provider, is Proceed.
+func (c *Check) Removed(ctx context.Context, name string) Decision {
+	undecided := func(err error) Decision {
+		return Decision{Outcome: Undecided, Claim: name, Cause: err}
+	}
+
+	var stored releasesv1alpha1.TransformerRegistration
+	if err := c.APIReader.Get(ctx, types.NamespacedName{Name: name}, &stored); err != nil {
+		if apierrors.IsNotFound(err) {
+			return Decision{}
+		}
+		return undecided(fmt.Errorf("reading the stored claim: %w", err))
+	}
+	ref := stored.Spec.ProviderRef
+	if ref.Namespace != c.Instance.Namespace || ref.Name != c.Instance.Name {
+		return Decision{}
+	}
+	if _, contributes := Contribution(&stored); !contributes {
+		return Decision{}
+	}
+
+	instances, err := c.instances(ctx)
+	if err != nil {
+		return undecided(err)
+	}
+	own := c.Instance.String()
+	instances = slices.DeleteFunc(instances, func(i registration.Instance) bool { return i.Name == own })
+	loss := registration.Stranded(stored.Spec.Provides, instances)
+	if len(loss.Instances) == 0 {
+		return Decision{}
+	}
+	return Decision{Outcome: Shrinks, Claim: name, Dropped: loss.Contracts, Instances: loss.Instances}
 }
 
 // instances reads each instance's demand. The rendering instance counts only

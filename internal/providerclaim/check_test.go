@@ -43,7 +43,7 @@ func renderedClaim(version string, provides ...string) *unstructured.Unstructure
 	}
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": releasesv1alpha1.GroupVersion.String(),
-		"kind":       claimKind,
+		"kind":       Kind,
 		"metadata":   map[string]any{"name": claimName},
 		"spec": map[string]any{
 			"catalog":     "opmodel.dev/catalogs/example@v1",
