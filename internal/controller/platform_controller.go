@@ -489,7 +489,7 @@ func (r *PlatformReconciler) failReconcile(
 	status.MarkStalled(plat, reason, "%s", msg)
 
 	if transition {
-		r.EventRecorder.Eventf(plat, nil, corev1.EventTypeWarning, reason, "Generate", "%s", msg)
+		r.EventRecorder.Eventf(plat, nil, corev1.EventTypeWarning, reason, "Generate", "%s", status.EventNote(msg))
 	}
 
 	interval := opmreconcile.StalledRecheckInterval

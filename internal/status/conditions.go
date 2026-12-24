@@ -1,11 +1,14 @@
 package status
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/fluxcd/pkg/apis/meta"
 	"github.com/fluxcd/pkg/runtime/conditions"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 )
 
 // Condition types.
@@ -310,16 +313,25 @@ const (
 	RenderWarningReason = "RenderWarning"
 )
 
+// bounded formats a condition message and bounds it. The setter compares a
+// message with the stored one before SetConditions cuts it, so a message
+// bounded only there reads as a change, and is written again, on every pass.
+func bounded(format string, args ...any) string {
+	return releasesv1alpha1.BoundMessage(fmt.Sprintf(format, args...))
+}
+
 // MarkReconciling sets Reconciling=True, removes Stalled, and sets Ready=Unknown.
 func MarkReconciling(obj conditions.Setter, reason, messageFormat string, messageArgs ...any) {
-	conditions.MarkReconciling(obj, reason, messageFormat, messageArgs...)
-	conditions.MarkUnknown(obj, ReadyCondition, reason, messageFormat, messageArgs...)
+	message := bounded(messageFormat, messageArgs...)
+	conditions.MarkReconciling(obj, reason, "%s", message)
+	conditions.MarkUnknown(obj, ReadyCondition, reason, "%s", message)
 }
 
 // MarkStalled sets Stalled=True, removes Reconciling, and sets Ready=False.
 func MarkStalled(obj conditions.Setter, reason, messageFormat string, messageArgs ...any) {
-	conditions.MarkStalled(obj, reason, messageFormat, messageArgs...)
-	conditions.MarkFalse(obj, ReadyCondition, reason, messageFormat, messageArgs...)
+	message := bounded(messageFormat, messageArgs...)
+	conditions.MarkStalled(obj, reason, "%s", message)
+	conditions.MarkFalse(obj, ReadyCondition, reason, "%s", message)
 }
 
 // MarkReady sets Ready=True and removes Reconciling and Stalled conditions.
@@ -331,9 +343,10 @@ func MarkReady(obj conditions.Setter, messageFormat string, messageArgs ...any) 
 // Reconciling and Stalled conditions. Used where the success reason is not the
 // generic ReconciliationSucceeded (e.g. the Platform's Generated reason).
 func MarkReadyWithReason(obj conditions.Setter, reason, messageFormat string, messageArgs ...any) {
+	message := bounded(messageFormat, messageArgs...)
 	conditions.Delete(obj, ReconcilingCondition)
 	conditions.Delete(obj, StalledCondition)
-	conditions.MarkTrue(obj, ReadyCondition, reason, messageFormat, messageArgs...)
+	conditions.MarkTrue(obj, ReadyCondition, reason, "%s", message)
 }
 
 // MarkSuspended sets Ready=False with reason Suspended and removes Reconciling and Stalled conditions.
@@ -375,19 +388,21 @@ func MarkSelfManagementRefused(obj conditions.Setter, message string) {
 
 // MarkHealthy sets the Healthy condition and touches no other condition.
 func MarkHealthy(obj conditions.Setter, s metav1.ConditionStatus, reason, messageFormat string, messageArgs ...any) {
+	message := bounded(messageFormat, messageArgs...)
 	switch s {
 	case metav1.ConditionTrue:
-		conditions.MarkTrue(obj, HealthyCondition, reason, messageFormat, messageArgs...)
+		conditions.MarkTrue(obj, HealthyCondition, reason, "%s", message)
 	case metav1.ConditionFalse:
-		conditions.MarkFalse(obj, HealthyCondition, reason, messageFormat, messageArgs...)
+		conditions.MarkFalse(obj, HealthyCondition, reason, "%s", message)
 	default:
-		conditions.MarkUnknown(obj, HealthyCondition, reason, messageFormat, messageArgs...)
+		conditions.MarkUnknown(obj, HealthyCondition, reason, "%s", message)
 	}
 }
 
 // MarkNotReady sets Ready=False with the given reason and message.
 func MarkNotReady(obj conditions.Setter, reason, messageFormat string, messageArgs ...any) {
-	conditions.MarkFalse(obj, ReadyCondition, reason, messageFormat, messageArgs...)
+	message := bounded(messageFormat, messageArgs...)
+	conditions.MarkFalse(obj, ReadyCondition, reason, "%s", message)
 }
 
 // MarkReconcilePanic records a reconcile that panicked: Reconciling=True,
@@ -395,8 +410,9 @@ func MarkNotReady(obj conditions.Setter, reason, messageFormat string, messageAr
 // stalled, because the controller runtime retries a recovered panic on its
 // rate limiter, and the next attempt may succeed (after a controller upgrade).
 func MarkReconcilePanic(obj conditions.Setter, messageFormat string, messageArgs ...any) {
-	conditions.MarkReconciling(obj, ReconcilePanicReason, messageFormat, messageArgs...)
-	conditions.MarkFalse(obj, ReadyCondition, ReconcilePanicReason, messageFormat, messageArgs...)
+	message := bounded(messageFormat, messageArgs...)
+	conditions.MarkReconciling(obj, ReconcilePanicReason, "%s", message)
+	conditions.MarkFalse(obj, ReadyCondition, ReconcilePanicReason, "%s", message)
 }
 
 // MarkRenderTimedOut records a render that did not finish within its
@@ -404,8 +420,9 @@ func MarkReconcilePanic(obj conditions.Setter, messageFormat string, messageArgs
 // RenderTimedOut. Not stalled, because the attempt retries on the backoff
 // and a slow registry may answer on the next one.
 func MarkRenderTimedOut(obj conditions.Setter, messageFormat string, messageArgs ...any) {
-	conditions.MarkReconciling(obj, RenderTimedOutReason, messageFormat, messageArgs...)
-	conditions.MarkFalse(obj, ReadyCondition, RenderTimedOutReason, messageFormat, messageArgs...)
+	message := bounded(messageFormat, messageArgs...)
+	conditions.MarkReconciling(obj, RenderTimedOutReason, "%s", message)
+	conditions.MarkFalse(obj, ReadyCondition, RenderTimedOutReason, "%s", message)
 }
 
 // MarkDrifted sets Drifted=True with a message indicating the number of drifted resources.
@@ -421,7 +438,8 @@ func MarkDrifted(obj conditions.Setter, count int) {
 // be impersonated and no dry-run was sent. Informational, like MarkDrifted:
 // no other condition is touched.
 func MarkDriftUnknown(obj conditions.Setter, reason, messageFormat string, messageArgs ...any) {
-	conditions.MarkUnknown(obj, DriftedCondition, reason, messageFormat, messageArgs...)
+	message := bounded(messageFormat, messageArgs...)
+	conditions.MarkUnknown(obj, DriftedCondition, reason, "%s", message)
 }
 
 // ClearDrifted removes the Drifted condition: drift detection found none, or

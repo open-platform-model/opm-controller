@@ -116,7 +116,7 @@ func (r *TransformerRegistrationReconciler) reconcileDeletion(
 			len(names), strings.Join(names, ", "))
 		if r.transitioned(claim, status.DependentsRemainReason, msg) {
 			r.EventRecorder.Eventf(claim, nil, corev1.EventTypeWarning,
-				status.DependentsRemainReason, "Delete", "%s", msg)
+				status.DependentsRemainReason, "Delete", "%s", status.EventNote(msg))
 		}
 		status.MarkStalled(claim, status.DependentsRemainReason, "%s", msg)
 		log.Info("Deletion blocked by dependents", "name", claim.Name, "dependents", len(names))

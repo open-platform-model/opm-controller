@@ -295,16 +295,23 @@ func (c *Check) judge(
 		}
 		return registration.AcquisitionRefusal(claim, render.ExplainedGenerated(ctx, err, generated.Dir)), nil
 	}
+	// These errors can name the generated platform's directory, which is new
+	// for every generation.
+	worded := func(err error) error { return render.ExplainedGenerated(ctx, err, generated.Dir) }
 	requirements, err := registration.PlatformRequirements(generated.Dir)
 	if err != nil {
-		return registration.Verdict{}, err
+		return registration.Verdict{}, worded(err)
 	}
 	input, err := Input(ctx, c.Reader, claim, generated.Identity)
 	if err != nil {
-		return registration.Verdict{}, err
+		return registration.Verdict{}, worded(err)
 	}
 	input.Catalog, input.Platform, input.Requirements = cat, generated.Platform, requirements
-	return registration.Judge(input)
+	verdict, err := registration.Judge(input)
+	if err != nil {
+		return registration.Verdict{}, worded(err)
+	}
+	return verdict, nil
 }
 
 // sameSpec compares two claim specs; the order of provides means nothing.

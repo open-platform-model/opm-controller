@@ -157,7 +157,7 @@ func (r *TransformerRegistrationReconciler) Reconcile(ctx context.Context, req c
 			// claim, so an accepted claim keeps its verdict and the fetch is
 			// retried. A claim with no verdict for this spec has nothing to
 			// keep and takes the refusal below.
-			return r.holdVerdict(ctx, patcher, &claim, err)
+			return r.holdVerdict(ctx, patcher, &claim, worded)
 		}
 		refusal := registration.AcquisitionRefusal(providerclaim.Judged(&claim), worded)
 		return r.refuse(ctx, patcher, &claim, string(refusal.Reason), refusal.Message)
@@ -363,7 +363,7 @@ func (r *TransformerRegistrationReconciler) refuse(
 ) (ctrl.Result, error) {
 	msg = releasesv1alpha1.BoundMessage(msg)
 	if r.transitioned(claim, reason, msg) {
-		r.EventRecorder.Eventf(claim, nil, corev1.EventTypeWarning, reason, "Accept", "%s", msg)
+		r.EventRecorder.Eventf(claim, nil, corev1.EventTypeWarning, reason, "Accept", "%s", status.EventNote(msg))
 	}
 	claim.Status.ObservedGeneration = claim.Generation
 	claim.Status.Accepted = false
@@ -466,7 +466,8 @@ func (r *TransformerRegistrationReconciler) holdVerdict(
 		prior.Reason != reason ||
 		prior.Message != msg
 	if entering {
-		r.EventRecorder.Eventf(claim, nil, corev1.EventTypeWarning, reason, "Accept", "%s: %v", msg, cause)
+		r.EventRecorder.Eventf(claim, nil, corev1.EventTypeWarning, reason, "Accept", "%s",
+			status.EventNote(fmt.Sprintf("%s: %v", msg, cause)))
 	}
 	logf.FromContext(ctx).Info("Keeping the claim's verdict through a transient registry failure",
 		"name", claim.Name, "catalog", claim.Spec.Catalog, "version", claim.Spec.Version, "cause", cause.Error())

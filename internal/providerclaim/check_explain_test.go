@@ -23,6 +23,39 @@ func (f failingCatalogs) AcquireCatalogFromRegistry(context.Context, string, str
 	return nil, f.err
 }
 
+type emptyCatalogs struct{}
+
+func (emptyCatalogs) AcquireCatalogFromRegistry(context.Context, string, string) (*catalog.Catalog, error) {
+	return &catalog.Catalog{}, nil
+}
+
+// A platform file that cannot be read is reported without the generation's
+// directory.
+func TestCheckClaimNamesNoPlatformDirectory(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := releasesv1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	store := platformstore.NewStore()
+	store.SetGenerated(platformstore.Generated{
+		Identity: platformstore.NewPackageIdentity(1, nil), Dir: dir, Platform: &platform.Platform{},
+	})
+	c := fake.NewClientBuilder().WithScheme(scheme).
+		WithRuntimeObjects(storedClaim(backup), demanding("team-b", "app", backup)).Build()
+	check := &Check{
+		Reader: c, APIReader: c,
+		Instance: types.NamespacedName{Namespace: "team-a", Name: "provider"},
+		Sources:  Sources{Store: store, Catalogs: emptyCatalogs{}},
+	}
+
+	got := check.Claim(context.Background(), renderedClaim("2.0.0", storage, backup))
+
+	if got.Cause == nil || strings.Contains(got.Cause.Error(), dir) {
+		t.Errorf("decision %d, cause %v", got.Outcome, got.Cause)
+	}
+}
+
 // A catalog the check cannot acquire reaches the instance's condition as the
 // library's finding, not as the kernel's text.
 func TestCheckClaimWordsAnAcquisitionFailure(t *testing.T) {
