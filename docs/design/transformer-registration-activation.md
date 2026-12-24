@@ -76,6 +76,19 @@ platform. A refusal clears the field and takes the claim out of the platform. A
 claim accepted before the field existed contributes its spec until it is
 accepted again.
 
+## An upgrade is checked before it is applied
+
+A refusal that arrives after the apply leaves no good choice: the new software
+runs, and the platform either drops the provider or renders with the old catalog.
+So the ModuleInstance reconcile judges a changed claim first and holds back the
+whole render when the platform would lose a provider that instances depend on.
+The old software, claim and catalog then stay together. `docs/RENDERING.md` has
+the cases.
+
+The claim reconciler still judges the stored claim. A claim that turns bad with
+no upgrade, a write by another actor, or a change between the check and the apply
+is refused there, and the provider leaves the platform.
+
 ## Related
 
 - Acceptance and its refusals: the same file's `Reconcile`, and the

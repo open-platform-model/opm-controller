@@ -258,6 +258,20 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### Controller 1.0.6
+
+This version checks an upgrade of a provider module before it applies anything. A provider module is a module that installs a `TransformerRegistration`. An upgrade that the controller would refuse, while other instances depend on the provider, now changes nothing: the old software keeps running, and the instance is `Ready` `False` with the reason `ProviderUpgradeRefused` or `DependentsRemain`. Before, the controller installed the new software.
+
+The check runs in the controller. An `opm instance apply` of a provider is not checked by it.
+
+After the upgrade of the controller, look at the registrations:
+
+```sh
+kubectl get transformerregistrations
+```
+
+A registration that is not accepted was installed by an earlier version. The controller leaves it as it is.
+
 ### Controller 1.0.4
 
 This version fixes known vulnerabilities in the standard library of Go and in a tracing library, which every older version contains. Upgrade soon in these two cases:
