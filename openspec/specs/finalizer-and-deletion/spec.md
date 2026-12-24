@@ -684,7 +684,7 @@ When a deleted object still exists 10 minutes after its `deletionTimestamp`, by 
 - **THEN** the instance is reported as blocked with no `DeletionInProgress` before it
 
 ### Requirement: A terminating namespace releases what lies inside it
-In a terminating namespace, the cleanup of a ModuleInstance or ModulePackage with `spec.prune: true` SHALL send no read and no delete for an entry of that namespace, and with nothing outside it to remove SHALL release the finalizer, whatever the ServiceAccount. A Namespace that cannot be read, uncached, SHALL count as live, where the other rules hold.
+In a terminating namespace, the cleanup of a ModuleInstance or ModulePackage with `spec.prune: true` SHALL send no read and no delete for an entry of that namespace, and with nothing outside it to remove SHALL release the finalizer, whatever the ServiceAccount. An uncached read of the Namespace that is Forbidden SHALL count it as live.
 
 #### Scenario: The ServiceAccount went first
 - **WHEN** an instance in a terminating namespace has only objects of that namespace and its ServiceAccount is gone
@@ -693,6 +693,14 @@ In a terminating namespace, the cleanup of a ModuleInstance or ModulePackage wit
 #### Scenario: The right to read the namespace is missing
 - **WHEN** the read of the Namespace is refused
 - **THEN** the cleanup behaves as in a live namespace
+
+#### Scenario: The read of the namespace fails for another cause
+- **WHEN** the read fails with a server error and the deletion has no record of a wait
+- **THEN** the reconcile is retried and nothing is judged
+
+#### Scenario: A cluster-scoped entry with a namespace
+- **WHEN** the inventory records a cluster-scoped object with the terminating namespace
+- **THEN** it counts as outside the namespace
 
 ### Requirement: Objects outside a terminating namespace are still pruned
 In a terminating namespace the controller SHALL prune the entries outside it under the rules of a live one. When they cannot be removed because the ServiceAccount is missing or refused, the finalizer SHALL stay, and the `Ready` message SHALL name those objects, at most ten and a count of the rest, and the ways out.

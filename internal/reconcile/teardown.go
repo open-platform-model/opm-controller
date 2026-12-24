@@ -6,6 +6,8 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -27,33 +29,47 @@ import (
 // +kubebuilder:rbac:groups=opmodel.dev,resources=transformerregistrations,verbs=delete
 
 // namespaceTerminating reports whether the namespace is being deleted. The
-// read is uncached, so it needs the get right and no watch. A namespace that
-// cannot be read counts as live, so the cleanup then does what it does in a
-// live one: that covers a controller installed without the right.
-func namespaceTerminating(ctx context.Context, env deletionEnv, name string) bool {
+// read is uncached, so it needs the get right and no watch. A controller
+// installed without that right is told Forbidden, and the namespace counts as
+// live. Any other failed read is returned, so that nothing is judged without
+// the answer: the namespace of an instance that could not be read may be on
+// its way out. With the record of a wait the namespace counts as live instead,
+// so that the recheck reports what it cannot do.
+func namespaceTerminating(ctx context.Context, env deletionEnv, name, recorded string) (bool, error) {
 	reader := env.apiReader
 	if reader == nil {
 		reader = env.client
 	}
 	var namespace corev1.Namespace
 	if err := reader.Get(ctx, types.NamespacedName{Name: name}, &namespace); err != nil {
-		if !apierrors.IsNotFound(err) {
-			logf.FromContext(ctx).Info("Could not read the namespace; deleting as in a live one",
+		if apierrors.IsNotFound(err) || apierrors.IsForbidden(err) || recorded != "" {
+			logf.FromContext(ctx).V(1).Info("Could not read the namespace; deleting as in a live one",
 				"namespace", name, "error", err.Error())
+			return false, nil
 		}
-		return false
+		return false, fmt.Errorf("reading namespace %s: %w", name, err)
 	}
-	return !namespace.DeletionTimestamp.IsZero()
+	return !namespace.DeletionTimestamp.IsZero(), nil
 }
 
 // outsideNamespace returns the entries that do not go with the namespace:
-// those of another namespace and the cluster-scoped ones.
-func outsideNamespace(entries []releasesv1alpha1.InventoryEntry, namespace string) []releasesv1alpha1.InventoryEntry {
+// those of another namespace and the cluster-scoped ones. The scope is the API
+// server's, not the inventory's: a namespace written on a cluster-scoped
+// object is ignored by Kubernetes. A kind whose scope is unknown counts as
+// outside.
+func outsideNamespace(
+	c client.Client, entries []releasesv1alpha1.InventoryEntry, namespace string,
+) []releasesv1alpha1.InventoryEntry {
 	var outside []releasesv1alpha1.InventoryEntry
 	for _, entry := range entries {
-		if entry.Namespace != namespace {
-			outside = append(outside, entry)
+		if entry.Namespace == namespace {
+			obj := &unstructured.Unstructured{}
+			obj.SetGroupVersionKind(schema.GroupVersionKind{Group: entry.Group, Version: entry.Version, Kind: entry.Kind})
+			if namespaced, err := c.IsObjectNamespaced(obj); err == nil && namespaced {
+				continue
+			}
 		}
+		outside = append(outside, entry)
 	}
 	return outside
 }

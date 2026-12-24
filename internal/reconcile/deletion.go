@@ -218,19 +218,11 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 	forced := forcesProviderDelete(t.obj)
 	// With the record of a wait every delete has been sent already.
 	if len(users) > 0 && recorded == "" {
-		switch {
-		case forced && t.prune:
-			// Reported when the claim is released.
-		case forced || orphanOverrides(ctx, env, t):
-			reportProviderLost(env, t, users)
-		case namespaceTerminating(ctx, env, t.obj.GetNamespace()):
-			// The software goes with the namespace. With prune on, the
-			// claim is removed below; with prune off it stays, and the
-			// users are named on it, because this namespace takes no event.
-			if !t.prune {
-				reportOnClaims(env, providers)
-			}
-		default:
+		hold, err := judgeProviderDelete(ctx, env, t, providers, users)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		if hold {
 			return holdProviderDeletion(ctx, env, t, users)
 		}
 	}
@@ -247,10 +239,13 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 	}
 
 	namespace := t.obj.GetNamespace()
-	if namespaceTerminating(ctx, env, namespace) {
-		outside := outsideNamespace(t.entries, namespace)
+	terminating, err := namespaceTerminating(ctx, env, namespace, recorded)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if terminating {
+		outside := outsideNamespace(env.client, t.entries, namespace)
 		if t.provides {
-			var err error
 			if outside, err = removeClaimsAsSelf(ctx, env, t, outside); err != nil {
 				return ctrl.Result{}, err
 			}
@@ -259,7 +254,10 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 		planned, claims = apply.SplitKeptClaims(t.entries, t.deleteData)
 		firstPlan = lifecycle.NewDeletionPlan(libraryEntries(planned), policy, firstIdentity(t.identities))
 		if unreadSteps(firstPlan) == 0 {
-			log.Info("The namespace is being deleted and nothing outside it has to be removed; releasing")
+			// The namespace takes no new events, so the log names what is
+			// kept by rule.
+			log.Info("The namespace is being deleted and nothing outside it has to be removed; releasing",
+				"leftInCluster", status.EntryNames(t.entries))
 			return releaseFinalizer(ctx, t)
 		}
 	}

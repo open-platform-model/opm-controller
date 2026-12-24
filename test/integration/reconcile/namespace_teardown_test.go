@@ -3,11 +3,13 @@ package reconcile_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"github.com/go-logr/logr/funcr"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -18,6 +20,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
 
@@ -26,6 +29,18 @@ import (
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
+
+// namespaceUnavailable answers a read of a Namespace with a server error.
+type namespaceUnavailable struct{ client.Reader }
+
+func (r namespaceUnavailable) Get(
+	ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption,
+) error {
+	if _, ok := obj.(*corev1.Namespace); ok {
+		return apierrors.NewServiceUnavailable("try again")
+	}
+	return r.Reader.Get(ctx, key, obj, opts...)
+}
 
 // namespaceForbidden answers a read of a Namespace with Forbidden, as the API
 // server does for a controller installed without that right.
@@ -139,7 +154,7 @@ var _ = Describe("Deleting an instance in a terminating namespace", func() {
 		Expect(c.Reason).To(Equal(status.DeletionSAMissingReason))
 		Expect(c.Message).To(ContainSubstring("ClusterRole/" + ns))
 		Expect(c.Message).NotTo(ContainSubstring("ConfigMap"))
-		Expect(c.Message).To(ContainSubstring("spec.prune=false"))
+		Expect(c.Message).To(ContainSubstring("Ways out: (1) set spec.prune=false"))
 		Expect(c.Message).To(ContainSubstring(releasesv1alpha1.AnnotationForceDeleteOrphan))
 	})
 
@@ -178,6 +193,42 @@ var _ = Describe("Deleting an instance in a terminating namespace", func() {
 		events := rec.withReason(status.ProviderForceDeletedReason)
 		Expect(events).To(HaveLen(1))
 		Expect(events[0].note).To(ContainSubstring(consumer.String()))
+	})
+
+	It("removes a cluster-scoped object that the inventory records with a namespace", func() {
+		entry := clusterRoleEntry()
+		entry.Namespace = ns
+		seed("", entry)
+		teardown()
+
+		reconcileInstanceUntilGone(params, nn)
+
+		err := k8sClient.Get(ctx, types.NamespacedName{Name: ns}, &rbacv1.ClusterRole{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the ClusterRole must be gone, got %v", err)
+	})
+
+	It("names in the log what it leaves outside the namespace", func() {
+		seed("gone-sa", releasesv1alpha1.InventoryEntry{Kind: "Namespace", Name: "stays-" + ns, Version: "v1"})
+		teardown()
+		var lines []string
+		logged := logf.IntoContext(ctx, funcr.New(func(_, args string) { lines = append(lines, args) }, funcr.Options{}))
+
+		_, err := opmreconcile.ReconcileModuleInstance(logged, params, ctrl.Request{NamespacedName: nn})
+
+		Expect(err).NotTo(HaveOccurred())
+		expectInstanceGone(nn)
+		Expect(strings.Join(lines, "\n")).To(ContainSubstring("Namespace/stays-" + ns))
+	})
+
+	It("retries when it cannot read the namespace for a moment", func() {
+		params.APIReader = namespaceUnavailable{k8sClient}
+		seed("gone-sa", configMapEntry())
+		teardown()
+
+		_, err := opmreconcile.ReconcileModuleInstance(ctx, params, ctrl.Request{NamespacedName: nn})
+
+		Expect(err).To(MatchError(ContainSubstring("try again")))
+		Expect(ready()).To(BeNil(), "nothing is judged without the namespace")
 	})
 
 	It("behaves as before when it may not read the namespace", func() {
@@ -243,5 +294,12 @@ var _ = Describe("Deleting the namespace of a provider with prune off", func() {
 		events := rec.withReason(status.ProviderForceDeletedReason)
 		Expect(events).To(HaveLen(1))
 		Expect(events[0].note).To(ContainSubstring(consumer.String()))
+	})
+})
+
+var _ = Describe("Ways out of a held teardown", func() {
+	It("names prune off first, also when the ServiceAccount only lacks a right", func() {
+		note := status.NamespaceTeardownHeldNote("gone", nil, "forbidden", false)
+		Expect(note).To(ContainSubstring("Ways out: (1) set spec.prune=false"))
 	})
 })

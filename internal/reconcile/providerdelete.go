@@ -100,6 +100,34 @@ func reportProviderLost(env deletionEnv, t deletionTarget, users []string) {
 		"%s", status.EventNote(status.ProviderLostNote(users)))
 }
 
+// judgeProviderDelete decides about the deletion of a provider that has users:
+// it reports true when the deletion is held. It reports the users of a
+// deletion that goes on although nothing else would name them.
+func judgeProviderDelete(
+	ctx context.Context, env deletionEnv, t deletionTarget, claims []heldClaim, users []string,
+) (bool, error) {
+	forced := forcesProviderDelete(t.obj)
+	if forced && t.prune {
+		// Reported when the claim is released.
+		return false, nil
+	}
+	if forced || orphanOverrides(ctx, env, t) {
+		reportProviderLost(env, t, users)
+		return false, nil
+	}
+	terminating, err := namespaceTerminating(ctx, env, t.obj.GetNamespace(), "")
+	if err != nil || !terminating {
+		return true, err
+	}
+	// The software goes with the namespace. With prune on, the claim is
+	// removed with it; with prune off it stays, and the users are named on
+	// it, because this namespace takes no event.
+	if !t.prune {
+		reportOnClaims(env, claims)
+	}
+	return false, nil
+}
+
 // reportOnClaims names, in a warning event on each claim, the instances that
 // lose their provider because its namespace is deleted with prune off.
 func reportOnClaims(env deletionEnv, claims []heldClaim) {
