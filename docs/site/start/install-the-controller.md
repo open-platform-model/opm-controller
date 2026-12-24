@@ -258,6 +258,21 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### Controller 1.0.5
+
+Install the CLI 1.0.5 and run `opm controller install`. It also updates the custom resource definitions. Most clusters need nothing more. Look at the second point if a module in your cluster registers its own catalog as a provider.
+
+- **Modules can embed a data file.** The controller now installs a module that reads a file with CUE's `embed` attribute. Older versions stopped its render with an `@embed` error. See [Embed a data file](/docs/authoring/embed-a-data-file/).
+- **A changed TransformerRegistration waits for its check.** Before, the Platform used the new catalog version at once, also when the check later refused it. Now it keeps the last accepted version until the new one is accepted. The new field `status.acceptedCatalog` names the version in use. When the check refuses the change, the Platform drops the provider, as before.
+
+  A new version can be refused now where it slipped through before: when its catalog needs a newer shared catalog than your Platform has. The registration then shows the reason `BuildIncompatible`. Before you upgrade such a provider, move the shared catalog in the Platform first.
+
+  To see which registrations your cluster has, and whether they are accepted:
+
+  ```sh
+  kubectl get transformerregistrations
+  ```
+
 ### Controller 1.0.4
 
 This version fixes known vulnerabilities in the standard library of Go and in a tracing library, which every older version contains. Upgrade soon in these two cases:
