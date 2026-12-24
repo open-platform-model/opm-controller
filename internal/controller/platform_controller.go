@@ -45,6 +45,7 @@ import (
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
+	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
 	"github.com/open-platform-model/opm-controller/internal/status"
 	"github.com/open-platform-model/opm-controller/internal/version"
@@ -338,7 +339,7 @@ func (r *PlatformReconciler) activeClaims(ctx context.Context) ([]releasesv1alph
 		if !claim.Status.Accepted || !claim.Status.Active {
 			continue
 		}
-		if !claim.DeletionTimestamp.IsZero() && !claimContributesAfterDeletion(&claim) {
+		if !claim.DeletionTimestamp.IsZero() && !providerclaim.ContributesAfterDeletion(&claim) {
 			continue
 		}
 		active = append(active, claim)
@@ -352,7 +353,7 @@ func (r *PlatformReconciler) activeClaims(ctx context.Context) ([]releasesv1alph
 func claimCoordinates(claims []releasesv1alpha1.TransformerRegistration) []platformstore.ClaimCoordinate {
 	coords := make([]platformstore.ClaimCoordinate, 0, len(claims))
 	for _, claim := range claims {
-		build := acceptedCatalog(&claim)
+		build := providerclaim.AcceptedCatalog(&claim)
 		coords = append(coords, platformstore.ClaimCoordinate{
 			Catalog: build.Catalog,
 			Version: bareVersion(build.Version),
@@ -543,7 +544,7 @@ func platformEntries(plat *releasesv1alpha1.Platform, claims []releasesv1alpha1.
 		seen[path] = true
 	}
 	for _, claim := range claims {
-		build := acceptedCatalog(&claim)
+		build := providerclaim.AcceptedCatalog(&claim)
 		if seen[build.Catalog] {
 			continue
 		}
@@ -598,25 +599,11 @@ func mapClaimToPlatform(_ context.Context, _ client.Object) []ctrl.Request {
 // leaves, not when someone asks it to.
 func claimContribution(obj client.Object) (platformstore.ClaimCoordinate, bool) {
 	claim, ok := obj.(*releasesv1alpha1.TransformerRegistration)
-	if !ok || !claim.Status.Accepted || !claim.Status.Active {
+	if !ok {
 		return platformstore.ClaimCoordinate{}, false
 	}
-	if !claim.DeletionTimestamp.IsZero() && !claimContributesAfterDeletion(claim) {
-		return platformstore.ClaimCoordinate{}, false
-	}
-	build := acceptedCatalog(claim)
-	return platformstore.ClaimCoordinate{Catalog: build.Catalog, Version: build.Version}, true
-}
-
-// acceptedCatalog is the catalog build an accepted claim contributes: the one
-// of its last acceptance, never the one its spec names now. A claim accepted
-// before status.acceptedCatalog existed has no record and falls back to its
-// spec until it is accepted again. Call it for an accepted claim only.
-func acceptedCatalog(claim *releasesv1alpha1.TransformerRegistration) releasesv1alpha1.AcceptedCatalog {
-	if build := claim.Status.AcceptedCatalog; build != nil {
-		return *build
-	}
-	return releasesv1alpha1.AcceptedCatalog{Catalog: claim.Spec.Catalog, Version: claim.Spec.Version}
+	build, contributes := providerclaim.Contribution(claim)
+	return platformstore.ClaimCoordinate{Catalog: build.Catalog, Version: build.Version}, contributes
 }
 
 // claimContributionPredicate passes only the claim events that can move the

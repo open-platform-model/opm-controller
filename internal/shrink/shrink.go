@@ -26,8 +26,8 @@ package shrink
 import (
 	"context"
 	"fmt"
-	"slices"
 
+	"github.com/open-platform-model/library/opm/registration"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -114,7 +114,7 @@ func (d *Decider) Decide(
 		return Decision{}, fmt.Errorf("reading stored claim %s: %w", rendered.GetName(), err)
 	}
 
-	removed := removedContracts(stored.Spec.Provides, renderedProvides)
+	removed := registration.Dropped(stored.Spec.Provides, renderedProvides)
 	if len(removed) == 0 {
 		return Decision{}, nil
 	}
@@ -147,49 +147,20 @@ func evaluate(
 	removed []string,
 	instances []releasesv1alpha1.ModuleInstance,
 ) Decision {
-	demanded := make(map[string]struct{}, len(removed))
-	var dependents []string
-
+	demanding := make([]registration.Instance, 0, len(instances))
 	for i := range instances {
-		instance := &instances[i]
-		claims := false
-		for _, fqn := range instance.Status.RequiredContracts {
-			if slices.Contains(removed, fqn) {
-				demanded[fqn] = struct{}{}
-				claims = true
-			}
-		}
-		if claims {
-			dependents = append(dependents, instance.Namespace+"/"+instance.Name)
-		}
+		demanding = append(demanding, registration.Instance{
+			Name:     instances[i].Namespace + "/" + instances[i].Name,
+			Requires: instances[i].Status.RequiredContracts,
+		})
 	}
 
-	if len(demanded) == 0 {
+	loss := registration.Stranded(removed, demanding)
+	if len(loss.Contracts) == 0 {
 		// Every removed contract is unwanted. Dropping it abandons nobody.
 		return Decision{}
 	}
-
-	dropped := make([]string, 0, len(demanded))
-	for fqn := range demanded {
-		dropped = append(dropped, fqn)
-	}
-	slices.Sort(dropped)
-	slices.Sort(dependents)
-
-	return Decision{Claim: claim, Dropped: dropped, Dependents: dependents}
-}
-
-// removedContracts returns the FQNs present in stored and absent from
-// rendered, in stored order. A rendered claim that adds contracts, or names
-// the same set at a new catalog version, removes nothing.
-func removedContracts(stored, rendered []string) []string {
-	var removed []string
-	for _, fqn := range stored {
-		if !slices.Contains(rendered, fqn) {
-			removed = append(removed, fqn)
-		}
-	}
-	return removed
+	return Decision{Claim: claim, Dropped: loss.Contracts, Dependents: loss.Instances}
 }
 
 // provides reads spec.provides off a rendered claim. An absent field reads as
