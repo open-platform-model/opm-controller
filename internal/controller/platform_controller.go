@@ -352,9 +352,10 @@ func (r *PlatformReconciler) activeClaims(ctx context.Context) ([]releasesv1alph
 func claimCoordinates(claims []releasesv1alpha1.TransformerRegistration) []platformstore.ClaimCoordinate {
 	coords := make([]platformstore.ClaimCoordinate, 0, len(claims))
 	for _, claim := range claims {
+		build := acceptedCatalog(&claim)
 		coords = append(coords, platformstore.ClaimCoordinate{
-			Catalog: claim.Spec.Catalog,
-			Version: bareVersion(claim.Spec.Version),
+			Catalog: build.Catalog,
+			Version: bareVersion(build.Version),
 		})
 	}
 	return coords
@@ -542,15 +543,16 @@ func platformEntries(plat *releasesv1alpha1.Platform, claims []releasesv1alpha1.
 		seen[path] = true
 	}
 	for _, claim := range claims {
-		if seen[claim.Spec.Catalog] {
+		build := acceptedCatalog(&claim)
+		if seen[build.Catalog] {
 			continue
 		}
 		entries = append(entries, platformmodule.Entry{
-			Path:    claim.Spec.Catalog,
-			Version: bareVersion(claim.Spec.Version),
+			Path:    build.Catalog,
+			Version: bareVersion(build.Version),
 			Enable:  true,
 		})
-		seen[claim.Spec.Catalog] = true
+		seen[build.Catalog] = true
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Path < entries[j].Path })
 	return entries, nil
@@ -602,7 +604,19 @@ func claimContribution(obj client.Object) (platformstore.ClaimCoordinate, bool) 
 	if !claim.DeletionTimestamp.IsZero() && !claimContributesAfterDeletion(claim) {
 		return platformstore.ClaimCoordinate{}, false
 	}
-	return platformstore.ClaimCoordinate{Catalog: claim.Spec.Catalog, Version: claim.Spec.Version}, true
+	build := acceptedCatalog(claim)
+	return platformstore.ClaimCoordinate{Catalog: build.Catalog, Version: build.Version}, true
+}
+
+// acceptedCatalog is the catalog build an accepted claim contributes: the one
+// of its last acceptance, never the one its spec names now. A claim accepted
+// before status.acceptedCatalog existed has no record and falls back to its
+// spec until it is accepted again. Call it for an accepted claim only.
+func acceptedCatalog(claim *releasesv1alpha1.TransformerRegistration) releasesv1alpha1.AcceptedCatalog {
+	if build := claim.Status.AcceptedCatalog; build != nil {
+		return *build
+	}
+	return releasesv1alpha1.AcceptedCatalog{Catalog: claim.Spec.Catalog, Version: claim.Spec.Version}
 }
 
 // claimContributionPredicate passes only the claim events that can move the

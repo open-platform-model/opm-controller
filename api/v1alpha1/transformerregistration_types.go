@@ -101,6 +101,25 @@ type TransformerRegistrationStatus struct {
 	// spec.providerRef) reports Ready, and once active it stays active.
 	// +optional
 	Active bool `json:"active,omitzero"`
+
+	// acceptedCatalog is the catalog build that the Platform uses for this
+	// claim while it is active: the one of its last acceptance. An edit of
+	// spec.catalog or spec.version does not move it until the edit is accepted.
+	// It is absent when the claim is not accepted, and on a claim accepted
+	// before the controller recorded it, until that claim is accepted again.
+	// +optional
+	AcceptedCatalog *AcceptedCatalog `json:"acceptedCatalog,omitempty"`
+}
+
+// AcceptedCatalog names one catalog build.
+type AcceptedCatalog struct {
+	// catalog is the catalog's major-suffixed CUE module path.
+	// +required
+	Catalog string `json:"catalog"`
+
+	// version is the build, a bare SemVer string.
+	// +required
+	Version string `json:"version"`
 }
 
 // +kubebuilder:object:root=true

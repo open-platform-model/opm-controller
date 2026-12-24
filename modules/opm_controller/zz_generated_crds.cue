@@ -1618,6 +1618,30 @@ package opm_controller
 	"""
 									type: "boolean"
 								}
+								acceptedCatalog: {
+									description: """
+	acceptedCatalog is the catalog build that the Platform uses for this
+	claim while it is active: the one of its last acceptance. An edit of
+	spec.catalog or spec.version does not move it until the edit is accepted.
+	It is absent when the claim is not accepted, and on a claim accepted
+	before the controller recorded it, until that claim is accepted again.
+	"""
+									properties: {
+										catalog: {
+											description: "catalog is the catalog's major-suffixed CUE module path."
+											type:        "string"
+										}
+										version: {
+											description: "version is the build, a bare SemVer string."
+											type:        "string"
+										}
+									}
+									required: [
+										"catalog",
+										"version",
+									]
+									type: "object"
+								}
 								active: {
 									description: """
 	active reports whether an accepted claim's provider is serving. An

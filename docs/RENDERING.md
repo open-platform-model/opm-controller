@@ -477,7 +477,7 @@ and three of its reports withhold the package (enhancement 0015, "Comparable pre
   recounts. The Ready message names each such contract, the catalog that
   defines it when an enabled one does, and every registry entry that provides
   it. Fix it by disabling one of the named entries in `spec.registry` or
-  removing the TransformerRegistration whose `spec.catalog` names it.
+  removing the TransformerRegistration whose `status.acceptedCatalog` names it.
 - `ComparablePredicates`: two enabled transformers have comparable match
   predicates over a contract they share, so every component the narrower one
   matches is also matched by the broader one and both would render. The Ready
