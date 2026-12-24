@@ -46,6 +46,7 @@ import (
 	"github.com/open-platform-model/opm-controller/internal/controller"
 	_ "github.com/open-platform-model/opm-controller/internal/metrics"
 	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
+	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	"github.com/open-platform-model/opm-controller/internal/render"
 	"github.com/open-platform-model/opm-controller/internal/source"
 	opmversion "github.com/open-platform-model/opm-controller/internal/version"
@@ -345,6 +346,7 @@ func main() {
 			Registry:    registry,
 			RuntimeName: labels.ManagedByController,
 		},
+		ClaimSources:          providerclaim.Sources{Catalogs: k, Store: platformStore},
 		DefaultServiceAccount: defaultServiceAccount,
 		Kernel:                k,
 		MaxConcurrentRenders:  maxConcurrentRenders,

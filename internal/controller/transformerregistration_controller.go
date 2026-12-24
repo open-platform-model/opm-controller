@@ -18,17 +18,13 @@ package controller
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/http"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/fluxcd/pkg/runtime/conditions"
 	"github.com/fluxcd/pkg/runtime/patch"
-	"github.com/open-platform-model/library/opm/catalog"
-	oerrors "github.com/open-platform-model/library/opm/errors"
+	"github.com/open-platform-model/library/opm/registration"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
@@ -48,17 +44,13 @@ import (
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
+	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
-// CatalogAcquirer acquires a published catalog by coordinate. The manager
-// passes the shared library Kernel, whose AcquireCatalogFromRegistry both
-// fetches and shape-gates: an artifact of another kind is refused by the
-// library, not by a rule this repo maintains (enhancement 0015).
-type CatalogAcquirer interface {
-	AcquireCatalogFromRegistry(ctx context.Context, modPath, version string) (*catalog.Catalog, error)
-}
+// CatalogAcquirer acquires a published catalog by coordinate.
+type CatalogAcquirer = providerclaim.CatalogAcquirer
 
 // claimKind is the inventory Kind a rendered claim is recorded under.
 const claimKind = "TransformerRegistration"
@@ -156,34 +148,23 @@ func (r *TransformerRegistrationReconciler) Reconcile(ctx context.Context, req c
 	// is acquired before anything is compared.
 	cat, err := r.Catalogs.AcquireCatalogFromRegistry(ctx, claim.Spec.Catalog, claim.Spec.Version)
 	if err != nil {
-		if errors.Is(err, oerrors.ErrWrongKind) {
-			// The artifact resolved and is not a catalog. An authoring
-			// problem: the claimant named the wrong module path. The
-			// library's message carries the kind it found.
-			return r.refuse(ctx, patcher, &claim, status.CatalogWrongKindReason,
-				fmt.Sprintf("Claimed artifact %s at %s is not a catalog: %v",
-					claim.Spec.Catalog, claim.Spec.Version, err))
-		}
-		if verdictStands(&claim) && keepsVerdict(err) {
+		if providerclaim.AcceptedForSpec(&claim) && registration.Transient(err) {
 			// The registry did not answer. That is no answer about the
 			// claim, so an accepted claim keeps its verdict and the fetch is
 			// retried. A claim with no verdict for this spec has nothing to
 			// keep and takes the refusal below.
 			return r.holdVerdict(ctx, patcher, &claim, err)
 		}
-		// Nothing resolved. A registry or coordinate problem, which a
-		// claimant fixes somewhere else entirely, so it gets its own reason.
-		return r.refuse(ctx, patcher, &claim, status.CatalogUnresolvedReason,
-			fmt.Sprintf("Claimed catalog %s at %s could not be resolved: %v",
-				claim.Spec.Catalog, claim.Spec.Version, err))
+		refusal := registration.AcquisitionRefusal(providerclaim.Judged(&claim), err)
+		return r.refuse(ctx, patcher, &claim, string(refusal.Reason), refusal.Message)
 	}
 
-	if msg, ok := providesDrift(cat, claim.Spec.Provides); !ok {
-		return r.refuse(ctx, patcher, &claim, status.ProvidesMismatchReason, msg)
+	if refusal, refused := registration.ProvidesRefusal(providerclaim.Judged(&claim), cat); refused {
+		return r.refuse(ctx, patcher, &claim, string(refusal.Reason), refusal.Message)
 	}
 
-	verdict, provider, msg := r.checkProviderIdentity(ctx, &claim)
-	switch verdict {
+	identity, provider, msg := r.checkProviderIdentity(ctx, &claim)
+	switch identity {
 	case identityPending:
 		return r.deferVerdict(ctx, patcher, &claim, status.ProviderInventoryPendingReason, msg)
 	case identityRefused:
@@ -191,173 +172,29 @@ func (r *TransformerRegistrationReconciler) Reconcile(ctx context.Context, req c
 	case identityOK:
 	}
 
-	// Enhancement 0015 compares the catalog's committed requirements against the platform's
-	// resolved versions, here rather than at render: a render failure would
-	// name whichever unrelated module instance triggered the build, while
-	// this names the provider that is incompatible.
-	platformReqs, err := platformRequirements(generated.Dir)
+	platformReqs, err := registration.PlatformRequirements(generated.Dir)
 	if err != nil {
 		return r.deferVerdict(ctx, patcher, &claim, status.PlatformNotReadyReason,
 			fmt.Sprintf("The generated platform's resolution could not be read: %v", err))
 	}
-	switch msg, err := buildIncompatibility(cat, platformReqs); {
-	case err != nil:
-		return r.refuse(ctx, patcher, &claim, status.BuildIncompatibleReason,
-			fmt.Sprintf("Claimed catalog's committed requirements could not be read: %v", err))
-	case msg != "":
-		return r.refuse(ctx, patcher, &claim, status.BuildIncompatibleReason, msg)
-	}
-
-	holder, err := r.holderOf(ctx, &claim)
-	if err != nil {
-		return r.deferVerdict(ctx, patcher, &claim, status.DuplicateClaimReason,
-			fmt.Sprintf("Competing claims for catalog %s could not be listed: %v", claim.Spec.Catalog, err))
-	}
-	if holder != "" {
-		return r.refuse(ctx, patcher, &claim, status.DuplicateClaimReason, fmt.Sprintf(
-			"Claim %s already holds provider catalog %s; remove one of the two claims",
-			holder, claim.Spec.Catalog))
-	}
-
-	// The second arm of the one-provider rule (enhancement 0015): one contract, one provider. Distinct from the same-catalog
-	// refusal above, which is about two claims naming the same CATALOG; this
-	// one is about two providers of the same CONTRACT, which can arrive from
-	// different catalogs entirely.
-	//
-	// Which enabled registry entries provide a contract is the built
-	// platform's own count (#contracts.providedBy, read through Contracts),
-	// the one the render refuses on; acceptance never recounts it.
-	if generated.Platform == nil {
-		// A generated record carrying no built platform. Contracts reads
-		// p.Package through a pointer receiver, so calling it here would
-		// panic; there is nothing to judge the claim against yet.
-		return r.deferVerdict(ctx, patcher, &claim, status.PlatformNotReadyReason,
-			"The generated platform's contract providers could not be read: no platform has been built")
-	}
-	inv, err := generated.Platform.Contracts()
-	if err != nil {
-		// The platform's providers could not be read, so the claim cannot be
-		// judged against them. Not a refusal, for the same reason an absent
-		// platform is not one.
-		return r.deferVerdict(ctx, patcher, &claim, status.PlatformNotReadyReason,
-			fmt.Sprintf("The generated platform's contract providers could not be read: %v", err))
-	}
-	leaving, err := r.leavingCatalogs(ctx, &claim, generated.Identity)
+	input, err := providerclaim.Input(ctx, r.Client, providerclaim.Judged(&claim), generated.Identity)
 	if err != nil {
 		return r.deferVerdict(ctx, patcher, &claim, status.PlatformNotReadyReason,
-			fmt.Sprintf("Which providers leave the platform could not be read: %v", err))
+			fmt.Sprintf("What the claim is judged against could not be read: %v", err))
 	}
-	if contract, entry := subscribedContract(claim.Spec.Provides, inv.ProvidedBy, claim.Spec.Catalog, leaving); contract != "" {
-		return r.refuse(ctx, patcher, &claim, status.ContractSubscribedReason, fmt.Sprintf(
-			"Contract %s is already provided by subscribed catalog %s; a contract has exactly one provider, "+
-				"so disable that subscription or withdraw this claim",
-			contract, entry))
-	}
+	input.Catalog = cat
+	input.Platform = generated.Platform
+	input.Requirements = platformReqs
 
-	contract, contractHolder, err := r.activeContractHolder(ctx, &claim)
+	verdict, err := registration.Judge(input)
 	if err != nil {
-		return r.deferVerdict(ctx, patcher, &claim, status.ContractClaimedReason,
-			fmt.Sprintf("Competing providers of this claim's contracts could not be listed: %v", err))
+		return r.deferVerdict(ctx, patcher, &claim, status.PlatformNotReadyReason, err.Error())
 	}
-	if contract != "" {
-		return r.refuse(ctx, patcher, &claim, status.ContractClaimedReason, fmt.Sprintf(
-			"Contract %s is already provided by active claim %s; a contract has exactly one provider, "+
-				"so remove one of the two providers",
-			contract, contractHolder))
+	if !verdict.Accepted {
+		return r.refuse(ctx, patcher, &claim, string(verdict.Reason), verdict.Message)
 	}
 
 	return ctrl.Result{}, r.accept(ctx, patcher, &claim, provider)
-}
-
-// holderOf returns the name of the claim that holds this claim's provider
-// catalog, or the empty string when this claim is the holder. At most one
-// claim for a provider is accepted (enhancement 0015); two instances of
-// one provider module produce two distinct CRs, and the loser is refused here
-// naming the winner.
-//
-// A claim competes for the catalog its spec names, and also for the one it
-// contributes to the platform: an edit that moves a claim to another catalog
-// frees the old one only once the edit is judged.
-//
-// The holder is the claim with the earliest creationTimestamp, ties broken by
-// name. Both fields are immutable, so the decision does not move when either
-// claim is re-reconciled and does not depend on which one the informer
-// happened to deliver first — which a first-accepted-wins rule recorded in
-// status would, handing acceptance to the other claim after a manager
-// restart.
-func (r *TransformerRegistrationReconciler) holderOf(
-	ctx context.Context,
-	claim *releasesv1alpha1.TransformerRegistration,
-) (string, error) {
-	var list releasesv1alpha1.TransformerRegistrationList
-	if err := r.List(ctx, &list); err != nil {
-		return "", err
-	}
-
-	holder := claim
-	for i := range list.Items {
-		other := &list.Items[i]
-		contributed, contributes := claimContribution(other)
-		named := other.Spec.Catalog == claim.Spec.Catalog ||
-			(contributes && contributed.Catalog == claim.Spec.Catalog)
-		if other.Name == claim.Name || !named {
-			continue
-		}
-		// A claim on its way out is not competing for the provider — but a
-		// claim whose deletion is BLOCKED is not on its way out. It is still
-		// accepted, still active, and its catalog is still in the generated
-		// platform (activeClaims), so a second claim for the same catalog is
-		// the duplicate that enhancement 0015 refuses. The two reads agree deliberately: see
-		// the change's design.md for what that costs a provider migration.
-		if !other.DeletionTimestamp.IsZero() && !claimContributesAfterDeletion(other) {
-			continue
-		}
-		if olderClaim(other, holder) {
-			holder = other
-		}
-	}
-
-	if holder.Name == claim.Name {
-		return "", nil
-	}
-	return holder.Name, nil
-}
-
-// olderClaim reports whether a should hold the provider ahead of b: the
-// earlier creationTimestamp, and on a tie the lower name.
-func olderClaim(a, b *releasesv1alpha1.TransformerRegistration) bool {
-	if a.CreationTimestamp.Equal(&b.CreationTimestamp) {
-		return a.Name < b.Name
-	}
-	return a.CreationTimestamp.Before(&b.CreationTimestamp)
-}
-
-// providesDrift compares the contract set re-derived from the catalog against
-// the set the claim lists, for exact equality in both directions. A subset is
-// not accepted: partial registration would leave the remainder reported as
-// unfulfilled with no indication that the provider withheld it
-// (enhancement 0015). The message names both lists, because a claimant
-// cannot act on "they differ".
-//
-// Both sides are sorted before comparison, so the verdict does not depend on
-// the order either list was produced in.
-func providesDrift(cat *catalog.Catalog, claimed []string) (string, bool) {
-	derived, err := cat.Provides()
-	if err != nil {
-		return fmt.Sprintf("Claimed catalog's provider contracts could not be derived: %v", err), false
-	}
-
-	want := slices.Clone(claimed)
-	slices.Sort(want)
-	got := slices.Clone(derived)
-	slices.Sort(got)
-
-	if slices.Equal(want, got) {
-		return "", true
-	}
-	return fmt.Sprintf(
-		"Claim lists provider contracts [%s] but the catalog implements [%s]; acceptance requires them to match exactly",
-		strings.Join(want, ", "), strings.Join(got, ", ")), false
 }
 
 // identityVerdict is the outcome of the provider-identity check.
@@ -563,52 +400,6 @@ func (r *TransformerRegistrationReconciler) deferVerdict(
 	claim.Status.ObservedGeneration = claim.Generation
 	status.MarkReconciling(claim, reason, "%s", msg)
 	return ctrl.Result{RequeueAfter: opmreconcile.StalledRecheckInterval}, r.patchStatus(ctx, patcher, claim)
-}
-
-// verdictStands reports whether the claim holds an acceptance that a
-// transient failure may keep: it is accepted, the build it was accepted for is
-// the one its spec names, and this reconciler has recorded an outcome for this
-// generation. An edited claim takes the refusal instead: its acceptance is for
-// another spec.
-//
-// observedGeneration alone does not show an edit, because a deferred verdict
-// advances it too; the accepted build does, for spec.catalog and spec.version.
-// An edit of another field whose first reconcile is deferred is still held.
-// That changes nothing in the platform, which takes the accepted build.
-func verdictStands(claim *releasesv1alpha1.TransformerRegistration) bool {
-	if !claim.Status.Accepted || claim.Status.ObservedGeneration != claim.Generation {
-		return false
-	}
-	build := acceptedCatalog(claim)
-	return build.Catalog == claim.Spec.Catalog &&
-		bareVersion(build.Version) == bareVersion(claim.Spec.Version)
-}
-
-// keepsVerdict reports whether a catalog acquisition failure leaves an
-// accepted claim's verdict standing: the library's transient registry failure
-// (oerrors.ErrTransient: no HTTP response, or a 5xx answer) or a rate limit
-// (a 429 answer), with no typed terminal cause in the chain. It is narrower
-// than opmreconcile.IsTransientFailure on purpose. That one is true for every
-// typed fetch failure, and a catalog the registry no longer holds or a
-// refused credential is an answer about the claim, so it still un-accepts.
-//
-// The library does not count a 429 as ErrTransient, so the status is read
-// here. A rate limit passes with nothing changed and says nothing about the
-// claim; a registry that uses token authentication (GHCR) answers it from
-// its token endpoint, and un-accepting on it would take the provider's
-// catalog out of the platform for a blip. The typed status does not say
-// whether the registry or its token endpoint answered, so both hold.
-//
-// It reads types only, never message text.
-func keepsVerdict(err error) bool {
-	if !opmreconcile.IsTransientFailure(err) {
-		return false
-	}
-	if errors.Is(err, oerrors.ErrTransient) {
-		return true
-	}
-	fe, ok := errors.AsType[*oerrors.FetchError](err)
-	return ok && fe.Status == http.StatusTooManyRequests
 }
 
 // holdJitter is the fraction of the backoff added at random, so claims held

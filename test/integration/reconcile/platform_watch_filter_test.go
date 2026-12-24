@@ -143,6 +143,7 @@ var _ = Describe("filtered Platform watch (manager-driven)", func() {
 		stub := &platformWatchStub{}
 		counting := &getCountingClient{Client: mgr.GetClient(), gets: map[client.ObjectKey]int{}}
 		reconciler := &opmcontroller.ModuleInstanceReconciler{
+			ClaimSources:    unusedClaimSources(),
 			Client:          counting,
 			APIReader:       mgr.GetAPIReader(),
 			Scheme:          mgr.GetScheme(),
