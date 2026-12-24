@@ -274,7 +274,7 @@ The controller tries again by itself, so a repaired version goes through with no
 
 **Instances that the CLI installed.** The controller counts them only when they were applied with the CLI 1.0.6 or newer. If such an instance depends on a provider, apply it once more after the upgrade.
 
-An older CLI and `kubectl` do not run this check. After such an upgrade, a refused provider drops out of the Platform, as before.
+**Install a provider through the controller.** The CLI 1.0.6 installs the software of such a module, but does not register it as a provider. An older CLI sends the registration too, but the controller never lets it serve instances. `kubectl` does not run this check either: when you change a registration by hand and the controller refuses it, the provider drops out of the Platform, as before.
 
 ### Controller 1.0.5
 
