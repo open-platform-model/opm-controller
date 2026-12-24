@@ -21,6 +21,9 @@ on:
       - 'go.mod'
       - 'go.sum'
       - '.github/workflows/controller-module.yml'
+      # The next Kubernetes and how its node image is built and used.
+      - 'Taskfile.yml'
+      - '.tasks/kind.yaml'
   workflow_dispatch:
 
 permissions:
@@ -33,7 +36,19 @@ env:
 
 jobs:
   install-manifest:
-    name: Install manifest on a fresh cluster
+    # Two checks: on the default node image of the pinned kind, and on a node
+    # image of KUBERNETES_NEXT_VERSION (Taskfile.yml) that the job builds itself.
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: Install manifest on a fresh cluster
+            node-image: ''
+          - check: Install manifest on next Kubernetes
+            node-image: opm-kind-node:next
+    env:
+      KIND_NODE_IMAGE: ${{ matrix.node-image }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -50,6 +65,16 @@ jobs:
       - name: Install kind
         run: go install sigs.k8s.io/kind@v0.33.0
 
+      - name: Install Task
+        if: matrix.node-image != ''
+        uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: 3.54.0 # exact, never a floating 3.x
+
+      - name: Build the node image of the next Kubernetes
+        if: matrix.node-image != ''
+        run: task kind:node-image
+
       - name: Render the module at its defaults
         run: |
           mkdir -p "${RUNNER_TEMP}/module"
@@ -58,7 +83,9 @@ jobs:
           hack/controller-module/manifest-image.sh "${RUNNER_TEMP}/module/install.yaml"
 
       - name: Create an empty kind cluster
-        run: kind create cluster --name controller-module --wait 120s
+        run: >-
+          kind create cluster --name controller-module --wait 120s
+          ${KIND_NODE_IMAGE:+--image "$KIND_NODE_IMAGE"}
 
       - name: Apply the manifest and wait for the controller
         run: |
