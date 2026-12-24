@@ -110,10 +110,15 @@ func TestCheckClaim(t *testing.T) {
 			objects:  []runtime.Object{storedClaim(storage, backup), demanding("team-b", "app", backup)},
 		},
 		{
-			name:     "a changed claim nobody can judge is undecided",
+			name:     "a changed claim nobody can judge is undecided while instances depend on it",
+			rendered: renderedClaim("2.0.0", storage, backup),
+			objects:  []runtime.Object{storedClaim(storage, backup), demanding("team-b", "app", backup)},
+			want:     Undecided,
+		},
+		{
+			name:     "a changed claim that no instance depends on proceeds unjudged",
 			rendered: renderedClaim("2.0.0", storage, backup),
 			objects:  []runtime.Object{storedClaim(storage, backup)},
-			want:     Undecided,
 		},
 		{
 			name:     "a shrink of a demanded contract names only what is demanded",
@@ -138,7 +143,6 @@ func TestCheckClaim(t *testing.T) {
 			name:     "the provider's own demand does not count once its new render drops it",
 			rendered: renderedClaim("2.0.0", storage),
 			objects:  []runtime.Object{storedClaim(storage, backup), demanding("team-a", "provider", backup)},
-			want:     Undecided,
 		},
 		{
 			name:          "the provider's own demand counts while its new render holds it",

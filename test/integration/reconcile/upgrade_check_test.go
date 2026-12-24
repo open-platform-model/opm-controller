@@ -205,6 +205,13 @@ func (f *providerFixture) render(version, image string, demands []string, provid
 	}}
 }
 
+// renderWithoutClaim renders the provider's software alone.
+func (f *providerFixture) renderWithoutClaim(image string) {
+	f.params.Renderer = &stubRenderer{result: &render.RenderResult{
+		Resources: []*kernel.Compiled{providerDeployment(f.name, image)},
+	}}
+}
+
 func (f *providerFixture) reconcile() ctrl.Result {
 	result, err := opmreconcile.ReconcileModuleInstance(ctx, f.params, ctrl.Request{NamespacedName: f.nn})
 	ExpectWithOffset(1, err).NotTo(HaveOccurred())
@@ -370,6 +377,19 @@ var _ = Describe("Check a provider upgrade before anything is applied", func() {
 		Expect(f.ready().Status).To(Equal(metav1.ConditionTrue))
 		Expect(f.image()).To(Equal(newImage))
 		Expect(f.storedClaim().Spec.Version).To(Equal(upgradedVersion))
+		Expect(f.catalogs.calls).To(BeZero(), "nothing could be lost, so nothing is judged")
+	})
+
+	It("needs no verdict for a changed claim that no instance depends on", func() {
+		f := installProvider("check-nobody-mr")
+		f.catalogs.err = &oerrors.FetchError{Kind: oerrors.FetchUnreachable, Err: errors.New("dial tcp: no route")}
+		f.params.ClaimSources.Store = platformstore.NewStore()
+
+		f.render("3.0.0", newImage, nil, contractBackup)
+		f.reconcile()
+		Expect(f.image()).To(Equal(newImage))
+		Expect(f.ready().Status).To(Equal(metav1.ConditionTrue))
+		Expect(f.catalogs.calls).To(BeZero())
 	})
 
 	It("applies a refused upgrade of a claim that contributes nothing", func() {
@@ -383,11 +403,13 @@ var _ = Describe("Check a provider upgrade before anything is applied", func() {
 		f.render(upgradedVersion, newImage, nil, contractBackup)
 		f.reconcile()
 		Expect(f.image()).To(Equal(newImage))
+		Expect(f.catalogs.calls).To(BeZero())
 	})
 
 	DescribeTable("applies nothing while there is no verdict, and retries",
 		func(name string, breakIt func(*providerFixture), repair func(*providerFixture)) {
 			f := installProvider(name)
+			dependent(name+"-app", contractBackup)
 			installed, claim := f.instance(), f.storedClaim()
 			breakIt(f)
 			f.render("3.0.0", newImage, nil, contractBackup)
@@ -454,6 +476,53 @@ var _ = Describe("Check a provider upgrade before anything is applied", func() {
 		f.reconcile()
 		Expect(f.image()).To(Equal(newImage))
 		Expect(f.catalogs.calls).To(BeZero())
+	})
+
+	It("holds a render that no longer holds a claim other instances depend on", func() {
+		f := installProvider("check-removed-mr")
+		app := dependent("check-removed-app", contractBackup)
+		installed, claim := f.instance(), f.storedClaim()
+
+		f.renderWithoutClaim(newImage)
+		Expect(f.reconcile().RequeueAfter).To(BeNumerically(">", 0))
+
+		expectNothingApplied(f, installed, claim)
+		ready := f.ready()
+		Expect(ready.Reason).To(Equal(status.DependentsRemainReason))
+		Expect(ready.Message).To(ContainSubstring(f.claim))
+		Expect(ready.Message).To(ContainSubstring(contractBackup))
+		Expect(ready.Message).To(ContainSubstring(app.Namespace + "/" + app.Name))
+		Expect(f.catalogs.calls).To(BeZero())
+	})
+
+	It("applies a render without the claim when no other instance depends on it", func() {
+		f := installProvider("check-unclaimed-mr")
+		mi := f.instance()
+		mi.Status.RequiredContracts = []string{contractBackup}
+		Expect(k8sClient.Status().Update(ctx, &mi)).To(Succeed())
+
+		f.renderWithoutClaim(newImage)
+		f.reconcile()
+		Expect(f.image()).To(Equal(newImage))
+	})
+
+	It("keeps the recorded demand beside the new one while a render is held", func() {
+		const oldDemand, newDemand = "opmodel.dev/contract.Old", "opmodel.dev/contract.New"
+		f := installProvider("check-demand-mr")
+		dependent("check-demand-app", contractBackup)
+		mi := f.instance()
+		mi.Status.RequiredContracts = []string{oldDemand}
+		Expect(k8sClient.Status().Update(ctx, &mi)).To(Succeed())
+
+		f.render(upgradedVersion, newImage, []string{newDemand}, contractBackup)
+		f.reconcile()
+		f.reconcile()
+		Expect(f.instance().Status.RequiredContracts).To(Equal([]string{newDemand, oldDemand}))
+
+		By("an applied render writes its own demand")
+		f.render("3.0.0", newImage, []string{newDemand}, contractBackup)
+		f.reconcile()
+		Expect(f.instance().Status.RequiredContracts).To(Equal([]string{newDemand}))
 	})
 
 	It("applies nothing but status when the upgrade drops a demanded contract", func() {
