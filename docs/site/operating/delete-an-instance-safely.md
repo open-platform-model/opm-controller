@@ -54,7 +54,7 @@ Check against: cli/internal/cmd/instance/delete.go, cli/internal/inventory/owner
 
    `opm instance delete` waits for the same thing. Its timeout message says that the controller's `opmodel.dev/cleanup` finalizer may still be pruning workloads.
 
-   **`DependentsRemain`.** This instance installed a provider, and other instances use what it offers. Nothing was removed, and the message names those instances. This holds also when `spec.prune` is false, so setting it does not release the delete. Delete the instances that use the provider, and the controller then finishes this delete by itself. An instance that is being deleted no longer counts, so delete the apps first and wait for them when their own cleanup needs the provider. Two providers that use each other hold each other; force one of them. To delete the provider anyway, so that those instances lose it:
+   **`DependentsRemain`.** This instance installed a provider, and other instances use what it offers. Nothing more is removed, and the message names those instances. This holds also when `spec.prune` is false, so setting it does not release the delete. Delete the instances that use the provider, and the controller then finishes this delete by itself. An instance no longer counts once its own delete starts, so delete the apps first and wait for them when their own cleanup needs the provider. Two providers that use each other hold each other; force one of them. To delete the provider anyway, so that those instances lose it:
 
    ```sh
    kubectl annotate moduleinstance <name> -n <namespace> opmodel.dev/force-provider-delete=true

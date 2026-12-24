@@ -267,10 +267,20 @@ func demandEnded() predicate.Predicate {
 			if !okOld || !okNew {
 				return true
 			}
-			return old.DeletionTimestamp.IsZero() != cur.DeletionTimestamp.IsZero() ||
+			// A held deletion that goes on, or stalls on something else,
+			// stops counting as a user.
+			return heldForUsers(old) != heldForUsers(cur) ||
+				old.DeletionTimestamp.IsZero() != cur.DeletionTimestamp.IsZero() ||
 				!slices.Equal(old.Status.RequiredContracts, cur.Status.RequiredContracts)
 		},
 	}
+}
+
+// heldForUsers reports whether mi is being deleted and Ready says that the
+// deletion is held because instances use mi as their provider.
+func heldForUsers(mi *releasesv1alpha1.ModuleInstance) bool {
+	ready := apimeta.FindStatusCondition(mi.Status.Conditions, status.ReadyCondition)
+	return !mi.DeletionTimestamp.IsZero() && ready != nil && ready.Reason == status.DependentsRemainReason
 }
 
 // mapToHeldProviders enqueues the deletions held because other instances use
@@ -286,8 +296,7 @@ func (r *ModuleInstanceReconciler) mapToHeldProviders(ctx context.Context, _ cli
 	var reqs []reconcile.Request
 	for i := range list.Items {
 		mi := &list.Items[i]
-		ready := apimeta.FindStatusCondition(mi.Status.Conditions, status.ReadyCondition)
-		if mi.DeletionTimestamp.IsZero() || ready == nil || ready.Reason != status.DependentsRemainReason {
+		if !heldForUsers(mi) {
 			continue
 		}
 		reqs = append(reqs, reconcile.Request{

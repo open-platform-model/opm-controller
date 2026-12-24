@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fluxcd/pkg/runtime/conditions"
@@ -205,6 +206,10 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 	// verdicts that need no run; a later plan exists only after a run.
 	firstPlan := lifecycle.NewDeletionPlan(libraryEntries(planned), policy, firstIdentity(t.identities))
 
+	// The deleting identity is obtained once, when first needed, so that the
+	// guard below and the cleanup never act on two different answers.
+	deleting := sync.OnceValue(func() identityState { return resolveDeletingIdentity(ctx, env, t) })
+
 	// A provider in use is deleted only on request. Judged before anything,
 	// also with prune off: its claim would outlive its instance and be
 	// refused, and the users would lose the provider all the same.
@@ -216,9 +221,11 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 	// With the record of a wait every delete has been sent already.
 	if len(users) > 0 && recorded == "" {
 		switch {
+		case orphanOverrides(t, deleting):
+			reportProviderLost(env, t, users)
 		case forced && t.prune:
 			// Reported when the claim is released.
-		case forced || orphanOverrides(ctx, env, t):
+		case forced:
 			reportProviderLost(env, t, users)
 		default:
 			return holdProviderDeletion(ctx, env, t, users)
@@ -236,7 +243,7 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 		return releaseFinalizer(ctx, t)
 	}
 
-	identity := resolveDeletingIdentity(ctx, env, t)
+	identity := deleting()
 	if identity.client == nil {
 		verdict := lifecycle.MayReleaseHold(firstPlan, lifecycle.State{}, lifecycle.HoldInput{Identity: identity.held})
 		return actOnLostIdentity(ctx, env, t, identity, verdict, lostCounts{

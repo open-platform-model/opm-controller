@@ -57,7 +57,7 @@ func ProviderUpgradePendingNote(claim string, cause error) string {
 // ProviderDeleteHeldNote says why the deletion of a provider instance removes
 // nothing, and how to go on.
 func ProviderDeleteHeldNote(users []string) string {
-	return fmt.Sprintf("Deletion waits, nothing was removed: %d module instance(s) still use this provider (%s). "+
+	return fmt.Sprintf("Deletion waits, nothing more is removed: %d module instance(s) still use this provider (%s). "+
 		"Remove them, or delete the provider anyway with the annotation %s: \"true\" on this instance.",
 		len(users), upgradeNames(users), releasesv1alpha1.AnnotationForceProviderDelete)
 }
