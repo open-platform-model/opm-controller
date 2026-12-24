@@ -223,11 +223,11 @@ func expectClaimDeleted(name string) {
 	Expect(deleteRequested).To(BeTrue(), "claim %s must be deleted", name)
 }
 
-// dropFinalizers removes the finalizers of a claim with a merge patch. The
+// dropFinalizers removes the finalizers of an object with a merge patch. The
 // patch carries no resourceVersion, so it does not fail with a conflict when
-// the API server writes the claim at the same time, as an update would.
-func dropFinalizers(pvc *corev1.PersistentVolumeClaim) error {
-	return k8sClient.Patch(ctx, pvc, client.RawPatch(types.MergePatchType, []byte(`{"metadata":{"finalizers":null}}`)))
+// the API server writes the object at the same time, as an update would.
+func dropFinalizers(obj client.Object) error {
+	return k8sClient.Patch(ctx, obj, client.RawPatch(types.MergePatchType, []byte(`{"metadata":{"finalizers":null}}`)))
 }
 
 // removeClaims force-removes claims after a test.
@@ -863,8 +863,7 @@ var _ = Describe("PersistentVolumeClaims of a ModulePackage", func() {
 			Expect(apierrors.IsNotFound(err)).To(BeTrue())
 			return
 		}
-		pkg.Finalizers = nil
-		Expect(k8sClient.Update(ctx, &pkg)).To(Succeed())
+		Expect(dropFinalizers(&pkg)).To(Succeed())
 		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &pkg))).To(Succeed())
 	}
 

@@ -304,8 +304,10 @@ var _ = Describe("The managed-by label after a takeover from the cli", func() {
 		Expect(k8sClient.Update(ctx, held)).To(Succeed())
 		DeferCleanup(func() {
 			release := configMap(ctx, second)
-			release.Finalizers = nil
-			Expect(k8sClient.Update(ctx, release)).To(Succeed())
+			// A patch, not an update: an update can conflict with a write of the
+			// API server.
+			Expect(k8sClient.Patch(ctx, release, client.RawPatch(types.MergePatchType,
+				[]byte(`{"metadata":{"finalizers":null}}`)))).To(Succeed())
 		})
 		Expect(k8sClient.Delete(ctx, held)).To(Succeed())
 		version := configMap(ctx, second).ResourceVersion

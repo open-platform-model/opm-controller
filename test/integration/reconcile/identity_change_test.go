@@ -193,8 +193,7 @@ func removeInstance(nn types.NamespacedName) {
 		Expect(apierrors.IsNotFound(err)).To(BeTrue())
 		return
 	}
-	mi.Finalizers = nil
-	Expect(k8sClient.Update(ctx, &mi)).To(Succeed())
+	Expect(dropFinalizers(&mi)).To(Succeed())
 	Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &mi))).To(Succeed())
 }
 

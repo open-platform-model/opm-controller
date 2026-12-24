@@ -118,7 +118,6 @@ var _ = Describe("Foreground delete under envtest", func() {
 			g.Expect(configMap.GetFinalizers()).To(ConsistOf("example.com/hold"))
 		}, 10*time.Second, 50*time.Millisecond).Should(Succeed())
 
-		configMap.SetFinalizers(nil)
-		Expect(k8sClient.Update(ctx, configMap)).To(Succeed())
+		Expect(dropFinalizers(configMap)).To(Succeed())
 	})
 })
