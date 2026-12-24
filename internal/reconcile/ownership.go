@@ -203,7 +203,7 @@ type ownedObject interface {
 func refuseApply(
 	ctx context.Context, reader client.Reader, recorder events.EventRecorder, obj ownedObject, refusing []apply.Judged,
 ) string {
-	msg := status.ApplyRefusedNote(nameOwners(ctx, reader, judgedMessages(refusing)))
+	msg := status.ApplyRefusedNote(nameOwners(ctx, reader, ownerOf(obj), judgedMessages(refusing)))
 	logf.FromContext(ctx).Info("The apply verdict refused the reconcile", "objects", len(refusing))
 	recorder.Eventf(obj, nil, corev1.EventTypeWarning, status.ApplyRefusedReason, "Apply", "%s", msg)
 	status.MarkNotReady(obj, status.ApplyRefusedReason, "%s", msg)
@@ -234,5 +234,5 @@ func reportAdoptedElsewhere(
 		return
 	}
 	recorder.Eventf(obj, nil, corev1.EventTypeWarning, status.AdoptedElsewhereReason, "Apply",
-		"%s", status.AdoptedElsewhereNote(nameOwners(ctx, reader, judgedMessages(letGo))))
+		"%s", status.AdoptedElsewhereNote(nameOwners(ctx, reader, ownerOf(obj), judgedMessages(letGo))))
 }

@@ -41,3 +41,29 @@ func TestWordRefusalHasNoEmptyLines(t *testing.T) {
 		t.Error("the typed cause is lost")
 	}
 }
+
+// The first line holds the first problem, and a transformer that refused a
+// component for its content stays named.
+func TestWordRefusalFirstLineAndConflicts(t *testing.T) {
+	demands := &oerrors.UnresolvedDemandsError{Demands: []oerrors.UnresolvedDemand{
+		{Component: "conf", FQN: "c/resources/x@v1", Kind: "resource"},
+		{Component: "conf", FQN: "c/resources/y@v1", Kind: "resource"},
+	}}
+	unmatched := &oerrors.UnmatchedComponentsError{Components: []oerrors.UnmatchedComponent{
+		{Component: "conf", Candidates: []oerrors.CandidateVerdict{{Transformer: "t/clash"}}},
+	}}
+	text := wordRefusal(&kernel.RenderError{Err: errors.Join(demands, unmatched)}).Error()
+
+	first, _, _ := strings.Cut(text, "\n")
+	if !strings.HasPrefix(first, `render refused: component "conf": unresolved resource demand "c/resources/x@v1"`) {
+		t.Errorf("first line = %q", first)
+	}
+	if !strings.Contains(text, `component "conf" matches no transformer: t/clash conflicts with it`) {
+		t.Errorf("the conflicting transformer is not named:\n%s", text)
+	}
+
+	only := wordRefusal(&kernel.RenderError{Err: demands}).Error()
+	if strings.Contains(only, "unresolved demand(s)") {
+		t.Errorf("a count stands on the first line:\n%s", only)
+	}
+}

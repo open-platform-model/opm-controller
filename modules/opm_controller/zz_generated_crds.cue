@@ -32,10 +32,6 @@ package opm_controller
 					name:     "Healthy"
 					type:     "string"
 				}, {
-					jsonPath: ".status.conditions[?(@.type=='Ready')].reason"
-					name:     "Reason"
-					type:     "string"
-				}, {
 					jsonPath: ".spec.module.path"
 					name:     "Module"
 					type:     "string"
@@ -49,14 +45,18 @@ package opm_controller
 					priority: 1
 					type:     "string"
 				}, {
-					jsonPath: ".metadata.creationTimestamp"
-					name:     "Age"
-					type:     "date"
+					jsonPath: ".status.conditions[?(@.type=='Ready')].reason"
+					name:     "Reason"
+					type:     "string"
 				}, {
 					jsonPath: ".status.conditions[?(@.type=='Ready')].message"
 					name:     "Message"
 					priority: 1
 					type:     "string"
+				}, {
+					jsonPath: ".metadata.creationTimestamp"
+					name:     "Age"
+					type:     "date"
 				}]
 				name: "v1alpha1"
 				schema: openAPIV3Schema: {
@@ -566,10 +566,6 @@ package opm_controller
 					name:     "Healthy"
 					type:     "string"
 				}, {
-					jsonPath: ".status.conditions[?(@.type=='Ready')].reason"
-					name:     "Reason"
-					type:     "string"
-				}, {
 					jsonPath: ".spec.sourceRef.name"
 					name:     "Source"
 					type:     "string"
@@ -588,14 +584,18 @@ package opm_controller
 					priority: 1
 					type:     "string"
 				}, {
-					jsonPath: ".metadata.creationTimestamp"
-					name:     "Age"
-					type:     "date"
+					jsonPath: ".status.conditions[?(@.type=='Ready')].reason"
+					name:     "Reason"
+					type:     "string"
 				}, {
 					jsonPath: ".status.conditions[?(@.type=='Ready')].message"
 					name:     "Message"
 					priority: 1
 					type:     "string"
+				}, {
+					jsonPath: ".metadata.creationTimestamp"
+					name:     "Age"
+					type:     "date"
 				}]
 				name: "v1alpha1"
 				schema: openAPIV3Schema: {
@@ -1156,14 +1156,14 @@ package opm_controller
 					name:     "Controller"
 					type:     "string"
 				}, {
-					jsonPath: ".metadata.creationTimestamp"
-					name:     "Age"
-					type:     "date"
-				}, {
 					jsonPath: ".status.conditions[?(@.type=='Ready')].message"
 					name:     "Message"
 					priority: 1
 					type:     "string"
+				}, {
+					jsonPath: ".metadata.creationTimestamp"
+					name:     "Age"
+					type:     "date"
 				}]
 				name: "v1alpha1"
 				schema: openAPIV3Schema: {
@@ -1246,10 +1246,6 @@ package opm_controller
 	the subscribed version.
 	"""
 									type: "object"
-									"x-kubernetes-validations": [{
-										message: "every key must end in the major version: add the major, for example opmodel.dev/catalogs/opm@v4"
-										rule:    "self.all(k, k.matches('^.+@v[0-9]+$'))"
-									}]
 								}
 								skewPolicy: {
 									description: """
@@ -1283,6 +1279,10 @@ package opm_controller
 							}
 							required: ["type"]
 							type: "object"
+							"x-kubernetes-validations": [{
+								message: "every key of spec.registry must end in the major version: add the major, for example opmodel.dev/catalogs/opm@v4"
+								rule:    "!has(self.registry) || self.registry.all(k, k.matches('^.+@v[0-9]+$') || (has(oldSelf.registry) && k in oldSelf.registry))"
+							}]
 						}
 						status: {
 							description: "status defines the observed state of Platform"
@@ -1507,6 +1507,9 @@ package opm_controller
 					"x-kubernetes-validations": [{
 						message: "Platform is a cluster singleton; the only permitted name is 'cluster'"
 						rule:    "self.metadata.name == 'cluster'"
+					}, {
+						message: "every key of spec.registry must end in the major version: add the major, for example opmodel.dev/catalogs/opm@v4"
+						rule:    "has(self.status) || !has(self.spec.registry) || self.spec.registry.all(k, k.matches('^.+@v[0-9]+$'))"
 					}]
 				}
 				served:  true
@@ -1560,14 +1563,14 @@ package opm_controller
 					name:     "Reason"
 					type:     "string"
 				}, {
-					jsonPath: ".metadata.creationTimestamp"
-					name:     "Age"
-					type:     "date"
-				}, {
 					jsonPath: ".status.conditions[?(@.type=='Ready')].message"
 					name:     "Message"
 					priority: 1
 					type:     "string"
+				}, {
+					jsonPath: ".metadata.creationTimestamp"
+					name:     "Age"
+					type:     "date"
 				}]
 				name: "v1alpha1"
 				schema: openAPIV3Schema: {

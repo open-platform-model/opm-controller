@@ -35,7 +35,11 @@ func (r *ProviderClaimReportReconciler) Reconcile(ctx context.Context, req ctrl.
 	if err := r.Get(ctx, req.NamespacedName, &mi); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
-	if mi.Spec.Owner == releasesv1alpha1.OwnerCLI || !mi.DeletionTimestamp.IsZero() {
+	// An instance the controller keeps its hands off has no report: the
+	// reconcile that says so removes it.
+	ready := apimeta.FindStatusCondition(mi.Status.Conditions, status.ReadyCondition)
+	if mi.Spec.Owner == releasesv1alpha1.OwnerCLI || !mi.DeletionTimestamp.IsZero() ||
+		(ready != nil && ready.Reason == status.SelfManagementRefusedReason) {
 		return ctrl.Result{}, nil
 	}
 	refused, err := r.refusedClaims(ctx, &mi)
@@ -50,7 +54,7 @@ func (r *ProviderClaimReportReconciler) Reconcile(ctx context.Context, req ctrl.
 		conditions.Delete(&mi, status.ProviderClaimAcceptedCondition)
 	} else {
 		claim := refused[0]
-		ready := apimeta.FindStatusCondition(claim.Status.Conditions, status.ReadyCondition)
+		ready = apimeta.FindStatusCondition(claim.Status.Conditions, status.ReadyCondition)
 		conditions.MarkFalse(&mi, status.ProviderClaimAcceptedCondition, ready.Reason,
 			"The provider claim %s is refused, see: kubectl get transformerregistration %s -o wide", claim.Name, claim.Name)
 	}
@@ -99,15 +103,17 @@ func (r *ProviderClaimReportReconciler) SetupWithManager(mgr ctrl.Manager) error
 	// kind, and this one only reports beside it.
 	return ctrl.NewControllerManagedBy(mgr).
 		Watches(&releasesv1alpha1.ModuleInstance{}, &handler.EnqueueRequestForObject{}).
-		Watches(&releasesv1alpha1.TransformerRegistration{}, handler.EnqueueRequestsFromMapFunc(
-			func(_ context.Context, obj client.Object) []reconcile.Request {
-				claim, ok := obj.(*releasesv1alpha1.TransformerRegistration)
-				if !ok {
-					return nil
-				}
-				ref := claim.Spec.ProviderRef
-				return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: ref.Namespace, Name: ref.Name}}}
-			})).
+		Watches(&releasesv1alpha1.TransformerRegistration{}, handler.EnqueueRequestsFromMapFunc(mapClaimToProvider)).
 		Named("providerclaim-report").
 		Complete(r)
+}
+
+// mapClaimToProvider enqueues the instance a claim names as its provider.
+func mapClaimToProvider(_ context.Context, obj client.Object) []reconcile.Request {
+	claim, ok := obj.(*releasesv1alpha1.TransformerRegistration)
+	if !ok {
+		return nil
+	}
+	ref := claim.Spec.ProviderRef
+	return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: ref.Namespace, Name: ref.Name}}}
 }

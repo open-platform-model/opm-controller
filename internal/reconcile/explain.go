@@ -83,29 +83,37 @@ func platformWait(ready *metav1.Condition) string {
 	}
 }
 
-// demandNote names, on lines of their own, the catalogs of the Platform that
-// are disabled, and says when no entry of the Platform can hold a demand.
+// demandNote says, on lines of their own, what the Platform lacks for the
+// demands nothing defines. A catalog is advised to be enabled only when it is
+// the one catalog the Platform knows whose path the contract name starts with,
+// from spec.registry or from a provider claim: two majors of one catalog are
+// never advised together. Otherwise the line names what is missing.
 func demandNote(plat *releasesv1alpha1.Platform, demands []oerrors.UnresolvedDemand) string {
+	known := slices.Collect(maps.Keys(plat.Spec.Registry))
+	for _, entry := range plat.Status.Registry {
+		known = append(known, entry.Catalog)
+	}
+	known = slices.Compact(slices.Sorted(slices.Values(known)))
+
 	var disabled, missing []string
-	paths := slices.Sorted(maps.Keys(plat.Spec.Registry))
 	for _, d := range demands {
 		if d.DefinedBy != "" || len(d.Alternatives) > 0 || len(d.Colliding) > 0 {
 			continue
 		}
-		held := false
-		for _, path := range paths {
+		var matches []string
+		for _, path := range known {
 			base, _, _ := strings.Cut(path, "@")
-			if !strings.HasPrefix(d.FQN, base+"/") {
+			if strings.HasPrefix(d.FQN, base+"/") {
+				matches = append(matches, path)
+			}
+		}
+		if len(matches) == 1 {
+			if sub, ok := plat.Spec.Registry[matches[0]]; ok && sub.Enable != nil && !*sub.Enable {
+				disabled = append(disabled, matches[0])
 				continue
 			}
-			held = true
-			if enable := plat.Spec.Registry[path].Enable; enable != nil && !*enable {
-				disabled = append(disabled, path)
-			}
 		}
-		if !held {
-			missing = append(missing, d.FQN)
-		}
+		missing = append(missing, d.FQN)
 	}
 	var note strings.Builder
 	for _, path := range slices.Compact(slices.Sorted(slices.Values(disabled))) {
@@ -113,8 +121,8 @@ func demandNote(plat *releasesv1alpha1.Platform, demands []oerrors.UnresolvedDem
 			plat.Name, path, path)
 	}
 	if missing = slices.Compact(slices.Sorted(slices.Values(missing))); len(missing) > 0 {
-		fmt.Fprintf(&note, "\nPlatform %s has no catalog for %s: add it under spec.registry",
-			plat.Name, strings.Join(missing, ", "))
+		fmt.Fprintf(&note, "\nNo enabled catalog or provider of Platform %s has %s: see kubectl get platform %s -o yaml",
+			plat.Name, strings.Join(missing, ", "), plat.Name)
 	}
 	return note.String()
 }

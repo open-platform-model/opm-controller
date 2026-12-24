@@ -448,7 +448,8 @@ var _ = Describe("Ownership guard on the apply of a ModuleInstance", func() {
 		before := liveConfigMapNamed("ownw-kept").ResourceVersion
 
 		ready := expectRefused(nn, reconcileWith(nn, ownedRender(identityB, "v1", "ownw-app", "ownw-kept")))
-		Expect(ready.Message).To(ContainSubstring("ownw-kept belongs to module instance default/own-window"))
+		Expect(ready.Message).To(ContainSubstring(
+			"ownw-kept belongs to an earlier identity of this instance; to take it over, annotate it"))
 		Expect(ready.Message).To(ContainSubstring(labels.AnnotationAdopt + "=" + identityB))
 		expectIdentities(nn, identityA, "")
 		Expect(liveConfigMapNamed("ownw-kept").ResourceVersion).To(Equal(before))

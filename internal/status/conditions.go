@@ -351,6 +351,7 @@ func MarkSuspended(obj conditions.Setter) {
 // write idempotent: re-acknowledging an already-marked instance produces an
 // empty patch diff.
 func MarkManagedExternally(obj conditions.Setter) {
+	conditions.Delete(obj, ProviderClaimAcceptedCondition)
 	conditions.Delete(obj, ReconcilingCondition)
 	conditions.Delete(obj, StalledCondition)
 	conditions.Delete(obj, HealthyCondition)
@@ -365,6 +366,7 @@ func MarkManagedExternally(obj conditions.Setter) {
 // The caller passes a message that is stable per generation, so re-refusing
 // an already-refused instance produces an empty patch diff.
 func MarkSelfManagementRefused(obj conditions.Setter, message string) {
+	conditions.Delete(obj, ProviderClaimAcceptedCondition)
 	conditions.Delete(obj, ModuleResolvedCondition)
 	conditions.Delete(obj, DriftedCondition)
 	conditions.Delete(obj, HealthyCondition)

@@ -1277,6 +1277,7 @@ func handleCLIOwned(
 				status.ModuleResolvedCondition,
 				status.DriftedCondition,
 				status.HealthyCondition,
+				status.ProviderClaimAcceptedCondition,
 			},
 		},
 	)
@@ -1338,6 +1339,7 @@ func handleOwnInstance(
 				status.ModuleResolvedCondition,
 				status.DriftedCondition,
 				status.HealthyCondition,
+				status.ProviderClaimAcceptedCondition,
 			},
 		},
 		patch.WithStatusObservedGeneration{},
@@ -1572,10 +1574,15 @@ func reportLeftBehind(
 	if len(left) == 0 {
 		return
 	}
+	messages := make([]string, len(left))
+	for i, l := range left {
+		messages[i] = l.Message
+	}
+	// One call for all of them: it lists the owners once.
+	messages = nameOwners(ctx, reader, ownerOf(obj), messages)
 	objects := make([]status.LeftObject, 0, len(left))
-	for _, l := range left {
-		message := nameOwners(ctx, reader, []string{l.Message})[0]
-		objects = append(objects, status.LeftObject{Reason: l.Reason, Message: message})
+	for i, l := range left {
+		objects = append(objects, status.LeftObject{Reason: l.Reason, Message: messages[i]})
 	}
 	recorder.Eventf(obj, nil, status.LeftBehindEventType(objects), status.LeftBehindReason, action,
 		"%s", status.LeftBehindNote(objects))

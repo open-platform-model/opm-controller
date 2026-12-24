@@ -261,9 +261,11 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 ### Controller 1.2.0
 
-**Messages and `kubectl get` changed.** Condition and event messages are reworded; reasons and condition types are the same. A script that matches a message text needs a check. `kubectl get` shows `Reason` and `Age` for all four kinds, and the message with `-o wide`.
+**Messages and `kubectl get` changed.** Condition and event messages are reworded; reasons and condition types are the same. A script that matches a message text needs a check. `kubectl get` shows `Reason` and `Age` for all four kinds, and the message with `-o wide`. The columns that were there before keep their places.
 
 **Two inputs that never worked are now refused.** A new `spec.registry` key of the Platform needs its major version, for example `opmodel.dev/catalogs/opm@v4`. A new ModuleInstance name has at most 63 characters of lowercase letters, digits and hyphens. Objects that exist already stay as they are. Check the manifests that you keep in Git.
+
+One case needs a step. A ModuleInstance with such a name that has no status at all, for example one created while no controller ran, refuses edits to its labels and finalizers. It never worked: delete it and create it again with a valid name.
 
 **A refused provider claim shows on the instance.** Look for the condition `ProviderClaimAccepted`. The instance stays `Ready`.
 

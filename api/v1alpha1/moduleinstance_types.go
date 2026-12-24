@@ -246,12 +246,12 @@ type ModuleInstanceStatus struct {
 // +kubebuilder:resource:scope=Namespaced,shortName=mi
 // +kubebuilder:printcolumn:name="Ready",type=string,JSONPath=".status.conditions[?(@.type=='Ready')].status"
 // +kubebuilder:printcolumn:name="Healthy",type=string,JSONPath=".status.conditions[?(@.type=='Healthy')].status"
-// +kubebuilder:printcolumn:name="Reason",type=string,JSONPath=".status.conditions[?(@.type=='Ready')].reason"
 // +kubebuilder:printcolumn:name="Module",type=string,JSONPath=".spec.module.path"
 // +kubebuilder:printcolumn:name="Version",type=string,JSONPath=".spec.module.version"
 // +kubebuilder:printcolumn:name="Retry",type=string,JSONPath=".status.nextRetryAt",priority=1
-// +kubebuilder:printcolumn:name="Age",type=date,JSONPath=".metadata.creationTimestamp"
+// +kubebuilder:printcolumn:name="Reason",type=string,JSONPath=".status.conditions[?(@.type=='Ready')].reason"
 // +kubebuilder:printcolumn:name="Message",type=string,JSONPath=".status.conditions[?(@.type=='Ready')].message",priority=1
+// +kubebuilder:printcolumn:name="Age",type=date,JSONPath=".metadata.creationTimestamp"
 
 // ModuleInstance asks the controller to render one CUE module at a pinned
 // version with the given values and apply the result.

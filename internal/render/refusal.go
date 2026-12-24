@@ -20,11 +20,12 @@ type refusalError struct {
 func (e *refusalError) Error() string { return e.msg }
 func (e *refusalError) Unwrap() error { return e.err }
 
-// wordRefusal words the kernel's refusal of a render so that each problem is
-// said once and no line is empty. The library's text for unmatched components
-// prints a heading per component, also for one with nothing to say under it
-// and one that an unresolved demand names already. Any other error is
-// returned as it is.
+// wordRefusal words the kernel's refusal of a render so that the first line
+// holds the first problem, each problem is said once and no line is empty.
+// kubectl get cuts a message at its first line break, so a count on the first
+// line would hide the cause. The library's text for unmatched components also
+// prints a heading for one with nothing to say under it and one that an
+// unresolved demand names already. Any other error is returned as it is.
 func wordRefusal(err error) error {
 	var refused *kernel.RenderError
 	if !errors.As(err, &refused) {
@@ -35,7 +36,7 @@ func wordRefusal(err error) error {
 		causes = joined.Unwrap()
 	}
 	named := map[string]bool{}
-	var unmatched *oerrors.UnmatchedComponentsError
+	var unmatched []oerrors.UnmatchedComponent
 	var lines []string
 	for _, cause := range causes {
 		if demands, ok := cause.(*oerrors.UnresolvedDemandsError); ok {
@@ -44,34 +45,55 @@ func wordRefusal(err error) error {
 			}
 		}
 		if u, ok := cause.(*oerrors.UnmatchedComponentsError); ok {
-			unmatched = u
+			unmatched = append(unmatched, u.Components...)
 			continue
 		}
-		lines = append(lines, cause.Error())
+		lines = append(lines, problemLines(cause.Error())...)
 	}
-	if unmatched == nil {
+	lines = append(lines, unmatchedLines(unmatched, named)...)
+	if len(lines) == 0 {
 		return err
 	}
-	lines = append(lines, unmatchedLines(unmatched.Components, named)...)
 	return &refusalError{msg: "render refused: " + strings.Join(lines, "\n"), err: err}
 }
 
+// problemLines is the text of one gate cause without its count line: the
+// library heads a list with "<n> ...:" and indents one problem per line.
+func problemLines(text string) []string {
+	lines := strings.Split(text, "\n")
+	if len(lines) > 1 && strings.HasSuffix(lines[0], ":") {
+		lines = lines[1:]
+	}
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		if line = strings.TrimSpace(line); line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
 // unmatchedLines is one line per unmatched component that says something new:
-// the labels a transformer misses, or that nothing matches a component no
-// other line names.
+// the transformers it was tried against and why each refused it, or that
+// nothing matches a component no other line names.
 func unmatchedLines(components []oerrors.UnmatchedComponent, named map[string]bool) []string {
 	var lines []string
 	for _, c := range components {
-		var needs []string
+		var why []string
 		for _, v := range c.Candidates {
-			if !v.Matched && len(v.MissingLabels) > 0 {
-				needs = append(needs, fmt.Sprintf("%s needs the labels %s",
+			switch {
+			case v.Matched:
+			case len(v.MissingLabels) > 0:
+				why = append(why, fmt.Sprintf("%s needs the labels %s",
 					v.Transformer, strings.Join(slices.Sorted(slices.Values(v.MissingLabels)), ", ")))
+			default:
+				// Refused with no label to add: its content conflicts.
+				why = append(why, v.Transformer+" conflicts with it")
 			}
 		}
 		switch {
-		case len(needs) > 0:
-			lines = append(lines, fmt.Sprintf("component %q matches no transformer: %s", c.Component, strings.Join(needs, "; ")))
+		case len(why) > 0:
+			lines = append(lines, fmt.Sprintf("component %q matches no transformer: %s", c.Component, strings.Join(why, "; ")))
 		case !named[c.Component]:
 			lines = append(lines, fmt.Sprintf("component %q matches no transformer of the platform", c.Component))
 		}
