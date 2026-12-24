@@ -34,7 +34,7 @@ When a ModuleRelease with `spec.prune=true` is deleted, the controller MUST dele
 - **AND** the cleanup finalizer is removed once both are gone
 
 ### Requirement: Deletion with prune disabled orphans resources
-When a ModuleRelease with `spec.prune=false` is deleted, the controller MUST remove the finalizer without deleting any resources.
+When a ModuleRelease with `spec.prune=false` is deleted, the controller MUST remove the finalizer without deleting any resources, unless it is a provider in use (capability `registration-removal-guard`), which keeps the finalizer.
 
 #### Scenario: Orphan resources when prune is false
 - **GIVEN** a ModuleRelease with `spec.prune=false` and a non-zero `DeletionTimestamp`

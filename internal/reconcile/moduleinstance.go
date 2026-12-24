@@ -1387,6 +1387,7 @@ func handleDeletion(
 		// An object that carries either recorded identity is the instance's
 		// own. With none recorded the verdict is asked with no identity.
 		identities:      recordedIdentities(mi.Status.InstanceUUID, mi.Status.PreviousInstanceUUID),
+		provides:        true,
 		clearInventory:  func() { mi.Status.Inventory = nil },
 		patchStatus:     func(ctx context.Context) error { return patchDeletionStatus(ctx, patcher, mi) },
 		removeFinalizer: func(ctx context.Context) error { return removeFinalizer(ctx, params.Client, mi) },

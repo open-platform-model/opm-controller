@@ -64,6 +64,12 @@ func (r *TransformerRegistrationReconciler) dependents(
 	instances := make([]registration.Instance, 0, len(list.Items))
 	for i := range list.Items {
 		instance := &list.Items[i]
+		// The provider's own demand ends with it. Counting it while it is
+		// deleted would leave each of the two waiting for the other.
+		ref := claim.Spec.ProviderRef
+		if !instance.DeletionTimestamp.IsZero() && instance.Namespace == ref.Namespace && instance.Name == ref.Name {
+			continue
+		}
 		instances = append(instances, registration.Instance{
 			Name:     instance.Namespace + "/" + instance.Name,
 			Requires: instance.Status.RequiredContracts,
