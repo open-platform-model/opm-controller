@@ -183,7 +183,7 @@ As in requirement "Registry fetch failures are transient wherever they occur": A
 - **THEN** `Ready=False` is set with reason `ResolutionFailed`, `Stalled=True` is not set, a Warning event carries the error message, and the outcome is `FailedTransient`, so the object requeues on the exponential backoff capped at 5 minutes
 
 ### Requirement: Every other failure stalls and requeues on the 30-minute recheck
-As in requirement "Registry fetch failures are transient wherever they occur": Every other failure SHALL set `Ready=False` and `Stalled=True` and produce `FailedStalled`, requeued on the 30-minute recheck. Its reason follows the typed cause; a failure during module acquisition or package load that carries no other typed cause is `ResolutionFailed`. The status message SHALL be the error's message unchanged.
+As in requirement "Registry fetch failures are transient wherever they occur": Every other failure SHALL set `Ready=False` and `Stalled=True` and produce `FailedStalled`, requeued on the 30-minute recheck. Its reason follows the typed cause; a failure during module acquisition or package load that carries no other typed cause is `ResolutionFailed`. The status message SHALL be the error's message as the renderer words it, followed by what the Platform has to do with it.
 
 #### Scenario: A failure that is not transient stalls
 - **WHEN** a failure is not transient

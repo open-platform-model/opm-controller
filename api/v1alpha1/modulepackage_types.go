@@ -220,7 +220,10 @@ type ModulePackageStatus struct {
 // +kubebuilder:printcolumn:name="Source",type=string,JSONPath=".spec.sourceRef.name"
 // +kubebuilder:printcolumn:name="Path",type=string,JSONPath=".spec.path"
 // +kubebuilder:printcolumn:name="Revision",type=string,JSONPath=".status.source.artifactRevision",priority=1
-// +kubebuilder:printcolumn:name="Retry",type=date,JSONPath=".status.nextRetryAt",priority=1
+// +kubebuilder:printcolumn:name="Retry",type=string,JSONPath=".status.nextRetryAt",priority=1
+// +kubebuilder:printcolumn:name="Reason",type=string,JSONPath=".status.conditions[?(@.type=='Ready')].reason"
+// +kubebuilder:printcolumn:name="Message",type=string,JSONPath=".status.conditions[?(@.type=='Ready')].message",priority=1
+// +kubebuilder:printcolumn:name="Age",type=date,JSONPath=".metadata.creationTimestamp"
 
 // ModulePackage renders the ModuleInstance package that a Flux source
 // artifact carries.

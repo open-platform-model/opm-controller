@@ -40,6 +40,16 @@ spec:
     - jsonPath: .status.nextRetryAt
       name: Retry
       priority: 1
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].reason
+      name: Reason
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].message
+      name: Message
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
       type: date
     name: v1alpha1
     schema:
@@ -406,6 +416,12 @@ spec:
                 type: string
               lastAttemptedSourceDigest:
                 type: string
+              lastHandledReconcileAt:
+                description: |-
+                  LastHandledReconcileAt is the value of the
+                  opmodel.dev/reconcile-requested-at annotation that a reconcile last
+                  acted on.
+                type: string
               nextRetryAt:
                 description: |-
                   NextRetryAt indicates when the controller will next attempt reconciliation
@@ -448,6 +464,12 @@ spec:
         required:
         - spec
         type: object
+        x-kubernetes-validations:
+        - message: the name of a ModuleInstance must be at most 63 characters of lowercase
+            letters, digits and hyphens, starting and ending with a letter or digit,
+            for example my-app
+          rule: has(self.status) || (size(self.metadata.name) <= 63 && self.metadata.name.matches('^[a-z0-9-]+$')
+            && !self.metadata.name.startsWith('-') && !self.metadata.name.endsWith('-'))
     served: true
     storage: true
     subresources:
@@ -490,6 +512,16 @@ spec:
     - jsonPath: .status.nextRetryAt
       name: Retry
       priority: 1
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].reason
+      name: Reason
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].message
+      name: Message
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
       type: date
     name: v1alpha1
     schema:
@@ -869,6 +901,12 @@ spec:
                 type: string
               lastAttemptedSourceDigest:
                 type: string
+              lastHandledReconcileAt:
+                description: |-
+                  LastHandledReconcileAt is the value of the
+                  opmodel.dev/reconcile-requested-at annotation that a reconcile last
+                  acted on.
+                type: string
               nextRetryAt:
                 description: |-
                   NextRetryAt indicates when the controller will next attempt reconciliation
@@ -962,6 +1000,13 @@ spec:
     - jsonPath: .status.controllerVersion
       name: Controller
       type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].message
+      name: Message
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
     name: v1alpha1
     schema:
       openAPIV3Schema:
@@ -1060,6 +1105,11 @@ spec:
             required:
             - type
             type: object
+            x-kubernetes-validations:
+            - message: 'every key of spec.registry must end in the major version:
+                add the major, for example opmodel.dev/catalogs/opm@v4'
+              rule: '!has(self.registry) || self.registry.all(k, k.matches(''^.+@v[0-9]+$'')
+                || (has(oldSelf.registry) && k in oldSelf.registry))'
           status:
             description: status defines the observed state of Platform
             properties:
@@ -1072,8 +1122,12 @@ spec:
                   BuildFailed (a pinned build does not exist, a key disagrees with its
                   imported catalog, the module did not build, or its contract inventory
                   could not be read; the message names the dependency, the entry or the
-                  field), GenerateFailed (the module could not be written to the
-                  controller's disk), ContractCollisions (the module built, but more than
+                  field), CoreMajorMismatch (a module of the platform is built on
+                  another core major than the controller's, so the controller refuses
+                  the platform; the message names each such module and the core it
+                  imports, and the fix is to pin a version of that module that is built
+                  on the controller's core major), GenerateFailed (the module could not
+                  be written to the controller's disk), ContractCollisions (the module built, but more than
                   one enabled registry entry defines a contract key, as two majors of one
                   catalog sharing keys do; the message names each key and the defining
                   entries), OverSubscribedContracts (the module built, but a
@@ -1246,6 +1300,10 @@ spec:
         x-kubernetes-validations:
         - message: Platform is a cluster singleton; the only permitted name is 'cluster'
           rule: self.metadata.name == 'cluster'
+        - message: 'every key of spec.registry must end in the major version: add
+            the major, for example opmodel.dev/catalogs/opm@v4'
+          rule: has(self.status) || !has(self.spec.registry) || self.spec.registry.all(k,
+            k.matches('^.+@v[0-9]+$'))
     served: true
     storage: true
     subresources:
@@ -1281,6 +1339,19 @@ spec:
     - jsonPath: .status.active
       name: Active
       type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].reason
+      name: Reason
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].message
+      name: Message
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
     name: v1alpha1
     schema:
       openAPIV3Schema:
@@ -1387,6 +1458,25 @@ spec:
                   resolved, its Provides re-derived equal, and no other instance holds
                   the same provider.
                 type: boolean
+              acceptedCatalog:
+                description: |-
+                  acceptedCatalog is the catalog build that the Platform uses for this
+                  claim while it is active: the one of its last acceptance. An edit of
+                  spec.catalog or spec.version does not move it until the edit is accepted.
+                  It is absent when the claim is not accepted, and on a claim accepted
+                  before the controller recorded it, until that claim is accepted again.
+                properties:
+                  catalog:
+                    description: catalog is the catalog's major-suffixed CUE module
+                      path.
+                    type: string
+                  version:
+                    description: version is the build, a bare SemVer string.
+                    type: string
+                required:
+                - catalog
+                - version
+                type: object
               active:
                 description: |-
                   active reports whether an accepted claim's provider is serving. An
@@ -1543,6 +1633,12 @@ rules:
 - apiGroups:
   - ""
   resources:
+  - namespaces
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resources:
   - serviceaccounts
   verbs:
   - get
@@ -1602,6 +1698,7 @@ rules:
   resources:
   - transformerregistrations
   verbs:
+  - delete
   - get
   - list
   - patch

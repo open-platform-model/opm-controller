@@ -212,7 +212,7 @@ The status package SHALL define the reason constant `ApplyRefused`. A ModuleInst
 - **THEN** the message states how many objects were refused and that nothing was applied
 
 ### Requirement: The ApplyRefused message carries the library messages
-The status package SHALL define the reason constant `ApplyRefused`. A ModuleInstance or ModulePackage reconcile that the apply verdict refuses MUST set `Ready=False` with that reason and MUST NOT set `Stalled`. The message MUST carry, for each refused object, the message the library words for the refusal, unchanged (at most ten objects, and fewer when the messages would take the text past 1024 characters; then the number of the rest).
+The status package SHALL define the reason constant `ApplyRefused`. A ModuleInstance or ModulePackage reconcile that the apply verdict refuses MUST set `Ready=False` with that reason and MUST NOT set `Stalled`. The message MUST carry, for each refused object, the message the library words for the refusal, with owners named (at most ten objects, and fewer when the messages would take the text past 1024 characters; then the number of the rest).
 
 #### Scenario: The reason on a refused apply
 - **GIVEN** a ModuleInstance whose render names a live ConfigMap `team-a/settings` that OPM does not manage

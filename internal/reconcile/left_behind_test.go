@@ -1,8 +1,13 @@
 package reconcile
 
 import (
+	"context"
 	"strings"
 	"testing"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"k8s.io/client-go/tools/events"
 
@@ -41,7 +46,7 @@ func TestReportLeftBehind(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := events.NewFakeRecorder(4)
-			reportLeftBehind(rec, deletingMR("", ""), "Delete", tt.left)
+			reportLeftBehind(context.Background(), nil, rec, deletingMR("", ""), "Delete", tt.left)
 			got := drainEvents(rec)
 			if tt.want == "" {
 				if len(got) != 0 {
@@ -56,5 +61,30 @@ func TestReportLeftBehind(t *testing.T) {
 				t.Fatalf("event %q lacks the Namespace's message", got[0])
 			}
 		})
+	}
+}
+
+// The event names the other owner of a left object, not its identity.
+func TestReportLeftBehindNamesTheOwner(t *testing.T) {
+	const id = "11111111-1111-1111-1111-111111111111"
+	scheme := runtime.NewScheme()
+	if err := releasesv1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	owner := &releasesv1alpha1.ModuleInstance{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "ma", Name: "m1"},
+		Status:     releasesv1alpha1.ModuleInstanceStatus{InstanceUUID: id},
+	}
+	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(owner).Build()
+	rec := events.NewFakeRecorder(4)
+
+	reportLeftBehind(context.Background(), reader, rec, deletingMR("", ""), "Delete", []apply.LeftBehind{{
+		Reason:  ownership.SkipOwnerMismatch,
+		Message: "ConfigMap/ma/x belongs to module instance " + id + ", not this one; left in place",
+	}})
+
+	got := drainEvents(rec)
+	if len(got) != 1 || !strings.Contains(got[0], "belongs to module instance ma/m1, not this one") {
+		t.Fatalf("events = %v", got)
 	}
 }

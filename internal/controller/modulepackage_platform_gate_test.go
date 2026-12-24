@@ -170,6 +170,7 @@ var _ = Describe("ModulePackage platform-gated rendering", func() {
 			Expect(ready).NotTo(BeNil())
 			Expect(ready.Status).To(Equal(metav1.ConditionFalse))
 			Expect(ready.Reason).To(Equal(status.PlatformNotReadyReason))
+			Expect(ready.Message).To(ContainSubstring("Platform cluster does not exist"))
 			Expect(ready.Reason).NotTo(Equal(status.RenderFailedReason))
 
 			stalled := apimeta.FindStatusCondition(rel.Status.Conditions, status.StalledCondition)

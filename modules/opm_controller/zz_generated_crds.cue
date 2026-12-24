@@ -43,6 +43,19 @@ package opm_controller
 					jsonPath: ".status.nextRetryAt"
 					name:     "Retry"
 					priority: 1
+					type:     "string"
+				}, {
+					jsonPath: ".status.conditions[?(@.type=='Ready')].reason"
+					name:     "Reason"
+					type:     "string"
+				}, {
+					jsonPath: ".status.conditions[?(@.type=='Ready')].message"
+					name:     "Message"
+					priority: 1
+					type:     "string"
+				}, {
+					jsonPath: ".metadata.creationTimestamp"
+					name:     "Age"
 					type:     "date"
 				}]
 				name: "v1alpha1"
@@ -513,6 +526,10 @@ package opm_controller
 					}
 					required: ["spec"]
 					type: "object"
+					"x-kubernetes-validations": [{
+						message: "the name of a ModuleInstance must be at most 63 characters of lowercase letters, digits and hyphens, starting and ending with a letter or digit, for example my-app"
+						rule:    "has(self.status) || (size(self.metadata.name) <= 63 && self.metadata.name.matches('^[a-z0-9-]+$') && !self.metadata.name.startsWith('-') && !self.metadata.name.endsWith('-'))"
+					}]
 				}
 				served:  true
 				storage: true
@@ -565,6 +582,19 @@ package opm_controller
 					jsonPath: ".status.nextRetryAt"
 					name:     "Retry"
 					priority: 1
+					type:     "string"
+				}, {
+					jsonPath: ".status.conditions[?(@.type=='Ready')].reason"
+					name:     "Reason"
+					type:     "string"
+				}, {
+					jsonPath: ".status.conditions[?(@.type=='Ready')].message"
+					name:     "Message"
+					priority: 1
+					type:     "string"
+				}, {
+					jsonPath: ".metadata.creationTimestamp"
+					name:     "Age"
 					type:     "date"
 				}]
 				name: "v1alpha1"
@@ -1125,6 +1155,15 @@ package opm_controller
 					jsonPath: ".status.controllerVersion"
 					name:     "Controller"
 					type:     "string"
+				}, {
+					jsonPath: ".status.conditions[?(@.type=='Ready')].message"
+					name:     "Message"
+					priority: 1
+					type:     "string"
+				}, {
+					jsonPath: ".metadata.creationTimestamp"
+					name:     "Age"
+					type:     "date"
 				}]
 				name: "v1alpha1"
 				schema: openAPIV3Schema: {
@@ -1240,6 +1279,10 @@ package opm_controller
 							}
 							required: ["type"]
 							type: "object"
+							"x-kubernetes-validations": [{
+								message: "every key of spec.registry must end in the major version: add the major, for example opmodel.dev/catalogs/opm@v4"
+								rule:    "!has(self.registry) || self.registry.all(k, k.matches('^.+@v[0-9]+$') || (has(oldSelf.registry) && k in oldSelf.registry))"
+							}]
 						}
 						status: {
 							description: "status defines the observed state of Platform"
@@ -1464,6 +1507,9 @@ package opm_controller
 					"x-kubernetes-validations": [{
 						message: "Platform is a cluster singleton; the only permitted name is 'cluster'"
 						rule:    "self.metadata.name == 'cluster'"
+					}, {
+						message: "every key of spec.registry must end in the major version: add the major, for example opmodel.dev/catalogs/opm@v4"
+						rule:    "has(self.status) || !has(self.spec.registry) || self.spec.registry.all(k, k.matches('^.+@v[0-9]+$'))"
 					}]
 				}
 				served:  true
@@ -1508,6 +1554,23 @@ package opm_controller
 					jsonPath: ".status.active"
 					name:     "Active"
 					type:     "string"
+				}, {
+					jsonPath: ".status.conditions[?(@.type=='Ready')].status"
+					name:     "Ready"
+					type:     "string"
+				}, {
+					jsonPath: ".status.conditions[?(@.type=='Ready')].reason"
+					name:     "Reason"
+					type:     "string"
+				}, {
+					jsonPath: ".status.conditions[?(@.type=='Ready')].message"
+					name:     "Message"
+					priority: 1
+					type:     "string"
+				}, {
+					jsonPath: ".metadata.creationTimestamp"
+					name:     "Age"
+					type:     "date"
 				}]
 				name: "v1alpha1"
 				schema: openAPIV3Schema: {

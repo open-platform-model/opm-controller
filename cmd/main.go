@@ -386,6 +386,12 @@ func main() {
 		setupLog.Error(err, "Failed to create controller", "controller", "ModulePackage")
 		os.Exit(1)
 	}
+	if err := (&controller.ProviderClaimReportReconciler{
+		Client: mgr.GetClient(),
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "Failed to create controller", "controller", "ProviderClaimReport")
+		os.Exit(1)
+	}
 	if err := (&controller.PlatformReconciler{
 		Client:        mgr.GetClient(),
 		Scheme:        mgr.GetScheme(),

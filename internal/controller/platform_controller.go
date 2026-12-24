@@ -215,20 +215,20 @@ func (r *PlatformReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 			plat.Status.ControllerVersion = version.Full()
 			recordEffectiveRegistry(&plat, identity, entries)
 			setContractsFulfilled(&plat, inv)
-			status.MarkReadyWithReason(&plat, status.GeneratedReason, "Platform module generated and built for generation %d", plat.Generation)
+			status.MarkReadyWithReason(&plat, status.GeneratedReason, "%s", generatedMessage(&plat))
 			return ctrl.Result{}, r.patchStatus(ctx, patcher, &plat)
 		}
 	}
 
 	src, err := r.modFiles()
 	if err != nil {
-		return r.failReconcile(ctx, patcher, &plat, status.BuildFailedReason, err, fmt.Sprintf("configuring module registry: %v", err))
+		return r.failReconcile(ctx, patcher, &plat, status.BuildFailedReason, err, fmt.Sprintf("the controller's --registry setting cannot be used: %v", err))
 	}
 	deps, err := platformmodule.Closure(ctx, src, platformmodule.Roots(entries))
 	if err != nil {
 		// The pinned build does not exist, or the registry is unreachable:
 		// the error names the module path and version.
-		return r.failReconcile(ctx, patcher, &plat, status.BuildFailedReason, err, fmt.Sprintf("resolving platform dependencies: %v", err))
+		return r.failReconcile(ctx, patcher, &plat, status.BuildFailedReason, err, fmt.Sprintf("spec.registry: resolving the catalogs and their dependencies: %v", err))
 	}
 
 	files, err := platformmodule.Generate(platformmodule.Input{
@@ -239,7 +239,7 @@ func (r *PlatformReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		Deps:       deps,
 	})
 	if err != nil {
-		return r.failReconcile(ctx, patcher, &plat, status.GenerateFailedReason, err, fmt.Sprintf("generating platform module: %v", err))
+		return r.failReconcile(ctx, patcher, &plat, status.GenerateFailedReason, err, fmt.Sprintf("spec.registry: generating the platform module: %v", err))
 	}
 
 	// No kernel gate: every Kernel verb builds in a context of its own
@@ -250,7 +250,7 @@ func (r *PlatformReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 
 	dir, err := r.Layout.Write(identity, files)
 	if err != nil {
-		return r.failReconcile(ctx, patcher, &plat, status.GenerateFailedReason, err, fmt.Sprintf("writing platform module: %v", err))
+		return r.failReconcile(ctx, patcher, &plat, status.GenerateFailedReason, err, fmt.Sprintf("writing the platform module to the controller's disk: %v", err))
 	}
 
 	// The build is the validation: it proves the pins resolve and exercises
@@ -306,12 +306,30 @@ func (r *PlatformReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	plat.Status.ControllerVersion = version.Full()
 	recordEffectiveRegistry(&plat, identity, entries)
 	setContractsFulfilled(&plat, inv)
-	status.MarkReadyWithReason(&plat, status.GeneratedReason, "Platform module generated and built for generation %d", plat.Generation)
-	r.EventRecorder.Eventf(&plat, nil, corev1.EventTypeNormal, status.GeneratedReason, "Generate", "Platform module generated and built for generation %d", plat.Generation)
+	status.MarkReadyWithReason(&plat, status.GeneratedReason, "%s", generatedMessage(&plat))
+	r.EventRecorder.Eventf(&plat, nil, corev1.EventTypeNormal, status.GeneratedReason, "Generate", "%s", generatedMessage(&plat))
 
 	log.Info("Platform module generated and built",
 		"name", plat.Name, "generation", plat.Generation, "identity", identity, "activeClaims", len(claims), "dir", dir)
 	return ctrl.Result{}, r.patchStatus(ctx, patcher, &plat)
+}
+
+// lastGoodNote ends the message of a refused generation while an earlier
+// build is still the one renders use.
+const lastGoodNote = "\nRenders still use the last good build of this Platform."
+
+// knownPlatformType is the one value of spec.type that OPM's own documents use.
+const knownPlatformType = "kubernetes"
+
+// generatedMessage is the Ready message of a built platform. It names a
+// spec.type nobody knows: the field is informational, so such a value is
+// accepted, and this message is where its author sees it.
+func generatedMessage(plat *releasesv1alpha1.Platform) string {
+	msg := fmt.Sprintf("Platform module generated and built for generation %d", plat.Generation)
+	if plat.Spec.Type != knownPlatformType {
+		msg += fmt.Sprintf("; spec.type %q is not %q, and nothing in OPM acts on it", plat.Spec.Type, knownPlatformType)
+	}
+	return msg
 }
 
 // activeClaims returns the TransformerRegistrations that are both accepted
@@ -450,6 +468,12 @@ func (r *PlatformReconciler) failReconcile(
 	classifyErr error,
 	msg string,
 ) (ctrl.Result, error) {
+	// A refused generation leaves the last good build in use, and only this
+	// message can say so.
+	if _, held := r.Store.Generated(); held {
+		msg += lastGoodNote
+	}
+
 	// Capture the pre-mutation Ready condition to gate the event on transition.
 	prior := apimeta.FindStatusCondition(plat.Status.Conditions, status.ReadyCondition)
 	transition := prior == nil ||

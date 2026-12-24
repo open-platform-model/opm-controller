@@ -81,7 +81,7 @@ func TestKernelModuleRenderer_ValuesFailureIsTheKernels(t *testing.T) {
 	require.NoError(t, err)
 	r := &KernelModuleRenderer{Kernel: k, Store: platformstore.NewStore(), RuntimeName: "opm-controller"}
 
-	const frame = `synthesizing release: Kernel.SynthesizeInstance: instance "needy": `
+	const frame = `building the instance: instance "needy": `
 	noteUnset := "values.note: incomplete value string (" + extra + ":3:16)"
 	otherUnset := "values.other: incomplete value int (" + extra + ":4:17)"
 
@@ -307,7 +307,7 @@ func TestKernelModuleRenderer_EveryUnsetRequiredValueIsNamed(t *testing.T) {
 	require.NoError(t, err)
 	r := &KernelModuleRenderer{Kernel: k, Store: platformstore.NewStore(), RuntimeName: "opm-controller"}
 
-	const frame = `synthesizing release: Kernel.SynthesizeInstance: instance "needy": not fully concrete: `
+	const frame = `building the instance: instance "needy": not fully concrete: `
 	unset := func(field, position string) string {
 		return "values." + field + ": incomplete value string (" + extra + ":" + position + ")"
 	}
