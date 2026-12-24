@@ -261,7 +261,7 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 ### Controller 1.0.6
 
-Install the CLI 1.0.6 and run `opm controller install`. Nothing changes for you if no module in your cluster registers its own catalog as a provider. `kubectl get transformerregistrations` lists the ones that do.
+Install the CLI 1.1.0 and run `opm controller install`. Nothing changes for you if no module in your cluster registers its own catalog as a provider. `kubectl get transformerregistrations` lists the ones that do.
 
 **An upgrade of a provider is now checked before anything is installed.** When the controller would refuse the new version, and instances depend on the provider, it installs nothing of that version. The old software and the old catalog keep working together. Before, the new software was installed first, and then the provider could drop out of the Platform. The instance of the provider shows `Ready` `False` with one of these reasons:
 
@@ -273,9 +273,9 @@ Install the CLI 1.0.6 and run `opm controller install`. Nothing changes for you 
 
 The controller tries again by itself, so a repaired version goes through with no further step.
 
-**Instances that the CLI installed.** The controller counts them only when they were applied with the CLI 1.0.6 or newer. If such an instance depends on a provider, apply it once more after the upgrade.
+**Instances that the CLI installed.** The controller counts them only when they were applied with the CLI 1.1.0 or newer. If such an instance depends on a provider, apply it once more after the upgrade.
 
-An older CLI and `kubectl` do not run this check. After such an upgrade, a refused provider drops out of the Platform, as before.
+**Install a provider through the controller.** The CLI 1.1.0 installs the software of such a module, but does not register it as a provider. An older CLI sends the registration too, but the controller never lets it serve instances. `kubectl` does not run this check either: when you change a registration by hand and the controller refuses it, the provider drops out of the Platform, as before.
 
 ### Controller 1.0.5
 
