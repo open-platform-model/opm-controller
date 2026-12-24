@@ -83,3 +83,12 @@ As in requirement "TransformerRegistrationSpec requires catalog, version, provid
 #### Scenario: A claim can reach the cluster with a field absent
 - **WHEN** a required field is missing in CUE, which is an incomplete value rather than an error
 - **THEN** a claim can reach the cluster with a field absent even though the contract declares it required, so this validation is not delegated to the authoring catalog
+
+### Requirement: The claim status carries the accepted catalog build
+
+`TransformerRegistrationStatus` SHALL carry the optional field `acceptedCatalog`, with the required fields `catalog` and `version`: the catalog build that the platform uses for this claim while it is active. It SHALL be absent when the claim is not accepted.
+
+#### Scenario: An accepted claim shows the build in use
+
+- **WHEN** an accepted claim is read after its spec was edited and before the edit is judged
+- **THEN** `status.acceptedCatalog` names the build of the acceptance, and the spec names the new one
