@@ -13,6 +13,6 @@ deps: {
 		v: "v1.2.0"
 	}
 	"testing.opmodel.dev/modules/controller/podinfo@v0": {
-		v: "v0.1.16"
+		v: "v0.1.17"
 	}
 }
