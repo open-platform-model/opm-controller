@@ -285,35 +285,6 @@ As in requirement "The instance's contract demand is recorded on its status": A 
 - **WHEN** a suspended instance is reconciled
 - **THEN** `status.requiredContracts` is unchanged from the last successful render
 
-### Requirement: The reconciler evaluates rendered resources and may withhold one
-The reconciler SHALL evaluate the rendered resources before applying them and MAY withhold an individual resource whose application would break a guarantee the controller holds. A withheld resource SHALL NOT be applied, and every other rendered resource SHALL be applied as usual, so one refused object does not strand the rest of the module.
-
-#### Scenario: The rest of the module still applies
-
-- **WHEN** one rendered resource is withheld
-- **THEN** every other rendered resource is applied, and the apply is not reported as failed
-
-#### Scenario: Nothing withheld behaves as before
-
-- **WHEN** no rendered resource is withheld
-- **THEN** apply, inventory, prune and the reported outcome are exactly as they were
-
-### Requirement: Withholding does not change the inventory
-As in requirement "The reconciler evaluates rendered resources and may withhold one": Withholding SHALL NOT change the inventory. The inventory records which resources the instance owns, and the controller still owns a resource it declined to update; removing it would mark it stale and prune the very object the refusal exists to protect.
-
-#### Scenario: The withheld resource stays owned
-
-- **WHEN** a resource is withheld
-- **THEN** the inventory still lists it, and the prune does not delete it
-
-### Requirement: A reconcile that withheld a resource is not ready and not a no-op
-A reconcile that withheld a resource SHALL NOT report ready and SHALL NOT be treated as a no-op, because the cluster does not hold what the render produced.
-
-#### Scenario: A withheld resource keeps the instance unconverged
-
-- **WHEN** a reconcile withholds a resource
-- **THEN** the instance reports not ready, and the outcome is not a no-op
-
 ### Requirement: A recovered panic is never reported as a success
 When a ModuleInstance or ModulePackage reconcile panics after its deferred status commit is installed, the reconciler MUST NOT report the attempt as a success.
 
@@ -575,7 +546,7 @@ When a render's identity differs from `status.instanceUUID`, the reconciler MUST
 - **THEN** `status.previousInstanceUUID` is empty and `status.instanceUUID` is `B`
 
 #### Scenario: A refused apply keeps both identities
-- **GIVEN** the same change of identity, and an apply that succeeds while the reconcile is refused afterwards because dependents remain
+- **GIVEN** the same change of identity, not settled, and a render whose claim is held back because dependents remain
 - **WHEN** the reconcile ends
 - **THEN** `status.instanceUUID` is `B` and `status.previousInstanceUUID` is `A`
 
@@ -647,3 +618,14 @@ On a stop signal the controller SHALL release its leader lease after its reconci
 #### Scenario: A reconcile outlives the grace period
 - **WHEN** a reconcile still runs at the end of the grace period
 - **THEN** the pod is killed with the lease held, and the next pod takes the lease when it expires
+
+### Requirement: A held claim holds the whole render
+When the check of a rendered claim holds it (capability `registration-removal-guard`), the reconciler SHALL end before drift detection, restore, the stored identity, apply and prune. It SHALL report `Ready=False`, SHALL NOT report a no-op and SHALL requeue on the transient backoff. The inventory, the digests and both identities SHALL keep their values.
+
+#### Scenario: Nothing but status is written
+- **WHEN** a render is held
+- **THEN** no object of the render is applied or deleted, and `status.inventory` is unchanged
+
+#### Scenario: A render that is not held behaves as before
+- **WHEN** a render holds no claim
+- **THEN** apply, inventory, prune and the reported outcome are unaffected by the check
