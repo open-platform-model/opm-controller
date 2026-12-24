@@ -29,6 +29,7 @@ import (
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	"github.com/open-platform-model/opm-controller/internal/apply"
 	opmmetrics "github.com/open-platform-model/opm-controller/internal/metrics"
+	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	"github.com/open-platform-model/opm-controller/internal/render"
 	"github.com/open-platform-model/opm-controller/internal/shrink"
 	"github.com/open-platform-model/opm-controller/internal/status"
@@ -62,6 +63,11 @@ type ModuleInstanceParams struct {
 	// Renderer produces the render result for a ModuleInstance. Must be non-nil;
 	// production wires render.KernelModuleRenderer, tests wire a stub.
 	Renderer render.ModuleRenderer
+	// ClaimSources judges a rendered TransformerRegistration before anything
+	// of its render is applied. Production wires the shared Kernel and the
+	// platform store. Unset, a claim that needs judging gets no verdict, so
+	// nothing of its render is applied: the check is never skipped.
+	ClaimSources providerclaim.Sources
 	// RenderSlots is the process-wide render pool shared with the
 	// ModulePackage reconciler; every call to Renderer holds one slot until
 	// its result is exported for apply. Nil leaves renders unbounded.

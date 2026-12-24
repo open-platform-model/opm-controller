@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -45,6 +46,7 @@ import (
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
+	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
 	"github.com/open-platform-model/opm-controller/internal/render"
 	"github.com/open-platform-model/opm-controller/internal/status"
@@ -62,6 +64,9 @@ type ModuleInstanceReconciler struct {
 	ResourceManager *fluxssa.ResourceManager
 	EventRecorder   events.EventRecorder
 	Renderer        render.ModuleRenderer
+	// ClaimSources is what the check of a provider upgrade reads beside the
+	// cluster. SetupWithManager refuses a reconciler without it.
+	ClaimSources providerclaim.Sources
 	// DefaultServiceAccount is the fallback SA name used when a
 	// ModuleInstance has an empty spec.serviceAccountName. Resolved in the
 	// instance's own namespace. Empty disables the default.
@@ -133,6 +138,7 @@ func (r *ModuleInstanceReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		ResourceManager:       r.ResourceManager,
 		EventRecorder:         r.EventRecorder,
 		Renderer:              r.Renderer,
+		ClaimSources:          r.ClaimSources,
 		RenderSlots:           r.RenderSlots,
 		RenderTimeout:         r.RenderTimeout,
 		DefaultServiceAccount: r.DefaultServiceAccount,
@@ -179,6 +185,10 @@ func (r *ModuleInstanceReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 // ModulePackage reconciler: renders share nothing (library ADR-005, ADR-007),
 // so the only bound is memory, and it holds across both kinds.
 func (r *ModuleInstanceReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if !r.ClaimSources.Wired() {
+		return errors.New("the ModuleInstance controller needs ClaimSources: " +
+			"without them no provider upgrade can be checked before it is applied")
+	}
 	if err := mgr.GetFieldIndexer().IndexField(context.Background(),
 		&releasesv1alpha1.ModuleInstance{}, moduleInstancePlatformIndex, moduleInstancePlatform); err != nil {
 		return fmt.Errorf("indexing ModuleInstances by the Platform they render against: %w", err)

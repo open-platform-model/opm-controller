@@ -24,7 +24,6 @@ import (
 
 	"github.com/fluxcd/pkg/runtime/conditions"
 	"github.com/fluxcd/pkg/runtime/patch"
-	"github.com/open-platform-model/library/opm/catalog"
 	"github.com/open-platform-model/library/opm/registration"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -50,13 +49,8 @@ import (
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
-// CatalogAcquirer acquires a published catalog by coordinate. The manager
-// passes the shared library Kernel, whose AcquireCatalogFromRegistry both
-// fetches and shape-gates: an artifact of another kind is refused by the
-// library, not by a rule this repo maintains (enhancement 0015).
-type CatalogAcquirer interface {
-	AcquireCatalogFromRegistry(ctx context.Context, modPath, version string) (*catalog.Catalog, error)
-}
+// CatalogAcquirer acquires a published catalog by coordinate.
+type CatalogAcquirer = providerclaim.CatalogAcquirer
 
 // claimKind is the inventory Kind a rendered claim is recorded under.
 const claimKind = "TransformerRegistration"
