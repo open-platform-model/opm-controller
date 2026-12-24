@@ -211,3 +211,34 @@ func TestStore_ConcurrentLeaseDuringWrite(t *testing.T) {
 		t.Fatalf("every lease was released, but Leased = %v", leased)
 	}
 }
+
+// A subscriber is told when a package arrives in an empty store: after a
+// start and after the Platform was deleted, never on a replacement.
+func TestStore_SubscribeFiresWhenAnEmptyStoreIsFilled(t *testing.T) {
+	s := NewStore()
+	filled := s.Subscribe()
+	received := func() bool {
+		select {
+		case <-filled:
+			return true
+		default:
+			return false
+		}
+	}
+
+	s.SetGenerated(generated(gen(1)))
+	if !received() {
+		t.Fatal("the first record should signal")
+	}
+	s.SetGenerated(generated(gen(2)))
+	if received() {
+		t.Fatal("a replacement should not signal")
+	}
+	s.Clear()
+	s.SetGenerated(generated(gen(3)))
+	s.Clear()
+	s.SetGenerated(generated(gen(4))) // must not block on an unread signal
+	if !received() {
+		t.Fatal("a fill after Clear should signal")
+	}
+}

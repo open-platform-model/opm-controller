@@ -144,6 +144,12 @@ type ModuleInstanceStatus struct {
 	// +optional
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 
+	// LastHandledReconcileAt is the value of the
+	// opmodel.dev/reconcile-requested-at annotation that a reconcile last
+	// acted on.
+	// +optional
+	LastHandledReconcileAt string `json:"lastHandledReconcileAt,omitempty"`
+
 	// +optional
 	LastAttemptedAction string `json:"lastAttemptedAction,omitempty"`
 

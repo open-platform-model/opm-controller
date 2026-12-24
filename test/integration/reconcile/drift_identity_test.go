@@ -451,7 +451,9 @@ var _ = Describe("Drift detection identity", func() {
 		Expect(drifted.Message).To(ContainSubstring(saName))
 		Expect(mi.Status.FailureCounters).NotTo(BeNil())
 		Expect(mi.Status.FailureCounters.Drift).To(BeNumerically(">", 0))
-		Expect(apimeta.IsStatusConditionTrue(mi.Status.Conditions, status.ReadyCondition)).To(BeTrue(),
-			"a reconcile with unchanged digests stays a NoOp")
+		ready := apimeta.FindStatusCondition(mi.Status.Conditions, status.ReadyCondition)
+		Expect(ready.Status).To(Equal(metav1.ConditionFalse),
+			"an instance whose ServiceAccount does not exist is not Ready")
+		Expect(ready.Reason).To(Equal(status.ImpersonationFailedReason))
 	})
 })

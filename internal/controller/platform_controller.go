@@ -559,7 +559,9 @@ func platformEntries(plat *releasesv1alpha1.Platform, claims []releasesv1alpha1.
 // the platform without the CR being edited (enhancement 0015).
 func (r *PlatformReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&releasesv1alpha1.Platform{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		For(&releasesv1alpha1.Platform{}, builder.WithPredicates(
+			predicate.Or(predicate.GenerationChangedPredicate{}, reconcileRequested()),
+		)).
 		Watches(
 			&releasesv1alpha1.TransformerRegistration{},
 			handler.EnqueueRequestsFromMapFunc(mapClaimToPlatform),
