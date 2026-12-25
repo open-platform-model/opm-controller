@@ -237,7 +237,8 @@ func ReconcileModulePackage(
 		pkg.Status.ObservedGeneration = pkg.Generation
 
 		if outcome == NoOp {
-			status.MarkReady(&pkg, "%s", status.ReadyMessage(readySucceeded, adopted))
+			status.MarkReady(&pkg, "%s", status.ReadyMessage(
+				readySucceeded+sharedNote(ctx, params.Client, packageRecord(&pkg)), adopted))
 			updateModulePackageFailureCounters(&pkg.Status, outcome, phases)
 			pkg.Status.NextRetryAt = nil
 			recordNoOpVersion(&pkg.Status.LastAppliedVersion, renderedVersion)
@@ -272,6 +273,7 @@ func ReconcileModulePackage(
 			// The apply and the prune succeeded: no object of the earlier
 			// identity is left to judge. The only place that clears it.
 			pkg.Status.PreviousInstanceUUID = ""
+			pkg.Status.ApplyStartedAt = nil
 			digests.Inventory = pkg.Status.Inventory.Digest
 
 			status.RecordModulePackageHistory(&pkg.Status, status.NewSuccessEntry(reconcileAction, "complete", digests, int64(len(newEntries))))
@@ -390,8 +392,9 @@ func ReconcileModulePackage(
 		Render:    pkg.Status.LastAppliedRenderDigest,
 		Inventory: inventoryDigestModulePackage(pkg.Status.Inventory),
 	}
-	// An identity change that is not settled is never a NoOp.
-	digestsUnchanged := identities.keepsNoOp(status.IsNoOp(digests, lastApplied))
+	// An identity change that is not settled is never a NoOp, and neither is a
+	// reconcile after an apply that did not succeed.
+	digestsUnchanged := lastApplyOfPackage(&pkg.Status).keepsNoOp(identities.keepsNoOp(status.IsNoOp(digests, lastApplied)))
 
 	// The apply guard (enhancement 0012), before the no-op decision and before
 	// the first write: a package has no drift check to carry a verdict that
@@ -410,11 +413,14 @@ func ReconcileModulePackage(
 	// package holds: an object to take in, or an inventoried object another
 	// instance adopted. Then the reconcile applies what the verdict allows
 	// and records the inventory.
-	if digestsUnchanged && !guard.changesInventory() {
+	guarded.planRestore(ctx, digestsUnchanged)
+	if guarded.writesNothing(digestsUnchanged) {
 		log.Info("No changes detected, skipping apply")
 		params.EventRecorder.Eventf(&pkg, nil, corev1.EventTypeNormal, status.NoOpReason, "Reconcile", "No changes detected")
 		outcome = NoOp
 		identities.fillEmpty(&pkg.Status.InstanceUUID)
+		pkg.Status.Tasks = recordTasks(pkg.Status.Tasks, converted.tasks, judgedObjects(guard.letGo))
+		forgetExpiredJobs(ctx, pkg.Status.Inventory, guarded.expired)
 		reportAdoptedElsewhere(ctx, params.Client, params.EventRecorder, &pkg, guard.letGo, adoptedBefore(conditionsAtStart))
 		// Judged before the deferred NoOp commit, which patches it.
 		v := judgePackageHealth(ctx, params, &pkg, inventoryEntries(pkg.Status.Inventory))
@@ -430,8 +436,10 @@ func ReconcileModulePackage(
 
 	outcome = applyedResult.outcome
 	newEntries = applyedResult.entries
+	pkg.Status.Tasks = applyedResult.tasks
 	reconciled = true
-	status.MarkReady(&pkg, "%s", status.ReadyMessage(readySucceeded, adopted))
+	status.MarkReady(&pkg, "%s", status.ReadyMessage(
+		readySucceeded+sharedNote(ctx, params.Client, packageRecord(&pkg)), adopted))
 	params.EventRecorder.Eventf(&pkg, nil, corev1.EventTypeNormal, status.ReconciliationSucceededReason, "Reconcile", readySucceeded)
 	reportAdoptedElsewhere(ctx, params.Client, params.EventRecorder, &pkg, guard.letGo, adoptedBefore(conditionsAtStart))
 	log.Info("Reconciliation complete", "outcome", outcome.String())
@@ -502,8 +510,9 @@ func judgeSkippedPackage(
 
 // skipsPackageRender skips the render only for a recorded source, without a
 // pending reconcile request and with unchanged inputs, and returns the health
-// it judged. A refused read ends the skip: only a render can say whether the
-// package is still Ready.
+// it judged. A refused read and an object of the inventory that is gone end the
+// skip: only a render can say whether the package is still Ready, and only a
+// render can create the object again.
 func skipsPackageRender(
 	ctx context.Context,
 	params *ModulePackageParams,
@@ -516,7 +525,7 @@ func skipsPackageRender(
 		return healthVerdict{}, false
 	}
 	v := judgePackageHealth(ctx, params, pkg, inventoryEntries(pkg.Status.Inventory))
-	return v, !v.forbidden
+	return v, !v.forbidden && !v.absent
 }
 
 // packageRenderSkippable reports whether this reconcile of pkg may skip its
@@ -534,7 +543,8 @@ func packageRenderSkippable(
 	conditions []metav1.Condition,
 	sourceDigest string,
 ) bool {
-	if params.DriftRenderInterval <= 0 || pkg.Status.LastAppliedInputs == nil {
+	if params.DriftRenderInterval <= 0 || pkg.Status.LastAppliedInputs == nil ||
+		lastApplyOfPackage(&pkg.Status).unfinished() {
 		return false
 	}
 	// A ServiceAccount that is gone ends the skip: the render's reconcile
@@ -820,6 +830,7 @@ func computeModulePackageDigests(converted *convertedRender, digests *status.Dig
 type applyPruneResult struct {
 	outcome Outcome
 	entries []releasesv1alpha1.InventoryEntry
+	tasks   []releasesv1alpha1.TaskRecord
 	// healthReader reads as the identity that applied: the impersonated
 	// client, or the manager's uncached reader.
 	healthReader client.Reader
@@ -851,13 +862,48 @@ func applyAndPruneModulePackage(
 
 	applyRM, applyClient := guarded.rm, guarded.client
 
-	// A changed identity is stored before the first write of the apply: no
-	// apply without the record.
-	if err := identities.store(&pkg.Status.InstanceUUID, &pkg.Status.PreviousInstanceUUID,
-		func() error { return patchModulePackageIdentityStatus(ctx, patcher, pkg) }); err != nil {
-		status.MarkNotReady(pkg, status.ApplyFailedReason, "%s", err)
-		return nil, &phaseFail{FailedTransient, err.Error(), modulePackageBackoff(pkg)}
+	// An object another instance adopted is in no inventory this package
+	// records (enhancement 0012); it stays in the cluster. A finished Job
+	// that expired is left out of a restore.
+	written := withoutEntries(withoutEntries(converted.entries, judgedObjects(guard.letGo)), guarded.expired)
+	restoring := guarded.restore != nil
+	if restoring {
+		resources = guarded.restore
 	}
+
+	// A changed identity and the record of the apply are stored before its
+	// first write: no apply without the record, and none of an identity
+	// another object owns.
+	//
+	// A Job the record shows as finished is not created again. A taken-in
+	// object is not listed before it was written: were it listed, a failed
+	// apply would leave the next one free to delete and create it again.
+	var spent []*unstructured.Unstructured
+	if !restoring {
+		spent = spentTasks(guard.missing, converted.tasks, pkg.Status.Tasks,
+			converted.digest == pkg.Status.LastAppliedRenderDigest)
+	}
+	resources = withoutObjects(resources, spent)
+	written = withoutEntries(written, spent)
+	err := claimIdentity(ctx, managerReader(params.APIReader, params.Client), packageRecord(pkg), identities.InstanceUUID,
+		func() error {
+			recorded := recordApply(&pkg.Status.Inventory, &pkg.Status.ApplyStartedAt,
+				withoutEntries(written, guard.takenIn), !restoring)
+			return identities.store(&pkg.Status.InstanceUUID, &pkg.Status.PreviousInstanceUUID, recorded,
+				func() error { return patchModulePackageIdentityStatus(ctx, patcher, pkg) })
+		})
+	if err != nil {
+		reason, msg := status.ApplyFailedReason, err.Error()
+		if note, duplicate := isDuplicateOwner(err); duplicate {
+			reason, msg = status.DuplicateOwnerReason, note
+			params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, reason, "Apply", "%s", msg)
+		}
+		status.MarkNotReady(pkg, reason, "%s", msg)
+		return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}
+	}
+
+	sa, _ := resolveEffectiveSA(pkg.Spec.ServiceAccountName, params.DefaultServiceAccount)
+	reader := appliedReader(sa, applyClient, params.APIReader, params.Client)
 
 	// Apply.
 	phases.applyRan = true
@@ -868,6 +914,8 @@ func applyAndPruneModulePackage(
 	})
 	if err != nil {
 		phases.applyFailed = true
+		pkg.Status.Tasks = appliedTasks(pkg.Status.Tasks, converted.tasks, heldTasks(ctx, applyRM, resources))
+		dropAbsent(ctx, reader, params.Client.RESTMapper(), &pkg.Status.Inventory, previousEntries, identities.Prune)
 		reason, msg := status.ApplyFailedReason, err.Error()
 		if note, kept := claimConflictNote(err); kept {
 			reason, msg = status.ClaimConflictReason, note
@@ -891,10 +939,16 @@ func applyAndPruneModulePackage(
 		reportUnpruned(params.EventRecorder, pkg, staleSet)
 	}
 	if pkg.Spec.Prune && len(staleSet) > 0 {
-		pruneResult, pruneErr := apply.Prune(ctx, applyClient, identities.Prune, staleSet,
-			apply.PruneOptions{DeleteData: pkg.Spec.DataPolicy.DeletesClaims()})
+		var pruneResult *apply.PruneResult
+		staleSet, pruneErr := withoutShared(ctx, managerReader(params.APIReader, params.Client),
+			params.EventRecorder, pkg, "Prune", staleSet)
+		if pruneErr == nil {
+			pruneResult, pruneErr = apply.Prune(ctx, applyClient, identities.Prune, staleSet,
+				apply.PruneOptions{DeleteData: pkg.Spec.DataPolicy.DeletesClaims()})
+		}
 		if pruneErr != nil {
 			phases.pruneFailed = true
+			dropAbsent(ctx, reader, params.Client.RESTMapper(), &pkg.Status.Inventory, previousEntries, identities.Prune)
 			params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.PruneFailedReason, "Prune", "%s", pruneErr)
 			status.MarkNotReady(pkg, status.PruneFailedReason, "%s", pruneErr)
 			return nil, &phaseFail{FailedTransient, pruneErr.Error(), modulePackageBackoff(pkg)}
@@ -908,12 +962,10 @@ func applyAndPruneModulePackage(
 		outcome = pruneOutcome(pruneResult)
 	}
 
-	sa, _ := resolveEffectiveSA(pkg.Spec.ServiceAccountName, params.DefaultServiceAccount)
-	reader := appliedReader(sa, applyClient, params.APIReader, params.Client)
-	// An object another instance adopted is in no inventory this package
-	// records (enhancement 0012); it stays in the cluster.
-	entries := withoutEntries(converted.entries, judgedObjects(guard.letGo))
-	return &applyPruneResult{outcome: outcome, entries: entries, healthReader: reader}, nil
+	return &applyPruneResult{
+		outcome: outcome, entries: written, healthReader: reader,
+		tasks: recordTasks(pkg.Status.Tasks, converted.tasks, judgedObjects(guard.letGo)),
+	}, nil
 }
 
 // reportPackageResume logs and emits the Resumed event when pkg was suspended
@@ -933,6 +985,36 @@ type packageApply struct {
 	rm     *fluxssa.ResourceManager
 	client client.Client
 	guard  guardedApply
+
+	// restore is the apply list of a reconcile with unchanged digests that
+	// only creates what the cluster lacks, nil otherwise. expired are the
+	// missing Jobs that count as finished then.
+	restore, expired []*unstructured.Unstructured
+}
+
+// writesNothing reports whether a reconcile with digestsUnchanged is a NoOp:
+// the verdict changes nothing the package holds and no object is restored.
+func (a *packageApply) writesNothing(digestsUnchanged bool) bool {
+	return digestsUnchanged && !a.guard.changesInventory() && a.restore == nil
+}
+
+// planRestore fills restore and expired for a reconcile with unchanged
+// digests, as [planRestore] does for a ModuleInstance. A reconcile whose
+// verdict changes the inventory applies the whole allowed set, without the
+// expired Jobs.
+func (a *packageApply) planRestore(ctx context.Context, digestsUnchanged bool) {
+	if !digestsUnchanged {
+		return
+	}
+	a.expired = apply.Expired(a.guard.missing)
+	if a.guard.changesInventory() {
+		a.guard.allowed = withoutObjects(a.guard.allowed, a.expired)
+		return
+	}
+	if missing := apply.Restorable(a.guard.missing); len(missing) > 0 {
+		logf.FromContext(ctx).Info("Restoring missing resources", "missing", len(missing))
+		a.restore = missing
+	}
 }
 
 // guardModulePackageApply builds the client that applies pkg and runs the
@@ -966,7 +1048,9 @@ func guardModulePackageApply(
 	}
 	sa, _ := resolveEffectiveSA(pkg.Spec.ServiceAccountName, params.DefaultServiceAccount)
 	guard := guardApply(ctx, nil, appliedReader(sa, applyClient, params.APIReader, params.Client),
-		resources, inventoryEntries(pkg.Status.Inventory), identity, adoptedAtStart)
+		resources, inventoryEntries(pkg.Status.Inventory), identity, adoptedAtStart,
+		lastApplyOfPackage(&pkg.Status).unfinished(),
+		recordedIdentities(pkg.Status.InstanceUUID, pkg.Status.PreviousInstanceUUID))
 
 	if guard.err != nil {
 		phases.applyRan, phases.applyFailed = true, true
@@ -1136,6 +1220,26 @@ func removeModulePackageFinalizer(ctx context.Context, c client.Client, pkg *rel
 // branch.
 func handleModulePackageDeletion(ctx context.Context, params *ModulePackageParams, pkg *releasesv1alpha1.ModulePackage) (ctrl.Result, error) {
 	patcher := patch.NewSerialPatcher(pkg, params.Client)
+	var forget func(context.Context, client.Reader) ([]releasesv1alpha1.InventoryEntry, error)
+	if pkg.Status.ApplyStartedAt != nil {
+		forget = func(ctx context.Context, reader client.Reader) ([]releasesv1alpha1.InventoryEntry, error) {
+			entries := inventoryEntries(pkg.Status.Inventory)
+			dropAbsent(ctx, reader, params.Client.RESTMapper(), &pkg.Status.Inventory, entries, nil)
+			return inventoryEntries(pkg.Status.Inventory), patchModulePackageDeletionStatus(ctx, patcher, pkg)
+		}
+	}
+	leave := func(ctx context.Context) ([]releasesv1alpha1.InventoryEntry, error) {
+		entries := inventoryEntries(pkg.Status.Inventory)
+		kept, err := withoutShared(ctx, managerReader(params.APIReader, params.Client), params.EventRecorder, pkg,
+			"Delete", entries)
+		if err != nil || len(kept) == len(entries) {
+			return entries, err
+		}
+		// Stored, so that no later recheck judges an entry that was left to
+		// the other object.
+		setEntries(&pkg.Status.Inventory, pkg.Status.Inventory.Revision, kept)
+		return kept, patchModulePackageDeletionStatus(ctx, patcher, pkg)
+	}
 	return runDeletionCleanup(ctx, deletionEnv{
 		client:                params.Client,
 		apiReader:             params.APIReader,
@@ -1152,7 +1256,11 @@ func handleModulePackageDeletion(ctx context.Context, params *ModulePackageParam
 		entries:        inventoryEntries(pkg.Status.Inventory),
 		// An object that carries either recorded identity is the package's
 		// own. With none recorded the verdict is asked with no identity.
-		identities:      recordedIdentities(pkg.Status.InstanceUUID, pkg.Status.PreviousInstanceUUID),
+		identities: recordedIdentities(pkg.Status.InstanceUUID, pkg.Status.PreviousInstanceUUID),
+
+		leaveShared:        leave,
+		forgetNeverCreated: forget,
+
 		clearInventory:  func() { pkg.Status.Inventory = nil },
 		patchStatus:     func(ctx context.Context) error { return patchModulePackageDeletionStatus(ctx, patcher, pkg) },
 		removeFinalizer: func(ctx context.Context) error { return removeModulePackageFinalizer(ctx, params.Client, pkg) },

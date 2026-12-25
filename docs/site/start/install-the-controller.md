@@ -261,11 +261,29 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 ### Controller 1.3.0
 
-**A slow module no longer stops the others.** The controller now works on more objects than it renders at once. An instance or package that waits for a render says so with reason `WaitingForRender` and names what is rendered. The number of renders is unchanged, `--max-concurrent-renders` with default 1. More objects are applied at the same time, so memory use and API requests can peak higher.
+**One instance has one owner.** Before, a ModuleInstance and a ModulePackage, or two ModulePackages, could apply the same instance, and a delete of one removed the app of both. Now a second one is refused with reason `DuplicateOwner`.
+
+- Nothing is deleted by the upgrade, and objects that have two owners today keep both. Look for a `Ready` message that says `Also applied by`. Keep one of the two: set `spec.prune` to `false` on the other, then delete it.
+- A delete or a prune leaves every object that another instance or package lists.
+- If the other owner is managed by the CLI, do not run `opm instance delete` on it. That removes the objects. Use `kubectl delete moduleinstance <name> -n <namespace>`.
+- To move an instance between a ModuleInstance and a ModulePackage, see [Ownership on apply](/docs/operating/ownership-on-apply/).
+
+**A failed apply is finished, not forgotten.** Before, a rollback after a failed update could report `Ready` `True` while the cluster still ran parts of the failed version, and objects that a failed apply had created stayed after a delete. Now the controller records an apply before it writes, and applies the whole render until one succeeds. See [Deletion and pruning](/docs/operating/deletion-and-pruning/).
+
+- An instance or package whose last apply failed is applied once more after the upgrade. This also restores fields that were changed by hand.
+- `status.inventory` of a failed apply now lists the new objects that exist.
+- A finished Job that the cluster already removed can run once more in one case: its status has no record of it yet (an earlier release wrote the status) and the module or the values changed with the upgrade.
+- Objects that an earlier release forgot are not found again. After a failed update that you rolled back, compare the objects in the namespace with `status.inventory` and remove the leftovers yourself.
+
+**A ModulePackage restores missing objects.** Before, an object of a package that was deleted by hand stayed deleted until the source changed. Now the next reconcile creates it again, as for a ModuleInstance. A change to an object that exists is still not reverted. If you delete objects of a package on purpose, set `spec.suspend` to `true` first.
 
 **An object that may not be read is not `Ready`.** Before, an instance with no rights to its objects, for example one handed over from the CLI without `spec.serviceAccountName`, could stay `Ready` `True` while nothing changed. Now it turns `Ready` `False` and names the setting or the ServiceAccount. An instance that was `Ready` turns only after the refusal is seen twice, at least 30 seconds apart. After the upgrade, check for such instances.
 
+**A slow module no longer stops the others.** The controller now works on more objects than it renders at once. An instance or package that waits for a render says so with reason `WaitingForRender` and names what is rendered. The number of renders is unchanged, `--max-concurrent-renders` with default 1. More objects are applied at the same time, so memory use and API requests can peak higher.
+
 **A Platform that is created again is built again.** `status.packageIdentity` now includes the UID of the Platform, so its value changes with the upgrade. Each instance is rendered once again.
+
+`opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too: without the new fields `status.applyStartedAt` and `status.tasks` the controller cannot remember an unfinished apply or which tasks have run.
 
 ### Controller 1.2.0
 

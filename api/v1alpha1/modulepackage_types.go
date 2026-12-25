@@ -39,11 +39,11 @@ type ModulePackageSpec struct {
 
 	// Interval at which the reconciler runs again: it re-fetches the source
 	// artifact, re-renders the package and compares the source, render and
-	// inventory digests with the last applied ones, and skips the apply when
-	// they all match. It does not compare the live objects, so a change made
-	// directly to an applied object is not detected or reverted until the
-	// rendered output changes. Also the requeue interval after transient
-	// failures. Defaults to 5 minutes.
+	// inventory digests with the last applied ones. When they all match it
+	// creates the applied objects that no longer exist and writes nothing
+	// else, so a change made directly to an applied object is not detected or
+	// reverted until the rendered output changes. Also the requeue interval
+	// after transient failures. Defaults to 5 minutes.
 	// +optional
 	Interval metav1.Duration `json:"interval,omitempty"`
 
@@ -121,6 +121,23 @@ type ModulePackageStatus struct {
 	// either identity counts as the instance's own.
 	// +optional
 	PreviousInstanceUUID string `json:"previousInstanceUUID,omitempty"`
+
+	// tasks records what was applied of each batch/v1 Job. A Job that the
+	// cluster removed after it finished is not created again while its digest
+	// stays the same.
+	// +listType=map
+	// +listMapKey=namespace
+	// +listMapKey=name
+	// +optional
+	Tasks []TaskRecord `json:"tasks,omitempty"`
+
+	// applyStartedAt is set before the first write of an apply and cleared
+	// when an apply and its prune have succeeded. While it is set the cluster
+	// may hold a mix of two renders: status.inventory lists what can exist, and
+	// every reconcile applies the whole render, also one that equals the last
+	// successful render.
+	// +optional
+	ApplyStartedAt *metav1.Time `json:"applyStartedAt,omitempty"`
 
 	// conditions represent the current state of the ModulePackage resource.
 	// Ready reports whether the controller applied the last render. Healthy

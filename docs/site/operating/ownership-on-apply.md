@@ -23,7 +23,7 @@ Every refusal prints the UUID of the instance, and that is the one to use. `stat
 | The live object | The controller |
 | --- | --- |
 | Does not exist | Creates it. |
-| Is in the inventory of the instance | Applies it, whatever its labels say. Labels that were removed or changed come back. |
+| Is in the inventory of the instance | Applies it, whatever its labels say. Labels that were removed or changed come back. One exception: while `status.applyStartedAt` is set, an entry does not count for an object that OPM does not manage. |
 | Is not in the inventory, is managed by OPM and carries this instance's UUID label, or no UUID label | Applies it and records it in the inventory. |
 | Carries `opmodel.dev/adopt` with this instance's UUID | Applies it and records it in the inventory. This is the adopt. |
 | Carries `opmodel.dev/adopt` with another instance's UUID, and is in the inventory, or is managed by OPM with this instance's, the named instance's or no UUID label | Lets it go: see "An object another instance adopted". Any other object with such an annotation refuses the reconcile, as the two rows below say. |
@@ -68,6 +68,27 @@ The controller does not delete and create again an object that exists and is not
 | An object Kubernetes creates by itself, such as the `default` ServiceAccount of a namespace | `exists and is not managed by OPM` | Annotate it, or do not render it. |
 | An object someone else creates under a name the instance renders, also a Job with `ttlSecondsAfterFinished` that left the inventory when it expired and was created again by another hand | `exists and is not managed by OPM`, or `belongs to module instance <UUID>` | Delete that object, or annotate it for the instance. |
 | An object that is being deleted | `is being deleted` | Wait, or remove what holds the deletion (a finalizer, a workload that still mounts a claim). The retry applies. |
+
+## One instance, one owner
+
+The identity of an instance is made of its module path, name and namespace. So a ModuleInstance and a ModulePackage, or two ModulePackages, can render the same instance. The controller lets only one of them own it: the first that records an apply of it. Another one applies nothing and reports `Ready=False` with the reason `DuplicateOwner`, and the message names the owner. A refused object holds nothing, so you can delete it at any time.
+
+To move an instance from a ModuleInstance to a ModulePackage without downtime, give the package the same module version and the same values first. The objects then keep running unchanged.
+
+1. Create the ModulePackage. It reports `DuplicateOwner`.
+2. Set `spec.prune` to `false` on the ModuleInstance.
+3. Delete the ModuleInstance. Its objects stay.
+4. Wait until the ModulePackage is `Ready`. To start at once, give it a new value of the annotation `opmodel.dev/reconcile-requested-at`.
+
+The other direction works in the same way.
+
+A finished Job that still exists is not run again. The package has no record of the tasks of the ModuleInstance, so a finished Job that the cluster already removed (`ttlSecondsAfterFinished`) runs once more.
+
+An instance that the CLI manages has `spec.owner: cli`. `spec.prune` does not protect it: `opm instance delete` removes its objects. To move it to a ModulePackage, delete only the record with `kubectl delete moduleinstance <name> -n <namespace>`.
+
+A provider cannot move to a ModulePackage, because a provider claim names a ModuleInstance.
+
+A cluster can hold two owners of one instance from before this rule. Both keep running, and the `Ready` message of each names the other. Keep one of them: set `spec.prune` to `false` on the other, then delete it. No delete and no prune removes an object that another ModuleInstance or ModulePackage lists, also after one of two owners changed its module path. A `LeftBehind` event names what stayed.
 
 ## An object another instance adopted
 

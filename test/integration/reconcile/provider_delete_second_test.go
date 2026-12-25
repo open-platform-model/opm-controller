@@ -153,4 +153,23 @@ var _ = Describe("Overrides and users of a held provider", func() {
 
 		Eventually(func() bool { return configMapExists(base.sidecar) }, 10*time.Second).Should(BeFalse())
 	})
+	It("is held for its users also when another object lists its claim", func() {
+		base := newUsedProviderOf("pd-shared", "", "shared")
+		var provider releasesv1alpha1.ModuleInstance
+		Expect(k8sClient.Get(ctx, base.provider, &provider)).To(Succeed())
+		other := &releasesv1alpha1.ModuleInstance{
+			ObjectMeta: metav1.ObjectMeta{Name: "pd-shared-record", Namespace: namespace},
+			Spec:       releasesv1alpha1.ModuleInstanceSpec{Owner: releasesv1alpha1.OwnerCLI, Module: provider.Spec.Module},
+		}
+		Expect(k8sClient.Create(ctx, other)).To(Succeed())
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, other))).To(Succeed()) })
+		other.Status.Inventory = provider.Status.Inventory.DeepCopy()
+		Expect(k8sClient.Status().Update(ctx, other)).To(Succeed())
+
+		deleteInstance(base.provider)
+		reconcileAs(base)
+		Expect(ready(base.provider).Reason).To(Equal(status.DependentsRemainReason))
+		Expect(configMapExists(base.sidecar)).To(BeTrue())
+	})
+
 })

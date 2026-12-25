@@ -81,7 +81,7 @@ func TestForgetExpiredJobs(t *testing.T) {
 	}
 
 	mi := newInstance()
-	forgetExpiredJobs(context.Background(), mi, expired)
+	forgetExpiredJobs(context.Background(), mi.Status.Inventory, expired)
 	inv := mi.Status.Inventory
 	if len(inv.Entries) != 1 || inv.Entries[0] != entry("ConfigMap", "settings") || inv.Count != 1 {
 		t.Errorf("inventory after the removal = %d entries (count %d), want the ConfigMap only", len(inv.Entries), inv.Count)
@@ -91,12 +91,12 @@ func TestForgetExpiredJobs(t *testing.T) {
 	}
 
 	untouched := newInstance()
-	forgetExpiredJobs(context.Background(), untouched, nil)
+	forgetExpiredJobs(context.Background(), untouched.Status.Inventory, nil)
 	if len(untouched.Status.Inventory.Entries) != 2 || untouched.Status.Inventory.Count != 2 {
 		t.Errorf("an inventory with no expired Job was changed")
 	}
 
-	forgetExpiredJobs(context.Background(), &releasesv1alpha1.ModuleInstance{}, expired) // no inventory: no panic
+	forgetExpiredJobs(context.Background(), nil, expired) // no inventory: no panic
 }
 
 // The verdict says when a Job entry was read as missing, and only then: the
