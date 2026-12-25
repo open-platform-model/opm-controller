@@ -521,3 +521,11 @@ An object whose kind the API server does not serve yet, while a CustomResourceDe
 #### Scenario: A kind a CRD in the list defines counts as absent
 - **WHEN** the API server does not serve the kind of an object yet and a CustomResourceDefinition of the same apply list defines that kind
 - **THEN** the object counts as an object that does not exist
+
+### Requirement: An entry of an unfinished apply proves nothing by itself
+While `status.applyStartedAt` is set, the apply verdict MUST be asked for a live object that no OPM runtime manages as for an object outside the inventory.
+
+#### Scenario: A foreign object takes a name of an unfinished apply
+- **GIVEN** an unfinished apply whose inventory names a ConfigMap, and a ConfigMap of that name that someone else created
+- **WHEN** the controller reconciles
+- **THEN** it refuses the reconcile with `ApplyRefused` and does not write the ConfigMap
