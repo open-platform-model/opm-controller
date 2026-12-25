@@ -27,6 +27,8 @@ type convertedRender struct {
 	// order, built before any resource is withheld from the apply list, so
 	// a withheld resource stays in the inventory.
 	entries []releasesv1alpha1.InventoryEntry
+	// tasks holds the record of each rendered Job.
+	tasks []releasesv1alpha1.TaskRecord
 }
 
 // conversionError is a failure to convert a rendered set. reason is the
@@ -70,7 +72,12 @@ func convertRender(result *render.RenderResult) (*convertedRender, error) {
 	if err != nil {
 		return nil, renderDigestFailure(err)
 	}
+	tasks, err := tasksOf(exported)
+	if err != nil {
+		return nil, renderDigestFailure(err)
+	}
 	return &convertedRender{
+		tasks:     tasks,
 		result:    result,
 		digest:    digest,
 		resources: resources,

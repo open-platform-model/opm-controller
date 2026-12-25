@@ -73,7 +73,7 @@ The controller does not delete and create again an object that exists and is not
 
 The identity of an instance is made of its module path, name and namespace. So a ModuleInstance and a ModulePackage, or two ModulePackages, can render the same instance. The controller lets only one of them own it: the first that records an apply of it. Another one applies nothing and reports `Ready=False` with the reason `DuplicateOwner`, and the message names the owner. A refused object holds nothing, so you can delete it at any time.
 
-To move an instance from a ModuleInstance to a ModulePackage without downtime:
+To move an instance from a ModuleInstance to a ModulePackage without downtime, give the package the same module version and the same values first. The objects then keep running unchanged.
 
 1. Create the ModulePackage. It reports `DuplicateOwner`.
 2. Set `spec.prune` to `false` on the ModuleInstance.
@@ -82,7 +82,13 @@ To move an instance from a ModuleInstance to a ModulePackage without downtime:
 
 The other direction works in the same way.
 
-A cluster can hold two owners of one instance from before this rule. Both keep running, and the `Ready` message of each names the other. A delete or a prune of one leaves the objects that the other one also lists, with a `LeftBehind` event. Keep one of them: set `spec.prune` to `false` on the other, then delete it.
+A finished Job that still exists is not run again. The package has no record of the tasks of the ModuleInstance, so a finished Job that the cluster already removed (`ttlSecondsAfterFinished`) runs once more.
+
+An instance that the CLI manages has `spec.owner: cli`. `spec.prune` does not protect it: `opm instance delete` removes its objects. To move it to a ModulePackage, delete only the record with `kubectl delete moduleinstance <name> -n <namespace>`.
+
+A provider cannot move to a ModulePackage, because a provider claim names a ModuleInstance.
+
+A cluster can hold two owners of one instance from before this rule. Both keep running, and the `Ready` message of each names the other. Keep one of them: set `spec.prune` to `false` on the other, then delete it. No delete and no prune removes an object that another ModuleInstance or ModulePackage lists, also after one of two owners changed its module path. A `LeftBehind` event names what stayed.
 
 ## An object another instance adopted
 

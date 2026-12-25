@@ -18,7 +18,7 @@ An object MUST NOT apply an identity it does not own while another object in the
 - **THEN** exactly one applies, and it stays the owner at every later reconcile
 
 ### Requirement: Two existing owners take nothing from each other
-Where two objects own one identity, both MUST go on as before, the `Ready` message of each MUST name the other, and a prune or deletion cleanup of one MUST NOT delete an object that the other lists, unless the other is being deleted with `spec.prune: true`.
+Where two objects own one identity, both MUST go on as before, the `Ready` message of each MUST name the other, and no prune or deletion cleanup MUST delete an object that another ModuleInstance or ModulePackage lists, whatever its identity, unless that one is being deleted with `spec.prune: true`. The check for users of a provider MUST see the whole inventory.
 
 #### Scenario: One of two owners is deleted
 - **GIVEN** two owners of one identity that list the same ConfigMap

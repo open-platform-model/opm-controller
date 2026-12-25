@@ -12,9 +12,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
-	"github.com/open-platform-model/library/opm/k8s/labels"
+	k8sinventory "github.com/open-platform-model/library/opm/k8s/inventory"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
+	"github.com/open-platform-model/opm-controller/internal/apply"
+	"github.com/open-platform-model/opm-controller/internal/inventory"
 )
 
 // lastApply is what the status says about the last apply, for
@@ -55,7 +57,8 @@ func (l lastApply) keepsNoOp(isNoOp bool) bool {
 // be written, so that a delete or a prune finds every object also when the
 // apply ends halfway. With full, the apply writes the whole render and the
 // status is marked as having an unfinished apply until it succeeds. It reports
-// whether the status changed and has to be stored.
+// whether the status changed and has to be stored. Without full the inventory
+// keeps its digest, which is that of the last applied render.
 func recordApply(
 	inv **releasesv1alpha1.Inventory,
 	startedAt **metav1.Time,
@@ -69,16 +72,33 @@ func recordApply(
 		changed = true
 	}
 	var previous []releasesv1alpha1.InventoryEntry
-	revision := int64(0)
+	revision, digest := int64(0), ""
 	if *inv != nil {
-		previous, revision = (*inv).Entries, (*inv).Revision
+		previous, revision, digest = (*inv).Entries, (*inv).Revision, (*inv).Digest
 	}
-	added := staleEntries(render, previous)
-	if len(added) == 0 {
+	// An entry the render names again takes the render's API version, so that
+	// a later read does not ask for a version the cluster may have retired.
+	union := slices.Clone(previous)
+	for i := range union {
+		if at := slices.IndexFunc(render, sameObjectAs(union[i])); at >= 0 {
+			union[i] = render[at]
+		}
+	}
+	union = append(union, staleEntries(render, previous)...)
+	if slices.Equal(union, previous) {
 		return changed
 	}
-	setEntries(inv, revision, append(slices.Clone(previous), added...))
+	setEntries(inv, revision, union)
+	if !full && digest != "" {
+		(*inv).Digest = digest
+	}
 	return true
+}
+
+func sameObjectAs(e releasesv1alpha1.InventoryEntry) func(releasesv1alpha1.InventoryEntry) bool {
+	return func(other releasesv1alpha1.InventoryEntry) bool {
+		return k8sinventory.SameObject(inventory.ToEntry(e), inventory.ToEntry(other))
+	}
 }
 
 func setEntries(inv **releasesv1alpha1.Inventory, revision int64, entries []releasesv1alpha1.InventoryEntry) {
@@ -93,14 +113,17 @@ func setEntries(inv **releasesv1alpha1.Inventory, revision int64, entries []rele
 // dropAbsent removes from the inventory, after a failed apply or prune, the
 // entries of objects that a read shows do not exist. Only a clear answer
 // removes one: NotFound, or a kind the API server does not serve. An entry
-// that cannot be read stays. Of the entries the attempt added to before, one
-// whose object no OPM runtime manages is removed too: the attempt did not
-// create it.
+// that cannot be read stays. The kind is read at the version the cluster
+// prefers, so a retired API version is not forgotten. Of the entries the
+// attempt added to before, one whose object is not proved the instance's own
+// (apply.ProvesOwn with own) is removed too: the attempt did not create it.
 func dropAbsent(
 	ctx context.Context,
 	reader client.Reader,
+	mapper apimeta.RESTMapper,
 	inv **releasesv1alpha1.Inventory,
 	before []releasesv1alpha1.InventoryEntry,
+	own []string,
 ) {
 	if reader == nil || *inv == nil {
 		return
@@ -108,13 +131,16 @@ func dropAbsent(
 	kept := make([]releasesv1alpha1.InventoryEntry, 0, len((*inv).Entries))
 	added := staleEntries((*inv).Entries, before)
 	for _, e := range (*inv).Entries {
+		mapping, err := mapper.RESTMapping(schema.GroupKind{Group: e.Group, Kind: e.Kind})
 		live := &unstructured.Unstructured{}
-		live.SetGroupVersionKind(schema.GroupVersionKind{Group: e.Group, Version: e.Version, Kind: e.Kind})
-		err := reader.Get(ctx, client.ObjectKey{Namespace: e.Namespace, Name: e.Name}, live)
+		if err == nil {
+			live.SetGroupVersionKind(mapping.GroupVersionKind)
+			err = reader.Get(ctx, client.ObjectKey{Namespace: e.Namespace, Name: e.Name}, live)
+		}
 		if apierrors.IsNotFound(err) || apimeta.IsNoMatchError(err) {
 			continue
 		}
-		if err == nil && slices.Contains(added, e) && !labels.IsOPMManagedBy(live.GetLabels()[labels.ManagedBy]) {
+		if err == nil && slices.Contains(added, e) && !apply.ProvesOwn(live, own) {
 			continue
 		}
 		kept = append(kept, e)
@@ -128,5 +154,8 @@ func dropAbsent(
 		*inv = nil
 		return
 	}
+	// The digest stays: it must not become that of the last applied render.
+	digest := (*inv).Digest
 	setEntries(inv, (*inv).Revision, kept)
+	(*inv).Digest = digest
 }

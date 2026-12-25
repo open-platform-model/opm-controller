@@ -132,6 +132,15 @@ type ModuleInstanceStatus struct {
 	// +optional
 	PreviousInstanceUUID string `json:"previousInstanceUUID,omitempty"`
 
+	// tasks records what was applied of each batch/v1 Job. A Job that the
+	// cluster removed after it finished is not created again while its digest
+	// stays the same.
+	// +listType=map
+	// +listMapKey=namespace
+	// +listMapKey=name
+	// +optional
+	Tasks []TaskRecord `json:"tasks,omitempty"`
+
 	// applyStartedAt is set before the first write of an apply and cleared
 	// when an apply and its prune have succeeded. While it is set the cluster
 	// may hold a mix of two renders: status.inventory lists what can exist, and

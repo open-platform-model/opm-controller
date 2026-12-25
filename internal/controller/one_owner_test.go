@@ -211,4 +211,41 @@ var _ = Describe("One owner for one instance", func() {
 		Expect(cm.Data["message"]).To(Equal("edited"))
 		deleteUntilGone(getPkg(pkgKey), pkg)
 	})
+	It("names the command that removes only the record of the cli", func() {
+		miKey, _ := instanceOf("owner-cli-record", true)
+		mi := getMI(miKey)
+		mi.Spec.Owner = releasesv1alpha1.OwnerCLI
+		Expect(k8sClient.Update(ctx, mi)).To(Succeed())
+		mi = getMI(miKey)
+		mi.Status.InstanceUUID = stubRenderUUID
+		mi.Status.Inventory = &releasesv1alpha1.Inventory{Entries: []releasesv1alpha1.InventoryEntry{
+			{Kind: "ConfigMap", Namespace: periodicNamespace, Name: "test-module", Version: "v1"}}}
+		Expect(k8sClient.Status().Update(ctx, mi)).To(Succeed())
+
+		pkgKey, pkg := packageOf("owner-after-cli", true)
+		pkg()
+		pkg()
+		message := ready(getPkg(pkgKey).Status.Conditions).Message
+		Expect(message).To(ContainSubstring("kubectl delete moduleinstance owner-cli-record -n default"))
+		Expect(message).To(ContainSubstring("do not run opm instance delete"))
+		Expect(message).NotTo(ContainSubstring("spec.prune"))
+	})
+
+	It("keeps what another object lists after one of two changed its identity", func() {
+		miKey, mi := instanceOf("owner-moved-a", true)
+		pkgKey, pkg := packageOf("owner-moved-b", true)
+		mi()
+		mi()
+		pkg()
+		p := getPkg(pkgKey)
+		// The package holds the same ConfigMap under another identity.
+		p.Status.InstanceUUID = "00000000-0000-0000-0000-00000000aaaa"
+		p.Status.Inventory = getMI(miKey).Status.Inventory.DeepCopy()
+		Expect(k8sClient.Status().Update(ctx, p)).To(Succeed())
+		first := uid()
+
+		deleteUntilGone(getMI(miKey), mi)
+		Consistently(uid, time.Second, 100*time.Millisecond).Should(Equal(first))
+	})
+
 })

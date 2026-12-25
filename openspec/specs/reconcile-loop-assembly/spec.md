@@ -646,6 +646,14 @@ Before the first write of an apply of the whole render, the reconciler MUST stor
 - **WHEN** the controller reconciles
 - **THEN** it treats the apply as unfinished
 
+### Requirement: A finished task is not run again
+`status.tasks` MUST record, for each batch/v1 Job that was created or updated without error, the render digest of an object that holds only its apiVersion, kind, name, namespace and whole spec; a record stays over an apply that did not write the Job and goes when the Job leaves the render. A missing Job with `ttlSecondsAfterFinished` MUST NOT be created while the rendered digest equals its record, or, without a record, while the whole render digest equals the last applied one.
+
+#### Scenario: A rollback after the task has run
+- **GIVEN** an expired Job whose spec a failed version did not change
+- **WHEN** the whole render is applied again
+- **THEN** the Job is not created
+
 ### Requirement: The inventory lists what can exist
 After a successful apply (and prune, if enabled) `status.inventory` MUST list the rendered set. After an apply or prune that failed, it MUST keep the union stored before the apply, without the entries of objects that a read as the applying identity answers with NotFound or with a kind that is not served, and without the added entries of objects that no OPM runtime manages. An entry that cannot be read MUST stay.
 

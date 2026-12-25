@@ -24,8 +24,10 @@ import (
 // name and namespace, and says nothing about the object that renders it. A
 // ModuleInstance or ModulePackage owns an identity from the moment it has
 // recorded it together with what it applies (recordApply). Only one may come
-// to own it. Where two already do, both go on, and neither deletes what the
-// other lists.
+// to own it. Where two already do, both go on. No prune or deletion removes an
+// object that another instance or package lists, whatever its identity: two
+// owners stop being peers when one changes its module path, and still hold the
+// same objects.
 
 // ownerClaims makes "no one else owns this identity" and "it is mine now" one
 // step for all reconciles of this process, which is the only one that writes
@@ -38,7 +40,10 @@ type peer struct {
 	// goingAway is true while the peer is being deleted with prune: it does
 	// not keep what it lists.
 	goingAway bool
-	entries   []releasesv1alpha1.InventoryEntry
+	// cliOwned is a ModuleInstance the cli manages: the controller neither
+	// applies nor deletes its objects.
+	cliOwned bool
+	entries  []releasesv1alpha1.InventoryEntry
 }
 
 func (p peer) String() string { return p.kind + " " + p.namespace + "/" + p.name }
@@ -78,35 +83,60 @@ func packageRecord(pkg *releasesv1alpha1.ModulePackage) record {
 	}
 }
 
-// peersOf lists, cluster-wide, the other objects that own one of ids, sorted
-// by kind, namespace and name. The namespace of an instance is not bound to
-// the namespace of the package that renders it.
+// otherObjects lists, cluster-wide, every other ModuleInstance and
+// ModulePackage that records an identity or an inventory, sorted by kind,
+// namespace and name. Two lists, and no read for each object.
+func otherObjects(ctx context.Context, reader client.Reader, self types.UID) ([]peer, []record, error) {
+	var instances releasesv1alpha1.ModuleInstanceList
+	if err := reader.List(ctx, &instances); err != nil {
+		return nil, nil, fmt.Errorf("listing ModuleInstances for the owner of the instance: %w", err)
+	}
+	var packages releasesv1alpha1.ModulePackageList
+	if err := reader.List(ctx, &packages); err != nil {
+		return nil, nil, fmt.Errorf("listing ModulePackages for the owner of the instance: %w", err)
+	}
+	var (
+		peers   []peer
+		records []record
+	)
+	add := func(r record, obj client.Object, prune, cliOwned bool) {
+		if r.uid == self {
+			return
+		}
+		peers = append(peers, peer{
+			kind: r.kind, namespace: obj.GetNamespace(), name: obj.GetName(),
+			goingAway: !obj.GetDeletionTimestamp().IsZero() && prune && !cliOwned,
+			cliOwned:  cliOwned, entries: r.entries,
+		})
+		records = append(records, r)
+	}
+	for i := range instances.Items {
+		mi := &instances.Items[i]
+		add(instanceRecord(mi), mi, mi.Spec.Prune, mi.Spec.Owner == releasesv1alpha1.OwnerCLI)
+	}
+	for i := range packages.Items {
+		pkg := &packages.Items[i]
+		add(packageRecord(pkg), pkg, pkg.Spec.Prune, false)
+	}
+	return peers, records, nil
+}
+
+// peersOf returns the other objects that own one of ids. The namespace of an
+// instance is not bound to the namespace of the package that renders it, so
+// every namespace is asked.
 func peersOf(ctx context.Context, reader client.Reader, self types.UID, ids []string) ([]peer, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	var instances releasesv1alpha1.ModuleInstanceList
-	if err := reader.List(ctx, &instances); err != nil {
-		return nil, fmt.Errorf("listing ModuleInstances for the owner of the instance: %w", err)
-	}
-	var packages releasesv1alpha1.ModulePackageList
-	if err := reader.List(ctx, &packages); err != nil {
-		return nil, fmt.Errorf("listing ModulePackages for the owner of the instance: %w", err)
+	peers, records, err := otherObjects(ctx, reader, self)
+	if err != nil {
+		return nil, err
 	}
 	var out []peer
-	add := func(r record, obj client.Object, prune bool) {
-		if r.uid != self && r.owns(ids) {
-			out = append(out, peer{r.kind, obj.GetNamespace(), obj.GetName(),
-				!obj.GetDeletionTimestamp().IsZero() && prune, r.entries})
+	for i, r := range records {
+		if r.owns(ids) {
+			out = append(out, peers[i])
 		}
-	}
-	for i := range instances.Items {
-		mi := &instances.Items[i]
-		add(instanceRecord(mi), mi, mi.Spec.Prune)
-	}
-	for i := range packages.Items {
-		pkg := &packages.Items[i]
-		add(packageRecord(pkg), pkg, pkg.Spec.Prune)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].String() < out[j].String() })
 	return out, nil
@@ -114,12 +144,38 @@ func peersOf(ctx context.Context, reader client.Reader, self types.UID, ids []st
 
 // duplicateOwnerError says that another object owns the identity an apply
 // would take.
-type duplicateOwnerError struct{ owners []peer }
+type duplicateOwnerError struct {
+	owners []peer
+	// forPackage says that the refused object is a ModulePackage.
+	forPackage bool
+}
 
 func (e *duplicateOwnerError) Error() string {
-	return fmt.Sprintf("%s already applies this instance (same module path, name and namespace); "+
-		"nothing was applied. To move the instance here, set spec.prune to false on %s and delete it: "+
-		"this object then takes over", namePeers(e.owners), namePeers(e.owners))
+	msg := fmt.Sprintf("%s already applies this instance (same module path, name and namespace); "+
+		"nothing was applied. ", namePeers(e.owners))
+	ways := make([]string, len(e.owners))
+	for i, p := range e.owners {
+		switch {
+		case e.forPackage && p.provides():
+			return msg + fmt.Sprintf("%s is a provider, and a provider cannot move to a ModulePackage: "+
+				"keep it, and delete this object", p)
+		case p.cliOwned:
+			// opm instance delete removes the workloads whatever spec.prune
+			// says; the record alone has no finalizer that deletes anything.
+			ways[i] = fmt.Sprintf("run kubectl delete moduleinstance %s -n %s, which removes only the record "+
+				"of the cli (do not run opm instance delete, which removes the objects)", p.name, p.namespace)
+		default:
+			ways[i] = fmt.Sprintf("set spec.prune to false on %s and delete it", p)
+		}
+	}
+	return msg + "To move the instance here, " + strings.Join(ways, ", and ") + ": this object then takes over"
+}
+
+// provides reports whether the peer lists a claim of a provider.
+func (p peer) provides() bool {
+	return slices.ContainsFunc(p.entries, func(e releasesv1alpha1.InventoryEntry) bool {
+		return e.Group == releasesv1alpha1.GroupVersion.Group && e.Kind == "TransformerRegistration"
+	})
 }
 
 func namePeers(peers []peer) string {
@@ -145,7 +201,7 @@ func claimIdentity(ctx context.Context, reader client.Reader, self record, ident
 		return err
 	}
 	if len(peers) > 0 {
-		return &duplicateOwnerError{peers}
+		return &duplicateOwnerError{owners: peers, forPackage: self.kind == "ModulePackage"}
 	}
 	return store()
 }
@@ -166,7 +222,7 @@ func sharedNote(ctx context.Context, reader client.Reader, self record) string {
 		namePeers(peers))
 }
 
-// withoutShared returns entries without those another owner of one of ids
+// withoutShared returns entries without those another instance or package
 // lists, and reports on obj what it left out. A prune and a deletion cleanup
 // judge what is left.
 func withoutShared(
@@ -175,13 +231,12 @@ func withoutShared(
 	recorder events.EventRecorder,
 	obj client.Object,
 	action string,
-	ids []string,
 	entries []releasesv1alpha1.InventoryEntry,
 ) ([]releasesv1alpha1.InventoryEntry, error) {
 	if len(entries) == 0 {
 		return entries, nil
 	}
-	peers, err := peersOf(ctx, reader, obj.GetUID(), ids)
+	peers, _, err := otherObjects(ctx, reader, obj.GetUID())
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +254,7 @@ func withoutShared(
 	}
 	if left := len(entries) - len(kept); left > 0 {
 		recorder.Eventf(obj, nil, corev1.EventTypeWarning, status.LeftBehindReason, action,
-			"Left %d object(s) in the cluster that %s also applies", left, namePeers(others))
+			"Left %d object(s) in the cluster that %s also lists", left, namePeers(others))
 	}
 	return kept, nil
 }

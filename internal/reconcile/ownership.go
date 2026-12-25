@@ -77,13 +77,14 @@ func guardApply(
 	identity string,
 	adoptedAtStart int,
 	unfinished bool,
+	own []string,
 ) guardedApply {
 	unjudged := guardedApply{allowed: applyList, adopted: adoptedAtStart}
 	if identityErr != nil {
 		return unjudged
 	}
 	result, err := apply.Guard(ctx, reader, apply.GuardInput{
-		Resources: applyList, Inventory: inventory, Identity: identity, Unfinished: unfinished,
+		Resources: applyList, Inventory: inventory, Identity: identity, Unfinished: unfinished, Own: own,
 	})
 	if err != nil {
 		unjudged.err = err

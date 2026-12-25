@@ -199,6 +199,17 @@ type Inventory struct {
 	Entries []InventoryEntry `json:"entries,omitempty"`
 }
 
+// TaskRecord says what was applied of one batch/v1 Job.
+type TaskRecord struct {
+	Namespace string `json:"namespace"`
+
+	Name string `json:"name"`
+
+	// digest is the digest of the Job's apiVersion, kind, name, namespace and
+	// whole spec, as the module rendered them.
+	Digest string `json:"digest"`
+}
+
 // HistoryEntry captures a compact reconcile history record.
 type HistoryEntry struct {
 	// +optional
