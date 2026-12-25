@@ -161,6 +161,7 @@ func ReconcileModulePackage(
 	}
 
 	reportPackageResume(ctx, params.EventRecorder, &pkg)
+	handledAtStart := pkg.Status.LastHandledReconcileAt
 	// Whether this attempt has a request to act on; the commit records it.
 	pending := takeReconcileRequest(&pkg)
 
@@ -334,6 +335,20 @@ func ReconcileModulePackage(
 		return judgeSkippedPackage(ctx, patcher, &pkg, v, interval), nil
 	}
 
+	// noRender gives the worker back when no render slot is free: nothing
+	// was attempted, and the request stays unhandled.
+	noRender := func(waitErr error) (ctrl.Result, error) {
+		skipCommit = true
+		pkg.Status.LastHandledReconcileAt = handledAtStart
+		return renderNotStarted(ctx, func() error { return patchModulePackageDeletionStatus(ctx, patcher, &pkg) },
+			&pkg, conditionsAtStart, pkg.Status.ObservedGeneration, pending, waitErr)
+	}
+
+	// Asked before the fetch, which a package that waits would repeat.
+	if err := params.RenderSlots.Busy(renderKey("ModulePackage", pkg.Namespace, pkg.Name)); err != nil {
+		return noRender(err)
+	}
+
 	// Phase 2: fetch + extract artifact.
 	extractDir, fail := fetchModulePackageArtifact(ctx, params, &pkg, artifactRef, interval)
 	if fail != nil {
@@ -346,8 +361,7 @@ func ReconcileModulePackage(
 	// reconcile, so it removes the directory when it is done with it.
 	converted, fail, waitErr := renderExtractedPackage(ctx, params, &pkg, extractDir, interval)
 	if waitErr != nil {
-		skipCommit = true
-		return ctrl.Result{}, waitErr
+		return noRender(waitErr)
 	}
 	if fail != nil {
 		applyFail(fail)
@@ -400,7 +414,7 @@ func ReconcileModulePackage(
 	// instance adopted. Then the reconcile applies what the verdict allows
 	// and records the inventory.
 	guarded.planRestore(ctx, digestsUnchanged)
-	if digestsUnchanged && !guard.changesInventory() && guarded.restore == nil {
+	if guarded.writesNothing(digestsUnchanged) {
 		log.Info("No changes detected, skipping apply")
 		params.EventRecorder.Eventf(&pkg, nil, corev1.EventTypeNormal, status.NoOpReason, "Reconcile", "No changes detected")
 		outcome = NoOp
@@ -496,8 +510,9 @@ func judgeSkippedPackage(
 
 // skipsPackageRender skips the render only for a recorded source, without a
 // pending reconcile request and with unchanged inputs, and returns the health
-// it judged. An object of the inventory that is gone ends the skip: only a
-// render can create it again.
+// it judged. A refused read and an object of the inventory that is gone end the
+// skip: only a render can say whether the package is still Ready, and only a
+// render can create the object again.
 func skipsPackageRender(
 	ctx context.Context,
 	params *ModulePackageParams,
@@ -510,7 +525,7 @@ func skipsPackageRender(
 		return healthVerdict{}, false
 	}
 	v := judgePackageHealth(ctx, params, pkg, inventoryEntries(pkg.Status.Inventory))
-	return v, !v.absent
+	return v, !v.forbidden && !v.absent
 }
 
 // packageRenderSkippable reports whether this reconcile of pkg may skip its
@@ -975,6 +990,12 @@ type packageApply struct {
 	// only creates what the cluster lacks, nil otherwise. expired are the
 	// missing Jobs that count as finished then.
 	restore, expired []*unstructured.Unstructured
+}
+
+// writesNothing reports whether a reconcile with digestsUnchanged is a NoOp:
+// the verdict changes nothing the package holds and no object is restored.
+func (a *packageApply) writesNothing(digestsUnchanged bool) bool {
+	return digestsUnchanged && !a.guard.changesInventory() && a.restore == nil
 }
 
 // planRestore fills restore and expired for a reconcile with unchanged

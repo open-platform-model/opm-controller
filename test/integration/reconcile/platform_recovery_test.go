@@ -155,7 +155,7 @@ var _ = Describe("Platform build recovery (registry-backed)", func() {
 
 		got, held := store.Generated()
 		Expect(held).To(BeTrue(), "the recovered platform must be recorded in the store")
-		identity := platformstore.NewPackageIdentity(generation, nil)
+		identity := platformstore.NewPackageIdentity(generation, nil).ForObject(string(recovered.UID))
 		Expect(got.Platform).NotTo(BeNil())
 		Expect(got.Identity).To(Equal(identity))
 		Expect(got.Dir).To(Equal(r.Layout.Dir(identity)))

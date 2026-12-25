@@ -176,7 +176,7 @@ A failed or refused reconcile SHALL leave the previously recorded module (if any
 - **THEN** the process-local record still names generation N's module, and the CR reports Ready=False for generation N+1 with the refusal's reason
 
 ### Requirement: Each package's module is written to a directory named by the package identity
-The controller SHALL write each package's module under a manager-configured platform directory (`--platform-dir`, default `/tmp/opm-platform`, on the manager's writable `emptyDir`) in a directory named by the package identity, so two packages built for one CR generation from different active-claim sets never share a directory. The name SHALL be stable, bounded and filesystem-safe, and SHALL remain `gen-<generation>` for a package built with no active claim.
+The controller SHALL write each package's module under the platform directory (`--platform-dir`, default `/tmp/opm-platform`) in a directory named by the package identity, so packages of different active-claim sets never share one. The identity SHALL include the UID of the Platform object. The name SHALL be stable, bounded and filesystem-safe.
 
 #### Scenario: Two identities for one generation get separate directories
 

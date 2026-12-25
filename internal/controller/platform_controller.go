@@ -184,7 +184,8 @@ func (r *PlatformReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	// The identity of the package this reconcile will generate, computed
 	// before any work so the write, the store record and the prune keep set
 	// all name the same package.
-	identity := platformstore.NewPackageIdentity(plat.Generation, claimCoordinates(claims))
+	identity := platformstore.NewPackageIdentity(plat.Generation, claimCoordinates(claims)).
+		ForObject(string(plat.UID))
 
 	entries, err := platformEntries(&plat, claims)
 	if err != nil {
