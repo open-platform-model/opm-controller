@@ -58,7 +58,7 @@ The `ReleaseReconciler` MUST skip reconciliation when `spec.suspend` is true.
 - **THEN** the controller emits a resume event and proceeds with normal reconciliation
 
 ### Requirement: No-op detection
-The `ReleaseReconciler` MUST detect no-op reconciliations when source artifact revision, config, render, and inventory digests all match the last applied values.
+The `ReleaseReconciler` MUST detect no-op reconciliations, never while an apply is unfinished, when source artifact revision, config, render, and inventory digests all match the last applied values.
 
 #### Scenario: All digests match
 - **WHEN** source artifact digest, config digest, render digest, and inventory digest all match the last applied values
@@ -317,3 +317,11 @@ So a reconcile that renders MUST fail, also when every digest matches, when the 
 #### Scenario: A failed reconcile writes nothing
 - **WHEN** a ModulePackage reconcile that renders fails because the verdict could not be asked
 - **THEN** it writes nothing and keeps `status.inventory`
+
+### Requirement: A ModulePackage records an apply as a ModuleInstance does
+The ModulePackage reconciler MUST record an apply before its first write, keep the inventory of a failed apply and apply the whole render while an apply is unfinished, as `reconcile-loop-assembly` states for a ModuleInstance.
+
+#### Scenario: The source goes back after a failed apply
+- **GIVEN** a ModulePackage whose apply of a new artifact failed halfway
+- **WHEN** the source serves the earlier artifact again
+- **THEN** the whole render is applied and what the failed one added is pruned when `spec.prune` is true

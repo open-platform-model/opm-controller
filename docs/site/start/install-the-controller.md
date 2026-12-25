@@ -259,6 +259,17 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### Controller 1.3.0
+
+**A failed apply is finished, not forgotten.** Before, a rollback after a failed update could report `Ready` `True` while the cluster still ran parts of the failed version, and objects that a failed apply had created stayed after a delete. Now the controller records an apply before it writes, and applies the whole render until one succeeds. See [Deletion and pruning](/docs/operating/deletion-and-pruning/).
+
+- An instance or package whose last apply failed is applied once more after the upgrade. This also restores fields that were changed by hand.
+- `status.inventory` of a failed apply now lists the new objects that exist.
+- A finished Job that the cluster already removed can run once more in one case: its status has no record of it yet (an earlier release wrote the status) and the module or the values changed with the upgrade.
+- Objects that an earlier release forgot are not found again. After a failed update that you rolled back, compare the objects in the namespace with `status.inventory` and remove the leftovers yourself.
+
+`opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too: without the new fields `status.applyStartedAt` and `status.tasks` the controller cannot remember an unfinished apply or which tasks have run.
+
 ### Controller 1.2.0
 
 **A refused registry names the next step.** When a registry refuses access, or can be refusing it, the message names the value `registryAuth.secretName` of the controller module.
