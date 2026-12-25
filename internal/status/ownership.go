@@ -30,6 +30,14 @@ const (
 	// the bounded backoff. Also the reason of the event that reports it.
 	ApplyRefusedReason = "ApplyRefused"
 
+	// SecretKeysRemovedReason: the reason of the event that names the keys
+	// removed from a Secret before an apply.
+	SecretKeysRemovedReason = "SecretKeysRemoved"
+
+	// TaskReplacedReason: the reason of the event that names a finished Job
+	// that was deleted to run the changed task.
+	TaskReplacedReason = "TaskReplaced"
+
 	// DuplicateOwnerReason: Ready=False, not Stalled, another ModuleInstance
 	// or ModulePackage already applies the same instance, so nothing was
 	// applied. Retried on the bounded backoff. Also the reason of the event

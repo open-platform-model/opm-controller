@@ -6,6 +6,7 @@ import (
 	"time"
 
 	fluxmeta "github.com/fluxcd/pkg/apis/meta"
+	fluxssa "github.com/fluxcd/pkg/ssa"
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -67,10 +68,27 @@ func clusterRoleResource(name, resource string) *kernel.Compiled {
 		fmt.Sprintf(`rules: [{apiGroups: [""], resources: [%q], verbs: ["get"]}]`, resource))
 }
 
-// refusedService is a Service the API server refuses: it is applied in a later
-// stage than a ClusterRole, so the apply fails halfway.
-func refusedService(name string) *kernel.Compiled {
-	return stubObject("v1", "Service", name, periodicNamespace, `spec: ports: [{port: 99999}]`)
+// lateService is a Service whose real apply fails although its dry run
+// passed (halfwayManager). It is applied in a later stage than a ClusterRole,
+// so the apply fails halfway.
+func lateService(name string) *kernel.Compiled {
+	return stubObject("v1", "Service", name, periodicNamespace, `spec: ports: [{port: 80}]`)
+}
+
+// halfwayManager applies everything but Services, whose real apply fails.
+func halfwayManager() *fluxssa.ResourceManager {
+	base, err := client.NewWithWatch(cfg, client.Options{})
+	Expect(err).NotTo(HaveOccurred())
+	return apply.NewResourceManager(interceptor.NewClient(base, interceptor.Funcs{
+		Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, p client.Patch, opts ...client.PatchOption) error {
+			o := &client.PatchOptions{}
+			o.ApplyOptions(opts)
+			if len(o.DryRun) == 0 && obj.GetObjectKind().GroupVersionKind().Kind == "Service" {
+				return fmt.Errorf("injected apply failure")
+			}
+			return c.Patch(ctx, obj, p, opts...)
+		},
+	}), "opm-controller")
 }
 
 func stubResultOf(resources ...*kernel.Compiled) *render.RenderResult {
@@ -139,6 +157,7 @@ var _ = Describe("An apply that did not succeed", func() {
 		renderer := &callCountingRenderer{}
 		renderer.result = good()
 		r := periodicReconciler(renderer, 30*time.Minute)
+		r.ResourceManager = halfwayManager()
 		createSkipPlatform(ctx)
 
 		reconcileOnce(r, nn) // finalizer
@@ -147,7 +166,7 @@ var _ = Describe("An apply that did not succeed", func() {
 
 		setMessage(nn, "bad")
 		renderer.result = stubResultOf(clusterRoleResource(role, "secrets"), clusterRoleResource(extra, "secrets"),
-			configMapResource("test-module", "bad"), refusedService("unfinished-rollback-svc"))
+			configMapResource("test-module", "bad"), lateService("unfinished-rollback-svc"))
 		reconcileOnce(r, nn)
 		failed := get(nn)
 		Expect(apimeta.IsStatusConditionFalse(failed.Status.Conditions, status.ReadyCondition)).To(BeTrue())
@@ -174,8 +193,9 @@ var _ = Describe("An apply that did not succeed", func() {
 		removeRole(role)
 		nn := instance("unfinished-first-mi")
 		renderer := &callCountingRenderer{}
-		renderer.result = stubResultOf(clusterRoleResource(role, "pods"), refusedService("unfinished-first-svc"))
+		renderer.result = stubResultOf(clusterRoleResource(role, "pods"), lateService("unfinished-first-svc"))
 		r := periodicReconciler(renderer, 0)
+		r.ResourceManager = halfwayManager()
 
 		reconcileOnce(r, nn) // finalizer
 		reconcileOnce(r, nn) // fails halfway
@@ -198,7 +218,7 @@ var _ = Describe("An apply that did not succeed", func() {
 			Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
 				o := &client.PatchOptions{}
 				o.ApplyOptions(opts)
-				if u, ok := obj.(*unstructured.Unstructured); ok && u.GetKind() == "ConfigMap" && atFirstWrite == nil &&
+				if u, ok := obj.(*unstructured.Unstructured); ok && u.GetKind() == kindOfConfigMap && atFirstWrite == nil &&
 					len(o.DryRun) == 0 {
 					atFirstWrite = &get(nn).Status
 				}
@@ -315,7 +335,7 @@ var _ = Describe("An apply that did not succeed", func() {
 		renderer := &stubPackageRenderer{}
 		r := &ModulePackageReconciler{
 			Client: k8sClient, Scheme: k8sClient.Scheme(),
-			ResourceManager: apply.NewResourceManager(k8sClient, "opm-controller"),
+			ResourceManager: halfwayManager(),
 			EventRecorder:   events.NewFakeRecorder(100),
 			Fetcher:         &stubFetcher{pathInArtifact: "app"}, Renderer: renderer,
 		}
@@ -332,7 +352,7 @@ var _ = Describe("An apply that did not succeed", func() {
 
 		publish("sha256:bad")
 		renderer.result = stubResultOf(clusterRoleResource(role, "secrets"), clusterRoleResource(extra, "secrets"),
-			refusedService("unfinished-pkg-svc"))
+			lateService("unfinished-pkg-svc"))
 		once()
 		var got releasesv1alpha1.ModulePackage
 		Expect(k8sClient.Get(ctx, nn, &got)).To(Succeed())

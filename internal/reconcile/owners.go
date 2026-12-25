@@ -17,6 +17,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
+	"github.com/open-platform-model/opm-controller/internal/apply"
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
@@ -223,7 +224,8 @@ func sharedNote(ctx context.Context, reader client.Reader, self record) string {
 }
 
 // withoutShared returns entries without those another instance or package
-// lists, and reports on obj what it left out. A prune and a deletion cleanup
+// lists, unless the object's adopt annotation names this instance (read with
+// live, the identity that deletes; without it the object counts as shared), and reports on obj what it left out. A prune and a deletion cleanup
 // judge what is left.
 func withoutShared(
 	ctx context.Context,
@@ -231,6 +233,8 @@ func withoutShared(
 	recorder events.EventRecorder,
 	obj client.Object,
 	action string,
+	live client.Reader,
+	identities []string,
 	entries []releasesv1alpha1.InventoryEntry,
 ) ([]releasesv1alpha1.InventoryEntry, error) {
 	if len(entries) == 0 {
@@ -252,11 +256,30 @@ func withoutShared(
 		}
 		kept = rest
 	}
+	kept = withAdopted(ctx, live, identities, entries, kept)
 	if left := len(entries) - len(kept); left > 0 {
 		recorder.Eventf(obj, nil, corev1.EventTypeWarning, status.LeftBehindReason, action,
 			"Left %d object(s) in the cluster that %s also lists", left, namePeers(others))
 	}
 	return kept, nil
+}
+
+// withAdopted returns kept with those of entries whose object is adopted by
+// one of identities, in the order of entries.
+func withAdopted(
+	ctx context.Context,
+	live client.Reader,
+	identities []string,
+	entries, kept []releasesv1alpha1.InventoryEntry,
+) []releasesv1alpha1.InventoryEntry {
+	shared := staleEntries(entries, kept)
+	if live == nil || len(shared) == 0 {
+		return kept
+	}
+	return staleEntries(entries, slices.DeleteFunc(shared, func(e releasesv1alpha1.InventoryEntry) bool {
+		read := readEntry(ctx, live, e)
+		return read.obj != nil && apply.AdoptedBy(read.obj, identities)
+	}))
 }
 
 // isDuplicateOwner returns the message of err when it is a refused claim.

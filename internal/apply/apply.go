@@ -9,9 +9,12 @@ import (
 	"github.com/fluxcd/cli-utils/pkg/object"
 	fluxssa "github.com/fluxcd/pkg/ssa"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
+	"github.com/open-platform-model/library/opm/k8s/labels"
 )
 
 // ApplyResult carries counts of apply outcomes.
@@ -56,6 +59,27 @@ var (
 	// new attempt may still start. It does not limit how long an attempt runs.
 	discoveryRetryTimeout = 10 * time.Second
 )
+
+// Check returns what Apply refuses before it writes: under Force, a taken-in
+// object or a PersistentVolumeClaim that the apply would have to delete and
+// create again (*TakenInConflictError, *ClaimConflictError). A caller that
+// does something that cannot be undone ahead of the apply asks first.
+func Check(ctx context.Context, rm *fluxssa.ResourceManager, resources []*unstructured.Unstructured, opts ApplyOptions) error {
+	if !opts.Force {
+		return nil
+	}
+	if len(opts.TakenIn) > 0 {
+		if err := checkTakenIn(ctx, rm.Client(), pinTakenIn(resources, opts.TakenIn), opts.TakenIn); err != nil {
+			return fmt.Errorf("failed to apply resources: %w", err)
+		}
+	}
+	if !opts.DeleteData {
+		if err := checkClaims(ctx, rm.Client(), resources); err != nil {
+			return fmt.Errorf("failed to apply resources: %w", err)
+		}
+	}
+	return nil
+}
 
 // stagedApply runs one staged apply of a fixed resource set under ctx. It
 // returns the change set of the objects applied up to a failure.
@@ -111,24 +135,22 @@ func Apply(
 ) (*ApplyResult, error) {
 	fluxOpts := fluxssa.DefaultApplyOptions()
 	fluxOpts.Force = opts.Force
+	// An object handed from the cli to the controller has both as owners of
+	// its fields, and a field the render drops would stay for the cli's sake.
+	// So the cli's apply becomes the controller's.
+	fluxOpts.Cleanup.FieldManagers = []fluxssa.FieldManager{
+		{Name: labels.ManagedByCLI, ExactMatch: true, OperationType: metav1.ManagedFieldsOperationApply},
+	}
 
 	if len(opts.TakenIn) > 0 {
 		resources = pinTakenIn(resources, opts.TakenIn)
 		ctx = keepTakenIn(ctx, opts.TakenIn)
-		if opts.Force {
-			if err := checkTakenIn(ctx, rm.Client(), resources, opts.TakenIn); err != nil {
-				return nil, fmt.Errorf("failed to apply resources: %w", err)
-			}
-		}
 	}
-
-	switch {
-	case opts.DeleteData:
+	if err := Check(ctx, rm, resources, opts); err != nil {
+		return nil, err
+	}
+	if opts.DeleteData {
 		ctx = allowClaimDeletion(ctx)
-	case opts.Force:
-		if err := checkClaims(ctx, rm.Client(), resources); err != nil {
-			return nil, fmt.Errorf("failed to apply resources: %w", err)
-		}
 	}
 
 	return applyWithDiscoveryRetry(ctx, func(ctx context.Context) (*fluxssa.ChangeSet, error) {
