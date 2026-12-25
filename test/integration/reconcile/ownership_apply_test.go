@@ -753,11 +753,11 @@ var _ = Describe("Ownership guard on the apply of a ModuleInstance", func() {
 				Expect(replaced.DeletionTimestamp).To(BeNil())
 				Expect(instanceStatus(nn).Inventory).To(BeNil())
 			},
-			Entry("replaced before the staged apply reads it", "own-pin", "ownp-cm", false, 1, "ownp-cm"),
-			Entry("replaced before the write itself", "own-pin-late", "ownpl-cm", false, 2, "ownpl-cm"),
-			Entry("replaced under forceConflicts, after the check", "own-pin-force", "ownpf-cm", true, 1, "was not deleted"),
+			Entry("replaced before the staged apply reads it", "own-pin", "ownp-cm", false, 2, "ownp-cm"),
+			Entry("replaced before the write itself", "own-pin-late", "ownpl-cm", false, 3, "ownpl-cm"),
+			Entry("replaced under forceConflicts, after the check", "own-pin-force", "ownpf-cm", true, 2, "was not deleted"),
 			Entry("replaced under forceConflicts, before the write itself",
-				"own-pin-force-late", "ownpfl-cm", true, 2, "ownpfl-cm"),
+				"own-pin-force-late", "ownpfl-cm", true, 3, "ownpfl-cm"),
 		)
 	})
 })

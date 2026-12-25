@@ -642,7 +642,12 @@ func ReconcileModuleInstance(
 
 	phases.driftRan = true
 	var missing []*unstructured.Unstructured
-	missing, phases.driftFailed = detectDrift(ctx, applyRM, impErr, guard.err, &mi, withoutObjects(applyList, guard.takenIn))
+	var unchangeable []*unstructured.Unstructured
+	missing, unchangeable, phases.driftFailed = detectDrift(ctx, applyRM, impErr, guard.err, &mi,
+		withoutObjects(applyList, guard.takenIn))
+	// A Job that cannot take the render is left as it is, so its managed-by
+	// label asks for no apply.
+	guard.otherRuntime = withoutObjects(guard.otherRuntime, unchangeable)
 
 	// The same dry-run names the rendered objects the cluster lacks. With
 	// unchanged digests they, and the objects taken in, are the only thing
@@ -737,12 +742,21 @@ func ReconcileModuleInstance(
 		written = withoutEntries(written, guard.takenIn)
 		return recordApply(&mi.Status.Inventory, &mi.Status.ApplyStartedAt, written, !restoring)
 	}
-	applyResult, err := applyInstance(ctx, patcher, &mi, identities, record, managerReader(params.APIReader, params.Client), applyRM, applyList,
+	judged := &applyContext{
+		reader: reader, client: applyClient, recorder: params.EventRecorder, obj: &mi,
+		render:     converted.resources,
+		identities: append([]string{identities.InstanceUUID}, identities.Prune...),
+		inventory:  previousEntries, takenIn: guard.takenIn,
+		rendered: converted.tasks, recorded: mi.Status.Tasks,
+		sameRender: converted.digest == mi.Status.LastAppliedRenderDigest,
+	}
+	applyResult, err := applyInstance(ctx, patcher, &mi, identities, record, managerReader(params.APIReader, params.Client), judged, applyRM, applyList,
 		apply.ApplyOptions{Force: forcesConflicts(mi.Spec.Rollout), DeleteData: mi.Spec.DataPolicy.DeletesClaims(), TakenIn: guard.pins})
 	if err != nil {
 		phases.applyFailed = true
-		mi.Status.Tasks = appliedTasks(mi.Status.Tasks, converted.tasks, heldTasks(ctx, applyRM, applyList))
-		dropAbsent(ctx, reader, params.Client.RESTMapper(), &mi.Status.Inventory, previousEntries, identities.Prune)
+		mi.Status.Tasks = appliedTasks(mi.Status.Tasks, converted.tasks, judged.heldTasks(ctx, applyRM, applyList))
+		dropAbsent(ctx, recordedApplyReader(mi.Status.ApplyStartedAt, reader), params.Client.RESTMapper(),
+			&mi.Status.Inventory, previousEntries, identities.Prune)
 		outcome, errMsg = reportApplyFailure(params.EventRecorder, &mi, err, effectiveSA)
 		retryAfter = retryIntervalFor(outcome, reconcileFailureCount(mi.Status.FailureCounters))
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
@@ -777,7 +791,8 @@ func ReconcileModuleInstance(
 		managerReader(params.APIReader, params.Client), identities.Prune, staleSet, effectiveSA, params.EventRecorder)
 	if retry, msg, failed := pruneFailure(err, reconciled, reconcileFailureCount(mi.Status.FailureCounters)); failed {
 		phases.pruneFailed = true
-		dropAbsent(ctx, reader, params.Client.RESTMapper(), &mi.Status.Inventory, previousEntries, identities.Prune)
+		dropAbsent(ctx, recordedApplyReader(mi.Status.ApplyStartedAt, reader), params.Client.RESTMapper(),
+			&mi.Status.Inventory, previousEntries, identities.Prune)
 		errMsg, retryAfter = msg, retry
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
@@ -1157,19 +1172,19 @@ func detectDrift(
 	identityErr, guardErr error,
 	mi *releasesv1alpha1.ModuleInstance,
 	resources []*unstructured.Unstructured,
-) (missing []*unstructured.Unstructured, failed bool) {
+) (missing, unchangeable []*unstructured.Unstructured, failed bool) {
 	log := logf.FromContext(ctx)
 	if identityErr != nil {
 		log.Error(identityErr, "Drift detection did not run, the identity that applies could not be built")
 		status.MarkDriftUnknown(mi, status.ImpersonationFailedReason, "drift detection did not run: %s", identityErr)
-		return nil, true
+		return nil, nil, true
 	}
 	if guardErr != nil {
 		log.Error(guardErr, "Drift detection did not run, an object could not be read")
 		if isForbidden(guardErr) {
 			status.MarkDriftUnknown(mi, status.DriftCheckForbiddenReason, "%s", guardErr)
 		}
-		return nil, true
+		return nil, nil, true
 	}
 	driftResult, err := apply.DetectDrift(ctx, rm, resources)
 	if err != nil {
@@ -1177,7 +1192,7 @@ func detectDrift(
 		if isForbidden(err) {
 			status.MarkDriftUnknown(mi, status.DriftCheckForbiddenReason, "%s", err)
 		}
-		return nil, true
+		return nil, nil, true
 	}
 	if driftResult.Drifted {
 		log.Info("Drift detected", "driftedResources", len(driftResult.Resources))
@@ -1185,7 +1200,7 @@ func detectDrift(
 	} else {
 		status.ClearDrifted(mi)
 	}
-	return driftResult.Missing, false
+	return driftResult.Missing, driftResult.Unchangeable, false
 }
 
 // planRestore turns a reconcile with unchanged digests into a restore when
@@ -1532,10 +1547,10 @@ func handleDeletion(
 			return inventoryEntries(mi.Status.Inventory), patchDeletionStatus(ctx, patcher, mi)
 		}
 	}
-	leave := func(ctx context.Context) ([]releasesv1alpha1.InventoryEntry, error) {
+	leave := func(ctx context.Context, live client.Reader) ([]releasesv1alpha1.InventoryEntry, error) {
 		entries := inventoryEntries(mi.Status.Inventory)
 		kept, err := withoutShared(ctx, managerReader(params.APIReader, params.Client), params.EventRecorder, mi,
-			"Delete", entries)
+			"Delete", live, recordedIdentities(mi.Status.InstanceUUID, mi.Status.PreviousInstanceUUID), entries)
 		if err != nil || len(kept) == len(entries) {
 			return entries, err
 		}
@@ -1653,7 +1668,7 @@ func pruneStaleResources(
 		return Applied, true, 0, nil
 	}
 	log := logf.FromContext(ctx)
-	staleSet, err := withoutShared(ctx, owners, recorder, mi, "Prune", staleSet)
+	staleSet, err := withoutShared(ctx, owners, recorder, mi, "Prune", c, identities, staleSet)
 	if err != nil {
 		status.MarkNotReady(mi, status.PruneFailedReason, "%s", err)
 		return FailedTransient, false, 0, err
@@ -1718,17 +1733,23 @@ func applyInstance(
 	identities identityPlan,
 	record func() bool,
 	reader client.Reader,
+	judged *applyContext,
 	rm *fluxssa.ResourceManager,
 	resources []*unstructured.Unstructured,
 	opts apply.ApplyOptions,
 ) (*apply.ApplyResult, error) {
+	// Before the record: an apply the API server would refuse writes nothing.
+	plan, err := judged.preflight(ctx, rm, resources, opts)
+	if err != nil {
+		return nil, err
+	}
 	if err := claimIdentity(ctx, reader, instanceRecord(mi), identities.InstanceUUID, func() error {
 		return identities.store(&mi.Status.InstanceUUID, &mi.Status.PreviousInstanceUUID, record(),
 			func() error { return patchIdentityStatus(ctx, patcher, mi) })
 	}); err != nil {
 		return nil, err
 	}
-	return apply.Apply(ctx, rm, resources, opts)
+	return judged.run(ctx, rm, plan, opts)
 }
 
 // reportLeftBehind emits the one LeftBehind event of a prune (action Prune) or
@@ -2089,6 +2110,12 @@ func reportWaiting(
 	for i, key := range busy.Holders {
 		kind, name, _ := strings.Cut(key, "/")
 		holders[i] = kind + " " + name
+	}
+	// The holder changes with every render, and each change would write the
+	// status of every object that waits.
+	said := ready != nil && ready.Reason == status.WaitingForRenderReason
+	if !busy.MayReport(reportWaitEvery) && said {
+		return
 	}
 	status.MarkReconciling(obj, status.WaitingForRenderReason,
 		"Waiting for a render slot: %s is being rendered", strings.Join(holders, " and "))

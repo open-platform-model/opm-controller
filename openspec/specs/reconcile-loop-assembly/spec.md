@@ -647,7 +647,7 @@ Before the first write of an apply of the whole render, the reconciler MUST stor
 - **THEN** it treats the apply as unfinished
 
 ### Requirement: A finished task is not run again
-`status.tasks` MUST record, for each batch/v1 Job that was created or updated without error, the render digest of an object that holds only its apiVersion, kind, name, namespace and whole spec; a record stays over an apply that did not write the Job and goes when the Job leaves the render. A missing Job with `ttlSecondsAfterFinished` MUST NOT be created while the rendered digest equals its record, or, without a record, while the whole render digest equals the last applied one.
+`status.tasks` MUST record, for each batch/v1 Job that was created or updated without error, the render digest of an object that holds only its apiVersion, kind, name, namespace and whole spec; a record stays over an apply that did not write the Job and goes when the Job leaves the render. A missing Job with `ttlSecondsAfterFinished` MUST NOT be created while the rendered digest equals its record or the whole render digest equals the last applied one.
 
 #### Scenario: A rollback after the task has run
 - **GIVEN** an expired Job whose spec a failed version did not change

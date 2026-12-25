@@ -413,13 +413,14 @@ func ReconcileModulePackage(
 	// package holds: an object to take in, or an inventoried object another
 	// instance adopted. Then the reconcile applies what the verdict allows
 	// and records the inventory.
-	guarded.planRestore(ctx, digestsUnchanged)
+	guarded.planRestore(ctx, digestsUnchanged, pkg.Status.Tasks)
 	if guarded.writesNothing(digestsUnchanged) {
 		log.Info("No changes detected, skipping apply")
 		params.EventRecorder.Eventf(&pkg, nil, corev1.EventTypeNormal, status.NoOpReason, "Reconcile", "No changes detected")
 		outcome = NoOp
 		identities.fillEmpty(&pkg.Status.InstanceUUID)
-		pkg.Status.Tasks = recordTasks(pkg.Status.Tasks, converted.tasks, judgedObjects(guard.letGo))
+		pkg.Status.Tasks = recordTasks(pkg.Status.Tasks, converted.tasks,
+			slices.Concat(judgedObjects(guard.letGo), guarded.unrecorded))
 		forgetExpiredJobs(ctx, pkg.Status.Inventory, guarded.expired)
 		reportAdoptedElsewhere(ctx, params.Client, params.EventRecorder, &pkg, guard.letGo, adoptedBefore(conditionsAtStart))
 		// Judged before the deferred NoOp commit, which patches it.
@@ -885,7 +886,33 @@ func applyAndPruneModulePackage(
 	}
 	resources = withoutObjects(resources, spent)
 	written = withoutEntries(written, spent)
-	err := claimIdentity(ctx, managerReader(params.APIReader, params.Client), packageRecord(pkg), identities.InstanceUUID,
+	sa, _ := resolveEffectiveSA(pkg.Spec.ServiceAccountName, params.DefaultServiceAccount)
+	reader := appliedReader(sa, applyClient, params.APIReader, params.Client)
+
+	// The API server is asked about every object before the first write.
+	judged := &applyContext{
+		reader: reader, client: applyClient, recorder: params.EventRecorder, obj: pkg,
+		render:     converted.resources,
+		identities: append([]string{identities.InstanceUUID}, identities.Prune...),
+		inventory:  previousEntries, takenIn: guard.takenIn,
+		rendered: converted.tasks, recorded: pkg.Status.Tasks,
+		sameRender: converted.digest == pkg.Status.LastAppliedRenderDigest,
+	}
+	options := apply.ApplyOptions{
+		Force:      forcesConflicts(pkg.Spec.Rollout),
+		DeleteData: pkg.Spec.DataPolicy.DeletesClaims(),
+		TakenIn:    guard.pins,
+	}
+	plan, err := judged.preflight(ctx, applyRM, resources, options)
+	if err != nil {
+		phases.applyRan, phases.applyFailed = true, true
+		reason, msg := applyFailure(err)
+		params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, reason, "Apply", "%s", msg)
+		status.MarkNotReady(pkg, reason, "%s", msg)
+		return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}
+	}
+
+	err = claimIdentity(ctx, managerReader(params.APIReader, params.Client), packageRecord(pkg), identities.InstanceUUID,
 		func() error {
 			recorded := recordApply(&pkg.Status.Inventory, &pkg.Status.ApplyStartedAt,
 				withoutEntries(written, guard.takenIn), !restoring)
@@ -902,24 +929,15 @@ func applyAndPruneModulePackage(
 		return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}
 	}
 
-	sa, _ := resolveEffectiveSA(pkg.Spec.ServiceAccountName, params.DefaultServiceAccount)
-	reader := appliedReader(sa, applyClient, params.APIReader, params.Client)
-
 	// Apply.
 	phases.applyRan = true
-	applyResult, err := apply.Apply(ctx, applyRM, resources, apply.ApplyOptions{
-		Force:      forcesConflicts(pkg.Spec.Rollout),
-		DeleteData: pkg.Spec.DataPolicy.DeletesClaims(),
-		TakenIn:    guard.pins,
-	})
+	applyResult, err := judged.run(ctx, applyRM, plan, options)
 	if err != nil {
 		phases.applyFailed = true
-		pkg.Status.Tasks = appliedTasks(pkg.Status.Tasks, converted.tasks, heldTasks(ctx, applyRM, resources))
-		dropAbsent(ctx, reader, params.Client.RESTMapper(), &pkg.Status.Inventory, previousEntries, identities.Prune)
-		reason, msg := status.ApplyFailedReason, err.Error()
-		if note, kept := claimConflictNote(err); kept {
-			reason, msg = status.ClaimConflictReason, note
-		}
+		pkg.Status.Tasks = appliedTasks(pkg.Status.Tasks, converted.tasks, judged.heldTasks(ctx, applyRM, resources))
+		dropAbsent(ctx, recordedApplyReader(pkg.Status.ApplyStartedAt, reader), params.Client.RESTMapper(),
+			&pkg.Status.Inventory, previousEntries, identities.Prune)
+		reason, msg := applyFailure(err)
 		params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, reason, "Apply", "%s", msg)
 		status.MarkNotReady(pkg, reason, "%s", msg)
 		return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}
@@ -941,14 +959,15 @@ func applyAndPruneModulePackage(
 	if pkg.Spec.Prune && len(staleSet) > 0 {
 		var pruneResult *apply.PruneResult
 		staleSet, pruneErr := withoutShared(ctx, managerReader(params.APIReader, params.Client),
-			params.EventRecorder, pkg, "Prune", staleSet)
+			params.EventRecorder, pkg, "Prune", applyClient, identities.Prune, staleSet)
 		if pruneErr == nil {
 			pruneResult, pruneErr = apply.Prune(ctx, applyClient, identities.Prune, staleSet,
 				apply.PruneOptions{DeleteData: pkg.Spec.DataPolicy.DeletesClaims()})
 		}
 		if pruneErr != nil {
 			phases.pruneFailed = true
-			dropAbsent(ctx, reader, params.Client.RESTMapper(), &pkg.Status.Inventory, previousEntries, identities.Prune)
+			dropAbsent(ctx, recordedApplyReader(pkg.Status.ApplyStartedAt, reader), params.Client.RESTMapper(),
+				&pkg.Status.Inventory, previousEntries, identities.Prune)
 			params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.PruneFailedReason, "Prune", "%s", pruneErr)
 			status.MarkNotReady(pkg, status.PruneFailedReason, "%s", pruneErr)
 			return nil, &phaseFail{FailedTransient, pruneErr.Error(), modulePackageBackoff(pkg)}
@@ -964,7 +983,8 @@ func applyAndPruneModulePackage(
 
 	return &applyPruneResult{
 		outcome: outcome, entries: written, healthReader: reader,
-		tasks: recordTasks(pkg.Status.Tasks, converted.tasks, judgedObjects(guard.letGo)),
+		tasks: recordTasks(pkg.Status.Tasks, converted.tasks,
+			slices.Concat(judgedObjects(guard.letGo), guarded.unrecorded)),
 	}, nil
 }
 
@@ -990,6 +1010,9 @@ type packageApply struct {
 	// only creates what the cluster lacks, nil otherwise. expired are the
 	// missing Jobs that count as finished then.
 	restore, expired []*unstructured.Unstructured
+	// unrecorded are the missing Jobs without a task record, a part of
+	// expired: they stay without one, so that no later reconcile starts them.
+	unrecorded []*unstructured.Unstructured
 }
 
 // writesNothing reports whether a reconcile with digestsUnchanged is a NoOp:
@@ -1002,16 +1025,24 @@ func (a *packageApply) writesNothing(digestsUnchanged bool) bool {
 // digests, as [planRestore] does for a ModuleInstance. A reconcile whose
 // verdict changes the inventory applies the whole allowed set, without the
 // expired Jobs.
-func (a *packageApply) planRestore(ctx context.Context, digestsUnchanged bool) {
+func (a *packageApply) planRestore(
+	ctx context.Context, digestsUnchanged bool, recorded []releasesv1alpha1.TaskRecord,
+) {
 	if !digestsUnchanged {
 		return
 	}
-	a.expired = apply.Expired(a.guard.missing)
+	// A package an earlier release applied has no record: a Job that is gone
+	// then may have run, also one without a TTL that someone deleted.
+	a.unrecorded = slices.DeleteFunc(slices.Clone(a.guard.missing), func(o *unstructured.Unstructured) bool {
+		_, known := taskIn(recorded, o.GetNamespace(), o.GetName())
+		return known || !isTask(o)
+	})
+	a.expired = slices.Concat(withoutObjects(apply.Expired(a.guard.missing), a.unrecorded), a.unrecorded)
 	if a.guard.changesInventory() {
 		a.guard.allowed = withoutObjects(a.guard.allowed, a.expired)
 		return
 	}
-	if missing := apply.Restorable(a.guard.missing); len(missing) > 0 {
+	if missing := apply.Restorable(withoutObjects(a.guard.missing, a.unrecorded)); len(missing) > 0 {
 		logf.FromContext(ctx).Info("Restoring missing resources", "missing", len(missing))
 		a.restore = missing
 	}
@@ -1228,10 +1259,10 @@ func handleModulePackageDeletion(ctx context.Context, params *ModulePackageParam
 			return inventoryEntries(pkg.Status.Inventory), patchModulePackageDeletionStatus(ctx, patcher, pkg)
 		}
 	}
-	leave := func(ctx context.Context) ([]releasesv1alpha1.InventoryEntry, error) {
+	leave := func(ctx context.Context, live client.Reader) ([]releasesv1alpha1.InventoryEntry, error) {
 		entries := inventoryEntries(pkg.Status.Inventory)
 		kept, err := withoutShared(ctx, managerReader(params.APIReader, params.Client), params.EventRecorder, pkg,
-			"Delete", entries)
+			"Delete", live, recordedIdentities(pkg.Status.InstanceUUID, pkg.Status.PreviousInstanceUUID), entries)
 		if err != nil || len(kept) == len(entries) {
 			return entries, err
 		}

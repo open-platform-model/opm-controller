@@ -261,6 +261,12 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 ### Controller 1.3.0
 
+**A finished task that changed is replaced.** Before, the update of a finished Job with another pod template failed, or with `spec.rollout.forceConflicts` the Job was deleted even while it ran. Now a finished Job is deleted and created again, which runs the new task, and a running Job is never touched. Before you upgrade, check which changed tasks of your modules must not run again. See [Ownership on apply](/docs/operating/ownership-on-apply/).
+
+**Removed settings are removed.** A key that the module wrote into a Secret with `stringData` and no longer renders is deleted at the next apply. So is a field that the CLI applied before a hand-over and the module no longer renders. Before the upgrade, check that nothing still reads such a key or field: to keep it, render it again.
+
+**Nothing is written when one object is refused.** The controller asks the API server about every object first. Before, the objects before the refused one stayed applied. An apply now sends two more requests for each object, a read and a dry run.
+
 **One instance has one owner.** Before, a ModuleInstance and a ModulePackage, or two ModulePackages, could apply the same instance, and a delete of one removed the app of both. Now a second one is refused with reason `DuplicateOwner`.
 
 - Nothing is deleted by the upgrade, and objects that have two owners today keep both. Look for a `Ready` message that says `Also applied by`. Keep one of the two: set `spec.prune` to `false` on the other, then delete it.
@@ -275,7 +281,7 @@ These versions need a look before you upgrade. Every version that is not listed 
 - A finished Job that the cluster already removed can run once more in one case: its status has no record of it yet (an earlier release wrote the status) and the module or the values changed with the upgrade.
 - Objects that an earlier release forgot are not found again. After a failed update that you rolled back, compare the objects in the namespace with `status.inventory` and remove the leftovers yourself.
 
-**A ModulePackage restores missing objects.** Before, an object of a package that was deleted by hand stayed deleted until the source changed. Now the next reconcile creates it again, as for a ModuleInstance. A change to an object that exists is still not reverted. If you delete objects of a package on purpose, set `spec.suspend` to `true` first.
+**A ModulePackage restores missing objects.** Before, an object of a package that was deleted by hand stayed deleted until the source changed. Now the next reconcile creates it again, as for a ModuleInstance. A change to an object that exists is still not reverted. A Job that is missing and that the package has no record of, as after the upgrade, is not started. If you delete objects of a package on purpose, set `spec.suspend` to `true` first.
 
 **An object that may not be read is not `Ready`.** Before, an instance with no rights to its objects, for example one handed over from the CLI without `spec.serviceAccountName`, could stay `Ready` `True` while nothing changed. Now it turns `Ready` `False` and names the setting or the ServiceAccount. An instance that was `Ready` turns only after the refusal is seen twice, at least 30 seconds apart. After the upgrade, check for such instances.
 

@@ -18,6 +18,15 @@ type BusyError struct {
 	Holders []string
 	// Waited is how long the object has been asking for a slot.
 	Waited time.Duration
+
+	mayReport func(every time.Duration) bool
+}
+
+// MayReport reports whether the waiting object's status may be written again,
+// at most once in every, and counts that write. It is true without a record of
+// the wait.
+func (e *BusyError) MayReport(every time.Duration) bool {
+	return e.mayReport == nil || e.mayReport(every)
 }
 
 func (e *BusyError) Error() string        { return ErrSlotBusy.Error() }
@@ -32,6 +41,8 @@ type waiter struct {
 	since, seen time.Time
 	// seated is true while a caller of the object blocks for a slot.
 	seated bool
+	// reported is when the object's status last said that it waits.
+	reported time.Time
 }
 
 // LimitWaiting bounds how Run waits, so that a slow render does not hold the
@@ -138,7 +149,15 @@ func (s *Slots) busy(w *waiter, now time.Time) *BusyError {
 		holders = append(holders, k)
 	}
 	slices.Sort(holders)
-	return &BusyError{Holders: holders, Waited: now.Sub(w.since)}
+	return &BusyError{Holders: holders, Waited: now.Sub(w.since), mayReport: func(every time.Duration) bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if time.Since(w.reported) < every {
+			return false
+		}
+		w.reported = time.Now()
+		return true
+	}}
 }
 
 // holding records key as a holder of a slot until release is called.
