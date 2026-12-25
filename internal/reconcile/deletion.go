@@ -111,6 +111,10 @@ type deletionTarget struct {
 	// then holds only what lies outside it.
 	terminating bool
 
+	// leaveShared stores the inventory without what another instance or
+	// package lists too, and returns the entries left.
+	leaveShared func(context.Context) ([]releasesv1alpha1.InventoryEntry, error)
+
 	// forgetNeverCreated is set while an apply is unfinished. It drops the
 	// entries of objects that a read with reader shows do not exist, a kind
 	// the cluster does not serve included, stores the status and returns the
@@ -247,6 +251,16 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 			log.Info("Prune disabled, orphaning managed resources on deletion")
 		}
 		return releaseFinalizer(ctx, t)
+	}
+
+	// After the check for users of a provider, which reads the whole
+	// inventory, and before the first delete.
+	if t.prune && t.leaveShared != nil {
+		if t.entries, err = t.leaveShared(ctx); err != nil {
+			return ctrl.Result{}, err
+		}
+		planned, claims = apply.SplitKeptClaims(t.entries, t.deleteData)
+		firstPlan = lifecycle.NewDeletionPlan(libraryEntries(planned), policy, firstIdentity(t.identities))
 	}
 
 	// Before anything asks for these objects: a kind that was never

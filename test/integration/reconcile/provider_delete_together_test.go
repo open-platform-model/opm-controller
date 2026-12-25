@@ -1,7 +1,10 @@
 package reconcile_test
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -28,6 +31,7 @@ import (
 	opmcontroller "github.com/open-platform-model/opm-controller/internal/controller"
 	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
+	"github.com/open-platform-model/opm-controller/internal/render"
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
@@ -67,7 +71,8 @@ func newUsedProviderOf(name, serviceAccount, trait string) *usedProvider {
 	Expect(k8sClient.Create(ctx, mi)).To(Succeed())
 	f.provider = client.ObjectKeyFromObject(mi)
 	ensureFinalizer(f.params, f.provider)
-	f.params.Renderer = &stubRenderer{result: providerRenderResult(f.claimName, name, contract)}
+	// Each provider is another instance, so it renders its own identity.
+	f.params.Renderer = &stubRenderer{result: withIdentityOf(name, providerRenderResult(f.claimName, name, contract))}
 	Expect(reconcileInstance(f.params, f.provider)).To(Succeed())
 
 	var claim releasesv1alpha1.TransformerRegistration
@@ -295,3 +300,14 @@ var _ = Describe("A held provider deletion under a manager", func() {
 			Should(BeFalse(), "base goes on once middle deletes")
 	})
 })
+
+// withIdentityOf gives the stub render the identity of an instance named name,
+// for a spec that runs several providers side by side.
+func withIdentityOf(name string, result *render.RenderResult) *render.RenderResult {
+	sum := sha256.Sum256([]byte(name))
+	id := fmt.Appendf(nil, "00000000-0000-0000-0000-%x", sum[:6])
+	for _, r := range result.Resources {
+		r.JSON = bytes.ReplaceAll(r.JSON, []byte(stubInstanceUUID), id)
+	}
+	return result
+}

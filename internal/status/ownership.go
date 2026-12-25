@@ -30,6 +30,12 @@ const (
 	// the bounded backoff. Also the reason of the event that reports it.
 	ApplyRefusedReason = "ApplyRefused"
 
+	// DuplicateOwnerReason: Ready=False, not Stalled, another ModuleInstance
+	// or ModulePackage already applies the same instance, so nothing was
+	// applied. Retried on the bounded backoff. Also the reason of the event
+	// that reports it.
+	DuplicateOwnerReason = "DuplicateOwner"
+
 	// AdoptedElsewhereReason is the reason of the event that names the
 	// rendered objects an instance does not apply because their adopt
 	// annotation names another instance. It is no condition reason: the
