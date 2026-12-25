@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.3.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v1.2.0...opm_controller-v1.3.0) (2026-12-25)
+
+
+### Features
+
+* **deps:** deploy controller v1.3.0 from the controller module ([#504](https://github.com/open-platform-model/opm-controller/issues/504)) ([cfb260f](https://github.com/open-platform-model/opm-controller/commit/cfb260f30df6615060e6354af90e0c19a1a717a6))
+
+
+### Bug Fixes
+
+* **controller:** give one instance one owner ([#497](https://github.com/open-platform-model/opm-controller/issues/497)) ([1229a0e](https://github.com/open-platform-model/opm-controller/commit/1229a0e3e32508e94fa5a02c531199c26f101acd))
+* **controller:** keep other apps moving and report what is not ready ([#501](https://github.com/open-platform-model/opm-controller/issues/501)) ([64c82d6](https://github.com/open-platform-model/opm-controller/commit/64c82d6bdfa4be47d4a4e9f604fdf8b90433a30a))
+* **controller:** record an apply before its first write ([#496](https://github.com/open-platform-model/opm-controller/issues/496)) ([0776073](https://github.com/open-platform-model/opm-controller/commit/07760731104e7b343fc51d088c4090bfdb974416))
+
 ## [1.2.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v1.1.0...opm_controller-v1.2.0) (2026-12-25)
 
 
