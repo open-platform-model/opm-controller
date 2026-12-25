@@ -261,7 +261,7 @@ func (r *PlatformReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	// platform from (Kernel.Render requires Platform.Source).
 	p, err := r.Kernel.AcquirePlatformFromDir(ctx, dir)
 	if err != nil {
-		reason, msg := platformBuildRefusal(err, dir)
+		reason, msg := platformBuildRefusal(ctx, err, dir)
 		return r.failReconcile(ctx, patcher, &plat, reason, err, msg)
 	}
 
@@ -659,14 +659,20 @@ func claimContributionPredicate() predicate.Predicate {
 // text, because that text names the modules and the cores. Any other build
 // failure gets BuildFailed and the generic build message.
 //
-// The build reads only files the controller wrote and published catalogs, so
-// the kernel's text holds no user value. It is used as it is, without dir,
-// which is new for every generation: a conflict between a pin and a catalog
-// has to name both values, and the findings of the library do not.
-func platformBuildRefusal(err error, dir string) (reason string, message string) {
+// A failed registry request is worded as its finding, as in every other
+// condition. The rest of a build reads only files the controller wrote and
+// published catalogs, so the kernel's text holds no user value. It is used as
+// it is, without dir, which is new for every generation: a conflict between a
+// pin and a catalog has to name both values, and the findings of the library
+// do not.
+func platformBuildRefusal(ctx context.Context, err error, dir string) (reason string, message string) {
 	var mismatch *opmerrors.CoreMajorMismatchError
 	if errors.As(err, &mismatch) {
 		return status.CoreMajorMismatchReason, render.WithoutDir(mismatch.Error(), dir)
+	}
+	var fetch *opmerrors.FetchError
+	if errors.As(err, &fetch) {
+		return status.BuildFailedReason, fmt.Sprintf("building platform module: %v", render.ExplainedGenerated(ctx, err, dir))
 	}
 	return status.BuildFailedReason, render.WithoutDir(fmt.Sprintf("building platform module: %v", err), dir)
 }
