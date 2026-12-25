@@ -1038,11 +1038,12 @@ func instanceRequeue(healthAfter, interval time.Duration) time.Duration {
 // markApplyFailure records a failed apply on the instance and returns the
 // outcome it should be reported as.
 //
-// A forbidden error under an impersonated identity is an RBAC problem the
-// tenant's ServiceAccount cannot retry its way out of, so it stalls and names
-// impersonation; every other apply error is transient and retries.
+// A right that the impersonated identity lacks (isMissingRight) is an RBAC
+// problem the tenant's ServiceAccount cannot retry its way out of, so it
+// stalls and names impersonation; every other apply error is transient and
+// retries, a refusal by a quota or an admission check included.
 func markApplyFailure(mi *releasesv1alpha1.ModuleInstance, err error, effectiveSA string) Outcome {
-	if effectiveSA != "" && isForbidden(err) {
+	if effectiveSA != "" && isMissingRight(err) {
 		status.MarkStalled(mi, status.ImpersonationFailedReason, "%s", err)
 		return FailedStalled
 	}
@@ -1676,7 +1677,7 @@ func pruneStaleResources(
 		apply.PruneOptions{DeleteData: mi.Spec.DataPolicy.DeletesClaims()})
 	if err != nil {
 		recorder.Eventf(mi, nil, corev1.EventTypeWarning, status.PruneFailedReason, "Prune", "%s", err)
-		if effectiveSA != "" && isForbidden(err) {
+		if effectiveSA != "" && isMissingRight(err) {
 			status.MarkStalled(mi, status.ImpersonationFailedReason, "%s", err)
 			return FailedStalled, false, 0, nil
 		}
@@ -1904,6 +1905,26 @@ func isForbidden(err error) bool {
 		return apierrors.IsForbidden(statusErr)
 	}
 	return false
+}
+
+// isMissingRight reports whether err is a Forbidden that says the caller
+// lacks a right. A full quota, a LimitRange, a PodSecurity level and an
+// admission webhook answer Forbidden too, and no right is missing there. The
+// status carries no field that tells them apart, so the message is read: an
+// admission check words its refusal as `... is forbidden: <cause>`, where the
+// authorizer's cause names the user. Every other Forbidden counts as a missing
+// right.
+func isMissingRight(err error) bool {
+	var statusErr *apierrors.StatusError
+	if !errors.As(err, &statusErr) || !apierrors.IsForbidden(statusErr) {
+		return false
+	}
+	msg := statusErr.ErrStatus.Message
+	if strings.HasPrefix(msg, "admission webhook ") {
+		return false
+	}
+	_, cause, admission := strings.Cut(msg, " is forbidden: ")
+	return !admission || strings.HasPrefix(cause, `User "`) || strings.HasPrefix(cause, `user "`)
 }
 
 // buildApplyClient returns the ResourceManager and client to use for apply and prune.
