@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v1.1.0...opm_controller-v1.2.0) (2026-12-25)
+
+
+### Features
+
+* **controller:** say what is wrong and what to do ([#486](https://github.com/open-platform-model/opm-controller/issues/486)) ([6e26601](https://github.com/open-platform-model/opm-controller/commit/6e26601df0c35814495ea9539e18796603450687))
+
+
+### Bug Fixes
+
+* **deps:** deploy controller v1.2.0 from the controller module ([#491](https://github.com/open-platform-model/opm-controller/issues/491)) ([a868293](https://github.com/open-platform-model/opm-controller/commit/a868293a2bcef2a262ade8b495a9ff4c0c930996))
+
 ## [1.1.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v1.0.6...opm_controller-v1.1.0) (2026-12-24)
 
 
