@@ -277,6 +277,12 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 **A ModulePackage restores missing objects.** Before, an object of a package that was deleted by hand stayed deleted until the source changed. Now the next reconcile creates it again, as for a ModuleInstance. A change to an object that exists is still not reverted. If you delete objects of a package on purpose, set `spec.suspend` to `true` first.
 
+**An object that may not be read is not `Ready`.** Before, an instance with no rights to its objects, for example one handed over from the CLI without `spec.serviceAccountName`, could stay `Ready` `True` while nothing changed. Now it turns `Ready` `False` and names the setting or the ServiceAccount. An instance that was `Ready` turns only after the refusal is seen twice, at least 30 seconds apart. After the upgrade, check for such instances.
+
+**A slow module no longer stops the others.** The controller now works on more objects than it renders at once. An instance or package that waits for a render says so with reason `WaitingForRender` and names what is rendered. The number of renders is unchanged, `--max-concurrent-renders` with default 1. More objects are applied at the same time, so memory use and API requests can peak higher.
+
+**A Platform that is created again is built again.** `status.packageIdentity` now includes the UID of the Platform, so its value changes with the upgrade. Each instance is rendered once again.
+
 `opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too: without the new fields `status.applyStartedAt` and `status.tasks` the controller cannot remember an unfinished apply or which tasks have run.
 
 ### Controller 1.2.0

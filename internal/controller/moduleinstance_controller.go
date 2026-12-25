@@ -78,12 +78,12 @@ type ModuleInstanceReconciler struct {
 	// it on any reconcile path.
 	Kernel *kernel.Kernel
 
-	// MaxConcurrentRenders is the manager's --max-concurrent-renders, applied
-	// as this controller's MaxConcurrentReconciles: how many ModuleInstances
-	// reconcile at once. Renders are bounded separately, across both kinds,
-	// by RenderSlots. Zero or negative keeps controller-runtime's default of
-	// one.
-	MaxConcurrentRenders int
+	// Workers is this controller's MaxConcurrentReconciles: how many
+	// ModuleInstances reconcile at once. It is larger than the number of renders in
+	// flight, which RenderSlots bounds, so that a slow render does not hold
+	// apply, prune, deletion and suspend of other objects. Zero or negative
+	// keeps controller-runtime's default of one.
+	Workers int
 
 	// RenderSlots is the process-wide render pool built from
 	// --max-concurrent-renders and shared with the ModulePackage reconciler,
@@ -183,9 +183,8 @@ func (r *ModuleInstanceReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 //     returns, not at the stalled recheck. The informer needs list and watch
 //     on serviceaccounts.
 //
-// MaxConcurrentRenders (the manager's --max-concurrent-renders) becomes the
-// controller's MaxConcurrentReconciles, so phases outside the render (apply,
-// prune, deletion, suspend) never queue behind the other kind's renders. The
+// Workers becomes the controller's MaxConcurrentReconciles, so phases outside
+// the render (apply, prune, deletion, suspend) do not queue behind renders. The
 // renders themselves are bounded by RenderSlots, one pool shared with the
 // ModulePackage reconciler: renders share nothing (library ADR-005, ADR-007),
 // so the only bound is memory, and it holds across both kinds.
@@ -221,7 +220,7 @@ func (r *ModuleInstanceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			builder.OnlyMetadata,
 		).
 		WithOptions(controller.Options{
-			MaxConcurrentReconciles: r.MaxConcurrentRenders,
+			MaxConcurrentReconciles: r.Workers,
 			RateLimiter: workqueue.NewTypedMaxOfRateLimiter(
 				workqueue.NewTypedItemExponentialFailureRateLimiter[ctrl.Request](1*time.Second, 5*time.Minute),
 				&workqueue.TypedBucketRateLimiter[ctrl.Request]{Limiter: rate.NewLimiter(rate.Limit(10), 100)},

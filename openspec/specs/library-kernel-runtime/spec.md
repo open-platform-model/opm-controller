@@ -129,12 +129,12 @@ The manager SHALL accept `--max-concurrent-renders` (integer, default 1) and SHA
 #### Scenario: Default keeps reconciles serial
 
 - **WHEN** the manager starts without the flag
-- **THEN** the ModuleInstance and ModulePackage reconcilers each reconcile one object at a time, and at most one render is in flight across both
+- **THEN** at most one render is in flight across both kinds
 
 #### Scenario: Raising the bound allows overlap
 
 - **WHEN** the manager starts with `--max-concurrent-renders=4`
-- **THEN** up to four ModuleInstances (and four ModulePackages) reconcile at once, and at most four renders are in flight across both kinds together
+- **THEN** at most four renders are in flight across both kinds together
 
 #### Scenario: Both kinds share the slots
 
@@ -160,13 +160,6 @@ The manager SHALL construct one pool of render slots from `--max-concurrent-rend
 #### Scenario: No rendered value without a slot
 - **WHEN** the types that a render result can reach are read
 - **THEN** none of them is a type of the CUE SDK, so a reconcile holds a rendered CUE value only inside the renderer call, where it holds a slot
-
-### Requirement: Each controller uses the render flag as its maximum concurrent reconciles
-The manager SHALL accept `--max-concurrent-renders` (integer, default 1) and SHALL construct from it one pool of render slots shared by the ModuleInstance and ModulePackage reconcilers, so the flag is the maximum number of renders in flight across the whole process, both kinds together. Each of the two reconcilers SHALL also use the flag as its maximum concurrent reconciles, so phases outside the render are not serialised behind the other kind's renders.
-
-#### Scenario: Reconciles outside the render are not serialised
-- **WHEN** the manager runs with `--max-concurrent-renders` above 1
-- **THEN** each of the two controllers reconciles as many objects at once as the flag allows, so phases outside the render are not serialised behind the other kind's renders
 
 ### Requirement: A reconcile whose wait for a slot is cancelled returns the context error
 A reconcile whose wait for a slot ends because its context is cancelled SHALL return the context error without calling the renderer and without patching the object's status, emitting an event or recording reconcile metrics.
@@ -326,3 +319,18 @@ The rendered objects of the controller module and of the fixture modules `hello`
 
 - **WHEN** the record of the comparison in the change is read
 - **THEN** it names the two controllers, the five modules and one sha256 for the rendered objects of each module, equal before and after, for the trial and for the built branch
+
+### Requirement: A render does not hold the work that needs none
+Each of the two reconcilers MUST reconcile more objects at once than there are render slots. At most a bounded number of reconciles MUST block for a slot, each for a bounded time, the longest-waiting objects first; every other one MUST end without an attempt and ask again shortly.
+
+#### Scenario: Another object during a slow render
+- **GIVEN** one slot, held by a render that takes long
+- **WHEN** another object that needs no render is deleted or suspended
+- **THEN** it is handled without waiting for the render
+
+### Requirement: A waiting object says what it waits for
+An object that has waited 5 seconds for a slot, and whose spec was not observed, has a reconcile request pending or has no verdict yet, MUST report `Ready=Unknown` with reason `WaitingForRender` and a message that names what is being rendered. A Ready or failed object with nothing pending MUST keep its status.
+
+#### Scenario: A new instance behind a slow render
+- **WHEN** a new instance waits longer than 5 seconds for a slot
+- **THEN** its `Ready` message names the object that is being rendered

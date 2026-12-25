@@ -154,9 +154,9 @@ type PlatformStatus struct {
 	// +optional
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
 
-	// packageIdentity identifies the generated platform package by the two
-	// inputs it is a function of: this CR's
-	// generation and the sorted set of active claims' catalog coordinates.
+	// packageIdentity identifies the generated platform package by the
+	// inputs it is a function of: this object (its UID), its generation and
+	// the sorted set of active claims' catalog coordinates.
 	// The same inputs always produce the same value and any change to either
 	// produces a different one.
 	//
