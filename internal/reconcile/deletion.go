@@ -302,7 +302,7 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 		}
 	}
 
-	identity := deleting()
+	identity := actAsGone(ctx, env, t, deleting(), policy)
 	if identity.client == nil {
 		verdict := lifecycle.MayReleaseHold(firstPlan, lifecycle.State{}, lifecycle.HoldInput{Identity: identity.held})
 		return actOnLostIdentity(ctx, env, t, identity, verdict, lostCounts{
@@ -769,6 +769,41 @@ func actOnHold(
 	return ctrl.Result{}, err
 }
 
+// actAsGone tries the cleanup as a ServiceAccount that is gone, with what its
+// name is still allowed. In a namespace that is being deleted the
+// ServiceAccount usually goes first, while what binds rights to it outside the
+// namespace still stands. It returns lost unchanged in every other case, also
+// when the operator asked to orphan the objects. It returns the assumed
+// identity only when a cleanup as that identity releases: RBAC decides, and after a refusal the deletion holds
+// with the ServiceAccount missing, as it does without the try. What the try
+// could delete stays deleted.
+func actAsGone(
+	ctx context.Context, env deletionEnv, t deletionTarget, lost identityState, policy lifecycle.Policy,
+) identityState {
+	if !t.terminating || !lost.gone || policy.ForceOrphan {
+		return lost
+	}
+	log := logf.FromContext(ctx)
+	assumed, err := apply.ImpersonateServiceAccount(env.restConfig, env.client.Scheme(), t.obj.GetNamespace(), lost.name)
+	if err != nil {
+		log.Error(err, "Could not act as the ServiceAccount that is gone", "serviceAccount", lost.name)
+		return lost
+	}
+	cleanup, err := apply.RunCleanup(ctx, assumed, t.identities, t.entries, policy,
+		apply.PruneOptions{DeleteData: t.deleteData})
+	if err != nil || !holdVerdict(cleanup.Deletion).Release {
+		log.Info("The rights of the ServiceAccount that is gone do not cover the cleanup",
+			"serviceAccount", lost.name, "namespace", t.obj.GetNamespace())
+		return lost
+	}
+	return identityState{client: assumed, name: lost.name, source: lost.source}
+}
+
+// StalledDeletionRecheck is how soon a stalled deletion is looked at again.
+// What ends a stall, such as the deletion of its namespace, is often not
+// watched, and a recheck renders nothing.
+const StalledDeletionRecheck = time.Minute
+
 // stallDeletion marks the deleting object stalled with reason, emits the
 // Warning event unless Ready already carried the reason, and asks for the
 // stalled recheck. The finalizer stays.
@@ -783,5 +818,5 @@ func stallDeletion(
 	if err := t.patchStatus(ctx); err != nil {
 		logf.FromContext(ctx).Error(err, "Failed to patch "+t.kind+" status on "+what)
 	}
-	return ctrl.Result{RequeueAfter: StalledRecheckInterval}, nil
+	return ctrl.Result{RequeueAfter: StalledDeletionRecheck}, nil
 }

@@ -412,7 +412,7 @@ func TestIdentityLostBeforeEveryDeleteWasSentStalls(t *testing.T) {
 		}
 		// The ServiceAccount is now looked up, and it does not exist.
 		run.env.restConfig = stubRestConfig
-		if result := run.mustReconcile(); result.RequeueAfter != StalledRecheckInterval {
+		if result := run.mustReconcile(); result.RequeueAfter != StalledDeletionRecheck {
 			t.Errorf("RequeueAfter = %s, want the stalled recheck", result.RequeueAfter)
 		}
 		if run.released() {

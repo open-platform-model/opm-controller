@@ -170,6 +170,45 @@ var _ = Describe("Deleting an instance in a terminating namespace", func() {
 		Expect(c.Message).To(ContainSubstring(releasesv1alpha1.AnnotationForceDeleteOrphan))
 	})
 
+	It("removes an object outside the namespace with the rights of a ServiceAccount that went first", func() {
+		role := clusterRoleEntry()
+		grant := &rbacv1.ClusterRole{
+			ObjectMeta: metav1.ObjectMeta{Name: ns + "-grant"},
+			Rules: []rbacv1.PolicyRule{{
+				APIGroups: []string{rbacv1.GroupName}, Resources: []string{"clusterroles"},
+				ResourceNames: []string{ns}, Verbs: []string{"get", "delete"},
+			}},
+		}
+		binding := &rbacv1.ClusterRoleBinding{
+			ObjectMeta: metav1.ObjectMeta{Name: ns + "-grant"},
+			RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: ns + "-grant"},
+			Subjects:   []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: "gone-sa", Namespace: ns}},
+		}
+		Expect(k8sClient.Create(ctx, grant)).To(Succeed())
+		Expect(k8sClient.Create(ctx, binding)).To(Succeed())
+		DeferCleanup(func() {
+			Expect(k8sClient.Delete(ctx, binding)).To(Succeed())
+			Expect(k8sClient.Delete(ctx, grant)).To(Succeed())
+		})
+		seed("gone-sa", configMapEntry(), role)
+		teardown()
+
+		reconcileInstanceUntilGone(params, nn)
+
+		err := k8sClient.Get(ctx, types.NamespacedName{Name: ns}, &rbacv1.ClusterRole{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the ClusterRole must be gone, got %v", err)
+	})
+
+	It("looks at a stalled deletion again after a minute", func() {
+		seed("gone-sa", clusterRoleEntry())
+		teardown()
+
+		res, err := opmreconcile.ReconcileModuleInstance(ctx, params, ctrl.Request{NamespacedName: nn})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.RequeueAfter).To(Equal(time.Minute))
+	})
+
 	It("removes an object outside the namespace when it can", func() {
 		seed("", configMapEntry(), clusterRoleEntry())
 		teardown()
