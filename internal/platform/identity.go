@@ -41,6 +41,10 @@ func (c ClaimCoordinate) String() string { return c.Catalog + "@" + c.Version }
 type PackageIdentity struct {
 	generation int64
 
+	// uid is the Platform object's: an object that is deleted and created
+	// again starts at generation 1 and names another spec.
+	uid string
+
 	// claims is the canonical form of the active set: every coordinate's
 	// "<catalog>@<version>" string, sorted and deduplicated, comma-joined.
 	// Sorting is what makes the identity independent of the order the claims
@@ -63,6 +67,13 @@ func NewPackageIdentity(generation int64, claims []ClaimCoordinate) PackageIdent
 	return PackageIdentity{generation: generation, claims: strings.Join(coords, ",")}
 }
 
+// ForObject returns the identity of the package of the Platform object with
+// uid. Without it a new object would pass for the one it replaced.
+func (id PackageIdentity) ForObject(uid string) PackageIdentity {
+	id.uid = uid
+	return id
+}
+
 // Generation returns the Platform CR generation the identity was built for.
 func (id PackageIdentity) Generation() int64 { return id.generation }
 
@@ -81,20 +92,23 @@ func (id PackageIdentity) Claims() []string {
 func (id PackageIdentity) IsZero() bool { return id == PackageIdentity{} }
 
 // String returns the identity's stable, bounded, filesystem-safe form:
-// "gen-<generation>" when no claim is active, and "gen-<generation>-<digest>"
-// otherwise, where digest is the first 8 bytes of the SHA-256 of the
-// canonical claim list. Bounded rather than the claim list verbatim because
+// "gen-<generation>-<digest>", where digest is the first 8 bytes of the
+// SHA-256 of the object's UID and the canonical claim list, and
+// "gen-<generation>" for an identity of no object and no claim. Bounded rather than the claim list verbatim because
 // the string is both a directory name and a status field; the enumerable form
 // of the active set is Platform status's resolved registry union, not this.
 //
-// The same inputs always produce the same string and any change to either
-// input produces a different one. A platform with no active claims keeps the
-// plain "gen-<generation>" form the controller used before claims existed.
+// The same inputs always produce the same string and any change to one of
+// them produces a different one.
 func (id PackageIdentity) String() string {
 	name := "gen-" + strconv.FormatInt(id.generation, 10)
-	if id.claims == "" {
+	if id.claims == "" && id.uid == "" {
 		return name
 	}
-	sum := sha256.Sum256([]byte(id.claims))
+	tuple := id.claims
+	if id.uid != "" {
+		tuple = id.uid + "\n" + id.claims
+	}
+	sum := sha256.Sum256([]byte(tuple))
 	return name + "-" + hex.EncodeToString(sum[:8])
 }

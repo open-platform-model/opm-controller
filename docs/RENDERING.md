@@ -49,12 +49,19 @@ render digest, the unstructured objects it applies and the inventory entries
 all come from that one read of the JSON; the rendered objects are dropped as
 soon as it returns. It gives the slot back once they are dropped, on success,
 error or a recovered panic. The conversion stays inside the slot so that the
-JSON of a render does not live through apply. Each of the two reconcilers also
-reconciles up to that many objects of its kind at once, so apply, prune,
-deletion and suspend of one kind never queue behind the other kind's renders;
-only the renders share the bound. A reconcile waiting for a slot holds no
-platform lease, so it renders against the newest platform when its turn
-comes. The Platform reconciler is always serial and takes no slot. Raise the
+JSON of a render does not live through apply.
+
+Each of the two reconcilers works on more objects at once than there are slots
+(`2n + 8` for a flag of `n`), so apply, prune, deletion and suspend go on while
+a render runs. Waiting is bounded: at most `n + 3` reconciles of both kinds
+block for a slot, each for at most 3 seconds, and the longest-waiting objects
+get these seats. Every other one gives its worker back and asks again after 1
+to 2 seconds. An object that has waited 5 seconds and has a change to show for
+it reports `Ready=Unknown` with reason `WaitingForRender`, which names what is
+being rendered. A reconcile waiting for a slot holds no platform lease, so it
+renders against the newest platform when its turn comes. The converted objects
+of up to all workers can be in memory during apply; the flag does not bound
+them. The Platform reconciler is always serial and takes no slot. Raise the
 flag when reconcile latency across many workloads matters.
 
 The shipped manager Deployment (`config/manager/manager.yaml`) sets the
@@ -201,9 +208,9 @@ For a healthy ModuleInstance `--instance-reconcile-interval` is the schedule.
 While the inputs do not change, drift is re-evaluated at most once per
 interval per object, on the first reconcile after it. The interval also
 bounds the inputs the key does not name: the controller's `--registry`
-mapping, a module version republished with different content, and a
-Platform deleted and recreated at the same generation and claim set (its
-`packageIdentity`, `gen-<generation>[-claims]`, then reads the same). `0`
+mapping and a module version republished with different content. A Platform
+that is deleted and created again has another `packageIdentity`, which includes
+its UID. `0`
 disables the skip: every reconcile renders, and a `NoOp` does not move
 `renderedAt`, so it writes nothing it did not write before the skip existed.
 

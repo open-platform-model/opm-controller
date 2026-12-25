@@ -3,6 +3,8 @@ package reconcile
 import (
 	"context"
 	"errors"
+	"fmt"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
@@ -105,6 +107,35 @@ func guardApply(
 
 		otherRuntime: result.OtherRuntime,
 	}
+}
+
+// forbiddenConfirmAfter is how long a drift check must have been refused
+// before the refusal ends the Ready=True of an object. An authorizer that
+// refuses for a moment changes nothing.
+const forbiddenConfirmAfter = 30 * time.Second
+
+// forbiddenConfirmed reports whether a Forbidden read of the object's own
+// objects, on a reconcile that writes nothing, ends Ready: at once when Ready
+// was not True, and otherwise only when the drift check was refused before and
+// for forbiddenConfirmAfter. conditionsAtStart are the conditions as the last
+// attempt left them.
+func forbiddenConfirmed(conditionsAtStart []metav1.Condition, now time.Time) bool {
+	if !apimeta.IsStatusConditionTrue(conditionsAtStart, status.ReadyCondition) {
+		return true
+	}
+	drift := apimeta.FindStatusCondition(conditionsAtStart, status.DriftedCondition)
+	return drift != nil && drift.Reason == status.DriftCheckForbiddenReason &&
+		now.Sub(drift.LastTransitionTime.Time) >= forbiddenConfirmAfter
+}
+
+// unreadableNote says who may not read the objects and what to do.
+func unreadableNote(serviceAccount string, err error) string {
+	if serviceAccount == "" {
+		return fmt.Sprintf("the controller may not read the objects of this instance: set spec.serviceAccountName "+
+			"to a ServiceAccount of this namespace that may manage them (%v)", err)
+	}
+	return fmt.Sprintf("ServiceAccount %q may not read the objects of this instance: give it the rights to "+
+		"manage them, or set spec.serviceAccountName to one that has them (%v)", serviceAccount, err)
 }
 
 // failsApply reports whether the guard's failure fails the reconcile as a

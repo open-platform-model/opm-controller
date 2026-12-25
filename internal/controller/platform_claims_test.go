@@ -561,7 +561,7 @@ var _ = Describe("Platform generation from the active-claim set", func() {
 
 			bareTuple := platformstore.NewPackageIdentity(fetched.Generation, []platformstore.ClaimCoordinate{
 				{Catalog: claimCatalogPath(), Version: claimCatalogVersion()},
-			})
+			}).ForObject(string(fetched.UID))
 			Expect(fetched.Status.PackageIdentity).To(Equal(bareTuple.String()),
 				"the identity is the one the same tuple written bare produces")
 		})

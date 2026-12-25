@@ -182,7 +182,7 @@ var _ = Describe("Platform Controller failure handling", func() {
 		held, ok := store.Generated()
 		Expect(ok).To(BeTrue(), "the last-good platform must survive a failed reconcile")
 		Expect(held.Platform).To(BeIdenticalTo(lastGood.Platform))
-		Expect(store.Identity()).To(Equal(platformIdentity(7)))
+		Expect(store.Identity()).To(Equal(lastGood.Identity))
 	})
 })
 
@@ -431,7 +431,7 @@ var _ = Describe("Platform Controller inventory refusals", func() {
 		held, ok := store.Generated()
 		Expect(ok).To(BeTrue(), "the last good package must keep serving renders through a refusal")
 		Expect(held.Platform).To(BeIdenticalTo(lastGood.Platform))
-		Expect(store.Identity()).To(Equal(platformIdentity(7)))
+		Expect(store.Identity()).To(Equal(lastGood.Identity))
 
 		fetched := fetchPlatform()
 		Expect(fetched.Status.PackageIdentity).To(Equal(platformIdentity(7).String()),

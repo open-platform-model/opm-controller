@@ -98,6 +98,6 @@ var _ = Describe("Platform transient registry failure (registry-backed)", func()
 
 		got, held := store.Generated()
 		Expect(held).To(BeTrue())
-		Expect(got.Identity).To(Equal(platformstore.NewPackageIdentity(generation, nil)))
+		Expect(got.Identity).To(Equal(platformstore.NewPackageIdentity(generation, nil).ForObject(string(recovered.UID))))
 	})
 })

@@ -103,6 +103,10 @@ const (
 	// ModuleInstance or ModulePackage panicked and the attempt was recorded as
 	// a failure before the panic propagated to the controller runtime.
 	ReconcilePanicReason = "ReconcilePanic"
+
+	// WaitingForRenderReason: Ready=Unknown, Reconciling=True, the object
+	// waits for a render slot that another object's render holds.
+	WaitingForRenderReason = "WaitingForRender"
 	// RenderTimedOutReason: Ready=False, Reconciling=True, not stalled, a
 	// ModuleInstance or ModulePackage render did not finish within the
 	// manager's --render-timeout, or an earlier one that did not is still

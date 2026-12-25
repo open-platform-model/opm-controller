@@ -128,8 +128,9 @@ func main() {
 			"ImpersonationFailed. Empty (default) preserves today's behavior: fall back to the "+
 			"controller's own identity.")
 	flag.IntVar(&maxConcurrentRenders, "max-concurrent-renders", 1,
-		"Maximum number of renders in flight at once, ModuleInstances and ModulePackages together; each "+
-			"of the two reconcilers also reconciles up to this many objects of its kind. Renders share "+
+		"Maximum number of renders in flight at once, ModuleInstances and ModulePackages together. Each "+
+			"of the two reconcilers works on more objects than this at once, so that a slow render does "+
+			"not hold the others. Renders share "+
 			"nothing, so the bound is memory, not cores: budget about 61 MB plus 7.75 MB per component of "+
 			"the largest module per concurrent render, on top of a 0.3 GB base, against the pod's memory "+
 			"limit. Throughput saturates at about physical cores divided by 1.6 renders "+
@@ -331,7 +332,10 @@ func main() {
 	// around each render and the export of its result for apply, so --max-concurrent-renders bounds renders of both
 	// kinds together, which is what sizes the pod's memory. Pass this one
 	// pointer to every render-bearing reconciler; a nil pool never blocks.
-	renderSlots := render.NewSlots(maxConcurrentRenders)
+	// Waiting for a slot is bounded, so that most workers stay free for what
+	// needs no render.
+	renderSlots := render.NewSlots(maxConcurrentRenders).
+		LimitWaiting(renderSeats(maxConcurrentRenders), renderPatience)
 
 	if err := (&controller.ModuleInstanceReconciler{
 		Client:          mgr.GetClient(),
@@ -349,7 +353,7 @@ func main() {
 		ClaimSources:          providerclaim.Sources{Catalogs: k, Store: platformStore},
 		DefaultServiceAccount: defaultServiceAccount,
 		Kernel:                k,
-		MaxConcurrentRenders:  maxConcurrentRenders,
+		Workers:               reconcileWorkers(maxConcurrentRenders),
 		RenderSlots:           renderSlots,
 		RenderTimeout:         renderTimeout,
 		ControllerVersion:     controllerVersion,
@@ -375,7 +379,7 @@ func main() {
 		},
 		DefaultServiceAccount: defaultServiceAccount,
 		Kernel:                k,
-		MaxConcurrentRenders:  maxConcurrentRenders,
+		Workers:               reconcileWorkers(maxConcurrentRenders),
 		RenderSlots:           renderSlots,
 		RenderTimeout:         renderTimeout,
 		PlatformStore:         platformStore,
@@ -521,3 +525,16 @@ func validateRenderTimeout(d time.Duration) error {
 	}
 	return nil
 }
+
+// renderPatience is how long a reconcile blocks for a render slot before it
+// gives its worker back and asks again.
+const renderPatience = 3 * time.Second
+
+// renderSeats is how many reconciles of both kinds may block for a slot at
+// once.
+func renderSeats(renders int) int { return renders + 3 }
+
+// reconcileWorkers is the number of objects of one kind reconciled at once:
+// enough for every render and every seat, and five more for the work that
+// needs no render.
+func reconcileWorkers(renders int) int { return renders + renderSeats(renders) + 5 }
