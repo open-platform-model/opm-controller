@@ -32,6 +32,9 @@ const (
 	// reportWaitAfter is how long an object waits for a render slot before its
 	// Ready message says so.
 	reportWaitAfter = 5 * time.Second
+	// reportWaitEvery bounds how often the status of one waiting object is
+	// written again.
+	reportWaitEvery = 30 * time.Second
 	// slotRetry is the shortest delay after which an object that got no slot
 	// asks again; up to as much is added at random.
 	slotRetry = time.Second

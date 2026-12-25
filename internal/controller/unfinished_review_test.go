@@ -103,13 +103,14 @@ var _ = Describe("What an unfinished apply must not touch", func() {
 		cleanJob(job)
 		good := func() []*kernel.Compiled { return []*kernel.Compiled{cm("hello"), jobResource(job, true)} }
 		nn, set, once := instance("review-task-mi", good()...)
+		applyThrough.ResourceManager = halfwayManager()
 		once()
 		once()
 		Expect(get(nn).Status.Tasks).To(HaveLen(1))
 		recorded := get(nn).Status.Tasks[0]
 		removeJob(job)
 
-		set(cm("bad"), jobResource(job, true), refusedService("review-task-svc"))
+		set(cm("bad"), jobResource(job, true), lateService("review-task-svc"))
 		once()
 		Expect(get(nn).Status.ApplyStartedAt).NotTo(BeNil())
 		Expect(jobGone(job)).To(BeTrue(), "the unchanged task is not run by the failed version")
@@ -178,7 +179,7 @@ var _ = Describe("What an unfinished apply must not touch", func() {
 			Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, p client.Patch, opts ...client.PatchOption) error {
 				o := &client.PatchOptions{}
 				o.ApplyOptions(opts)
-				if len(o.DryRun) == 0 && obj.GetObjectKind().GroupVersionKind().Kind == "ConfigMap" {
+				if len(o.DryRun) == 0 && obj.GetObjectKind().GroupVersionKind().Kind == kindOfConfigMap {
 					return fmt.Errorf("injected apply failure")
 				}
 				return c.Patch(ctx, obj, p, opts...)
@@ -242,13 +243,14 @@ var _ = Describe("What an unfinished apply must not touch", func() {
 			Expect(k8sClient.Delete(ctx, &rbacv1.ClusterRole{ObjectMeta: metav1.ObjectMeta{Name: role}})).To(Succeed())
 		})
 		nn, set, once := instance("review-retired-mi", cm("hello"))
+		applyThrough.ResourceManager = halfwayManager()
 		once()
 		once()
 		mi := get(nn)
 		mi.Status.Inventory.Entries = append(mi.Status.Inventory.Entries, releasesv1alpha1.InventoryEntry{
 			Group: rbacv1.GroupName, Kind: "ClusterRole", Name: role, Version: "v1beta1"})
 		Expect(k8sClient.Status().Update(ctx, mi)).To(Succeed())
-		set(cm("bad"), refusedService("review-retired-svc"))
+		set(cm("bad"), lateService("review-retired-svc"))
 		mi = get(nn)
 		mi.Spec.Values.Raw = []byte(fmt.Sprintf(`{"message": %q}`, "bad"))
 		Expect(k8sClient.Update(ctx, mi)).To(Succeed())

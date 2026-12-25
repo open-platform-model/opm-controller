@@ -87,10 +87,9 @@ func taskIn(records []releasesv1alpha1.TaskRecord, namespace, name string) (rele
 
 // spentTasks returns the missing Jobs that must not be created again: the
 // cluster removes them after they finish (ttlSecondsAfterFinished), and the
-// render asks for nothing new. For a Job with a record that is so when the
-// digest is the rendered one. For a Job without one (a status an earlier
-// release or an older cli wrote, or a CRD without status.tasks) it is so when
-// the whole render is the one last applied.
+// render asks for nothing new. That is so when the whole render is the one
+// last applied, whatever a record says (an older cli applies without writing
+// one), and for a changed render when the Job's record is the rendered one.
 func spentTasks(
 	missing []*unstructured.Unstructured,
 	rendered, recorded []releasesv1alpha1.TaskRecord,
@@ -100,7 +99,7 @@ func spentTasks(
 	for _, obj := range apply.Expired(missing) {
 		now, known := taskIn(rendered, obj.GetNamespace(), obj.GetName())
 		was, recordedBefore := taskIn(recorded, obj.GetNamespace(), obj.GetName())
-		if (recordedBefore && known && was.Digest == now.Digest) || (!recordedBefore && sameRender) {
+		if sameRender || (recordedBefore && known && was.Digest == now.Digest) {
 			spent = append(spent, obj)
 		}
 	}

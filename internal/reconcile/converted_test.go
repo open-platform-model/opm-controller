@@ -129,12 +129,12 @@ func TestConvertRender_DecodeFailure(t *testing.T) {
 		{
 			name:     "a list",
 			compiled: func(t *testing.T) []*kernel.Compiled { return convertTestResources(t, `[{kind: "ConfigMap"}]`) },
-			want:     prefix + "json: cannot unmarshal array into Go value of type map[string]interface {}",
+			want:     prefix + "the JSON is not an object",
 		},
 		{
 			name:     "a string",
 			compiled: func(t *testing.T) []*kernel.Compiled { return convertTestResources(t, `"ConfigMap"`) },
-			want:     prefix + "json: cannot unmarshal string into Go value of type map[string]interface {}",
+			want:     prefix + "the JSON is not an object",
 		},
 		{
 			name:     "null",

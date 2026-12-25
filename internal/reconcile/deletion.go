@@ -113,7 +113,7 @@ type deletionTarget struct {
 
 	// leaveShared stores the inventory without what another instance or
 	// package lists too, and returns the entries left.
-	leaveShared func(context.Context) ([]releasesv1alpha1.InventoryEntry, error)
+	leaveShared func(context.Context, client.Reader) ([]releasesv1alpha1.InventoryEntry, error)
 
 	// forgetNeverCreated is set while an apply is unfinished. It drops the
 	// entries of objects that a read with reader shows do not exist, a kind
@@ -256,7 +256,9 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 	// After the check for users of a provider, which reads the whole
 	// inventory, and before the first delete.
 	if t.prune && t.leaveShared != nil {
-		if t.entries, err = t.leaveShared(ctx); err != nil {
+		// Without the deleting identity the client is nil, and every
+		// listed object counts as shared.
+		if t.entries, err = t.leaveShared(ctx, deleting().client); err != nil {
 			return ctrl.Result{}, err
 		}
 		planned, claims = apply.SplitKeptClaims(t.entries, t.deleteData)
