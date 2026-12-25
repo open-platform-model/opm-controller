@@ -69,6 +69,21 @@ The controller does not delete and create again an object that exists and is not
 | An object someone else creates under a name the instance renders, also a Job with `ttlSecondsAfterFinished` that left the inventory when it expired and was created again by another hand | `exists and is not managed by OPM`, or `belongs to module instance <UUID>` | Delete that object, or annotate it for the instance. |
 | An object that is being deleted | `is being deleted` | Wait, or remove what holds the deletion (a finalizer, a workload that still mounts a claim). The retry applies. |
 
+## One instance, one owner
+
+The identity of an instance is made of its module path, name and namespace. So a ModuleInstance and a ModulePackage, or two ModulePackages, can render the same instance. The controller lets only one of them own it: the first that records an apply of it. Another one applies nothing and reports `Ready=False` with the reason `DuplicateOwner`, and the message names the owner. A refused object holds nothing, so you can delete it at any time.
+
+To move an instance from a ModuleInstance to a ModulePackage without downtime:
+
+1. Create the ModulePackage. It reports `DuplicateOwner`.
+2. Set `spec.prune` to `false` on the ModuleInstance.
+3. Delete the ModuleInstance. Its objects stay.
+4. Wait until the ModulePackage is `Ready`. To start at once, give it a new value of the annotation `opmodel.dev/reconcile-requested-at`.
+
+The other direction works in the same way.
+
+A cluster can hold two owners of one instance from before this rule. Both keep running, and the `Ready` message of each names the other. A delete or a prune of one leaves the objects that the other one also lists, with a `LeftBehind` event. Keep one of them: set `spec.prune` to `false` on the other, then delete it.
+
 ## An object another instance adopted
 
 When the adopt annotation of a rendered object names another instance, and the object is in the inventory or is managed by OPM, this instance lets the object go. It does not apply it, does not compare it for drift, does not restore it and does not delete it. The object leaves `status.inventory`, the other objects are applied, and the instance stays `Ready=True`.

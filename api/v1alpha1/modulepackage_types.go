@@ -39,11 +39,11 @@ type ModulePackageSpec struct {
 
 	// Interval at which the reconciler runs again: it re-fetches the source
 	// artifact, re-renders the package and compares the source, render and
-	// inventory digests with the last applied ones, and skips the apply when
-	// they all match. It does not compare the live objects, so a change made
-	// directly to an applied object is not detected or reverted until the
-	// rendered output changes. Also the requeue interval after transient
-	// failures. Defaults to 5 minutes.
+	// inventory digests with the last applied ones. When they all match it
+	// creates the applied objects that no longer exist and writes nothing
+	// else, so a change made directly to an applied object is not detected or
+	// reverted until the rendered output changes. Also the requeue interval
+	// after transient failures. Defaults to 5 minutes.
 	// +optional
 	Interval metav1.Duration `json:"interval,omitempty"`
 

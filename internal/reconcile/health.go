@@ -70,6 +70,8 @@ type healthVerdict struct {
 	// missing. The entry does not say whether the Job sets a TTL, so only a
 	// render can tell an expired Job from a deleted one.
 	absentJob bool
+	// absent is true when an entry was read as missing.
+	absent bool
 }
 
 // healthRead is the result of reading one inventory entry.
@@ -121,18 +123,18 @@ func judgeHealth(ctx context.Context, r client.Reader, entries []releasesv1alpha
 	switch {
 	case len(stalled) > 0:
 		return healthVerdict{metav1.ConditionFalse, status.ProgressDeadlineExceededReason,
-			counts + ": " + nameObjects(append(stalled, notReady...)), healthStalled, absentJob}
+			counts + ": " + nameObjects(append(stalled, notReady...)), healthStalled, absentJob, absent > 0}
 	case len(notReady) > 0:
 		return healthVerdict{metav1.ConditionFalse, status.NotRolledOutReason,
-			counts + ": " + nameObjects(notReady), healthBackoff, absentJob}
+			counts + ": " + nameObjects(notReady), healthBackoff, absentJob, absent > 0}
 	case len(unreadable) > 0:
 		return healthVerdict{metav1.ConditionUnknown, status.HealthUnknownReason,
-			counts + ": " + unreadable[0], healthBackoff, absentJob}
+			counts + ": " + unreadable[0], healthBackoff, absentJob, absent > 0}
 	case agg == health.Unknown:
 		return healthVerdict{metav1.ConditionUnknown, status.HealthUnknownReason,
-			counts + ": the inventory is empty", healthNoRequeue, false}
+			counts + ": the inventory is empty", healthNoRequeue, false, absent > 0}
 	default:
-		return healthVerdict{metav1.ConditionTrue, status.RolledOutReason, counts, healthNoRequeue, false}
+		return healthVerdict{metav1.ConditionTrue, status.RolledOutReason, counts, healthNoRequeue, false, absent > 0}
 	}
 }
 
@@ -142,7 +144,7 @@ func judgeHealth(ctx context.Context, r client.Reader, entries []releasesv1alpha
 func unreadableVerdict(entries []releasesv1alpha1.InventoryEntry, err error) healthVerdict {
 	_, ready, total := health.Aggregate(nil, len(entries))
 	return healthVerdict{metav1.ConditionUnknown, status.HealthUnknownReason,
-		fmt.Sprintf("%d/%d objects ready: building the health reader: %v", ready, total, err), healthBackoff, false}
+		fmt.Sprintf("%d/%d objects ready: building the health reader: %v", ready, total, err), healthBackoff, false, false}
 }
 
 // readEntries reads every entry, at most healthReadParallelism at a time, all

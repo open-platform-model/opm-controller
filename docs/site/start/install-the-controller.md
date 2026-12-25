@@ -269,6 +269,16 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 `opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too: without the new field `status.applyStartedAt` the controller cannot remember an unfinished apply.
 
+### Controller 1.3.0
+
+**One instance has one owner.** Before, a ModuleInstance and a ModulePackage, or two ModulePackages, could apply the same instance, and a delete of one removed the app of both. Now a second one is refused with reason `DuplicateOwner`.
+
+- Nothing is deleted by the upgrade, and objects that have two owners today keep both. Look for a `Ready` message that says `Also applied by`. Keep one of the two: set `spec.prune` to `false` on the other, then delete it.
+- A delete or a prune of one of two owners leaves the objects that the other one lists.
+- To move an instance between a ModuleInstance and a ModulePackage, see [Ownership on apply](/docs/operating/ownership-on-apply/).
+
+**A ModulePackage restores missing objects.** Before, an object of a package that was deleted by hand stayed deleted until the source changed. Now the next reconcile creates it again, as for a ModuleInstance. A change to an object that exists is still not reverted. If you delete objects of a package on purpose, set `spec.suspend` to `true` first.
+
 ### Controller 1.2.0
 
 **A refused registry names the next step.** When a registry refuses access, or can be refusing it, the message names the value `registryAuth.secretName` of the controller module.

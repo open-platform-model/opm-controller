@@ -325,3 +325,11 @@ The ModulePackage reconciler MUST record an apply before its first write, keep t
 - **GIVEN** a ModulePackage whose apply of a new artifact failed halfway
 - **WHEN** the source serves the earlier artifact again
 - **THEN** the whole render is applied and what the failed one added is pruned when `spec.prune` is true
+
+### Requirement: A ModulePackage restores missing objects
+A reconcile of a ModulePackage with unchanged digests MUST create the rendered objects that do not exist, except a Job with `ttlSecondsAfterFinished`, and MUST NOT write an object that exists. A reconcile whose inventory names an object that does not exist MUST NOT skip its render.
+
+#### Scenario: A deleted object comes back
+- **GIVEN** a Ready ModulePackage with an unchanged source
+- **WHEN** an applied ConfigMap is deleted and the package is reconciled
+- **THEN** the ConfigMap exists again

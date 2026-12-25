@@ -176,6 +176,8 @@ var _ = Describe("An instance whose ServiceAccount does not exist", func() {
 			r.APIReader = saReadFails{k8sClient}
 			Expect(ready(again(ctx, r, nn)).Status).To(Equal(metav1.ConditionTrue), name)
 			deletePlatform()
+			// The next instance renders the same stub identity.
+			removeWorkloadObjects()
 		}
 	})
 

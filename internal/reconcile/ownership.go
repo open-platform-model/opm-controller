@@ -44,6 +44,9 @@ type guardedApply struct {
 	// (apply.GuardResult).
 	otherRuntime []*unstructured.Unstructured
 
+	// missing are the allowed objects that do not exist.
+	missing []*unstructured.Unstructured
+
 	// letGo are the objects another instance adopted; refused are the ones
 	// that refuse a reconcile that would write them.
 	letGo, refused []apply.Judged
@@ -93,6 +96,7 @@ func guardApply(
 	return guardedApply{
 		allowed: result.Allowed,
 		takenIn: result.TakenIn,
+		missing: result.Missing,
 		pins:    result.Pins,
 		letGo:   result.LetGo,
 		refused: result.Refused,

@@ -53,6 +53,9 @@ type GuardResult struct {
 	// order of GuardInput.Resources.
 	Allowed []*unstructured.Unstructured
 
+	// Missing are the allowed objects that do not exist.
+	Missing []*unstructured.Unstructured
+
 	// TakenIn are the allowed objects that exist and are not in the
 	// inventory: applying one brings it under the instance.
 	TakenIn []*unstructured.Unstructured
@@ -163,6 +166,9 @@ func Guard(ctx context.Context, c client.Reader, in GuardInput) (*GuardResult, e
 		switch {
 		case verdict.Allowed():
 			result.Allowed = append(result.Allowed, resource)
+			if live == nil {
+				result.Missing = append(result.Missing, resource)
+			}
 			if live != nil && !inInventory {
 				result.TakenIn = append(result.TakenIn, resource)
 				result.Pins = append(result.Pins, Pin{Object: obj, UID: live.GetUID()})

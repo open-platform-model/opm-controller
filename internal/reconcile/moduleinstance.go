@@ -149,9 +149,10 @@ func commitNoOpStatus(
 	renderedVersion *string,
 	renderedInputs *status.RenderInputKey,
 	adopted int,
+	shared string,
 	reconcileStart time.Time,
 ) {
-	status.MarkReady(mi, "%s", status.ReadyMessage(readySucceeded, adopted))
+	status.MarkReady(mi, "%s", status.ReadyMessage(readySucceeded+shared, adopted))
 	updateFailureCounters(&mi.Status, NoOp, phases)
 	mi.Status.NextRetryAt = nil
 	recordNoOpVersion(&mi.Status.LastAppliedVersion, renderedVersion)
@@ -362,7 +363,8 @@ func ReconcileModuleInstance(
 		}
 		if outcome == NoOp {
 			commitNoOpStatus(ctx, patcher, &mi, phases, renderedVersion,
-				noOpInputs(params.DriftRenderInterval, renderedInputs), adopted, reconcileStart)
+				noOpInputs(params.DriftRenderInterval, renderedInputs), adopted,
+				sharedNote(ctx, params.Client, instanceRecord(&mi)), reconcileStart)
 			return
 		}
 
@@ -692,7 +694,7 @@ func ReconcileModuleInstance(
 		params.EventRecorder.Eventf(&mi, nil, corev1.EventTypeNormal, status.NoOpReason, "Reconcile", "No changes detected")
 		outcome = NoOp
 		identities.fillEmpty(&mi.Status.InstanceUUID)
-		forgetExpiredJobs(ctx, &mi, expired)
+		forgetExpiredJobs(ctx, mi.Status.Inventory, expired)
 		forgetLetGo(ctx, &mi, judgedObjects(letGo))
 		reportAdoptedElsewhere(ctx, params.Client, params.EventRecorder, &mi, letGo, adoptedAtStart)
 		// Judged before the deferred NoOp commit, which patches it.
@@ -719,7 +721,7 @@ func ReconcileModuleInstance(
 		written := withoutEntries(withoutEntries(converted.entries, expired), judgedObjects(letGo))
 		return recordApply(&mi.Status.Inventory, &mi.Status.ApplyStartedAt, written, !restoring)
 	}
-	applyResult, err := applyInstance(ctx, patcher, &mi, identities, record, applyRM, applyList,
+	applyResult, err := applyInstance(ctx, patcher, &mi, identities, record, managerReader(params.APIReader, params.Client), applyRM, applyList,
 		apply.ApplyOptions{Force: forcesConflicts(mi.Spec.Rollout), DeleteData: mi.Spec.DataPolicy.DeletesClaims(), TakenIn: guard.pins})
 	if err != nil {
 		phases.applyFailed = true
@@ -753,7 +755,8 @@ func ReconcileModuleInstance(
 	// Phase 6: Prune stale resources (only if spec.prune=true and apply succeeded).
 	phases.pruneRan = true
 	var pruneDeleted int
-	outcome, reconciled, pruneDeleted, err = pruneStaleResources(ctx, &mi, applyClient, params.Client, identities.Prune, staleSet, effectiveSA, params.EventRecorder)
+	outcome, reconciled, pruneDeleted, err = pruneStaleResources(ctx, &mi, applyClient,
+		managerReader(params.APIReader, params.Client), identities.Prune, staleSet, effectiveSA, params.EventRecorder)
 	if retry, msg, failed := pruneFailure(err, reconciled, reconcileFailureCount(mi.Status.FailureCounters)); failed {
 		phases.pruneFailed = true
 		dropAbsent(ctx, reader, &mi.Status.Inventory, previousEntries)
@@ -765,7 +768,8 @@ func ReconcileModuleInstance(
 	opmmetrics.RecordPrune(mi.Name, mi.Namespace, pruneDeleted)
 
 	// Phase 7: Commit status (handled by deferred function).
-	status.MarkReady(&mi, "%s", status.ReadyMessage(readySucceeded, adopted))
+	shared := sharedNote(ctx, params.Client, instanceRecord(&mi))
+	status.MarkReady(&mi, "%s", status.ReadyMessage(readySucceeded+shared, adopted))
 	params.EventRecorder.Eventf(&mi, nil, corev1.EventTypeNormal, status.ReconciliationSucceededReason, "Reconcile", readySucceeded)
 	reportAdoptedElsewhere(ctx, params.Client, params.EventRecorder, &mi, letGo, adoptedAtStart)
 	log.Info("Reconciliation complete", "outcome", outcome.String())
@@ -930,6 +934,11 @@ func markApplyFailure(mi *releasesv1alpha1.ModuleInstance, err error, effectiveS
 func reportApplyFailure(
 	recorder events.EventRecorder, mi *releasesv1alpha1.ModuleInstance, err error, effectiveSA string,
 ) (Outcome, string) {
+	if note, duplicate := isDuplicateOwner(err); duplicate {
+		recorder.Eventf(mi, nil, corev1.EventTypeWarning, status.DuplicateOwnerReason, "Apply", "%s", note)
+		status.MarkNotReady(mi, status.DuplicateOwnerReason, "%s", note)
+		return FailedTransient, note
+	}
 	if note, kept := claimConflictNote(err); kept {
 		recorder.Eventf(mi, nil, corev1.EventTypeWarning, status.ClaimConflictReason, "Apply", "%s", note)
 		status.MarkNotReady(mi, status.ClaimConflictReason, "%s", note)
@@ -1133,13 +1142,12 @@ func withoutEntries(entries []releasesv1alpha1.InventoryEntry, objs []*unstructu
 	return kept
 }
 
-// forgetExpiredJobs removes the expired Jobs from the entries of mi's
+// forgetExpiredJobs removes the expired Jobs from the entries of an
 // inventory on a NoOp, so that no later health judgement reads them as
 // Missing. The digest and the revision stay: the digest is that of the
 // rendered set, which the next no-op check compares with the next render, and
 // nothing was applied.
-func forgetExpiredJobs(ctx context.Context, mi *releasesv1alpha1.ModuleInstance, expired []*unstructured.Unstructured) {
-	inv := mi.Status.Inventory
+func forgetExpiredJobs(ctx context.Context, inv *releasesv1alpha1.Inventory, expired []*unstructured.Unstructured) {
 	if inv == nil {
 		return
 	}
@@ -1404,6 +1412,21 @@ func handleDeletion(
 	mi *releasesv1alpha1.ModuleInstance,
 ) (ctrl.Result, error) {
 	patcher := patch.NewSerialPatcher(mi, params.Client)
+	if mi.Spec.Prune && mi.Status.Inventory != nil {
+		// Stored before the first delete, so no later recheck judges an
+		// entry that was left to the other owner.
+		kept, err := withoutShared(ctx, managerReader(params.APIReader, params.Client), params.EventRecorder, mi,
+			"Delete", recordedIdentities(mi.Status.InstanceUUID, mi.Status.PreviousInstanceUUID), mi.Status.Inventory.Entries)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		if len(kept) != len(mi.Status.Inventory.Entries) {
+			setEntries(&mi.Status.Inventory, mi.Status.Inventory.Revision, kept)
+			if err := patchDeletionStatus(ctx, patcher, mi); err != nil {
+				return ctrl.Result{}, err
+			}
+		}
+	}
 	return runDeletionCleanup(ctx, deletionEnv{
 		client:                params.Client,
 		apiReader:             params.APIReader,
@@ -1509,6 +1532,11 @@ func pruneStaleResources(
 		return Applied, true, 0, nil
 	}
 	log := logf.FromContext(ctx)
+	staleSet, err := withoutShared(ctx, owners, recorder, mi, "Prune", identities, staleSet)
+	if err != nil {
+		status.MarkNotReady(mi, status.PruneFailedReason, "%s", err)
+		return FailedTransient, false, 0, err
+	}
 	pruneResult, err := apply.Prune(ctx, c, identities, staleSet,
 		apply.PruneOptions{DeleteData: mi.Spec.DataPolicy.DeletesClaims()})
 	if err != nil {
@@ -1560,19 +1588,23 @@ func patchIdentityStatus(ctx context.Context, patcher *patch.SerialPatcher, mi *
 
 // applyInstance is the apply phase of a ModuleInstance: it stores a changed
 // identity and the record of the apply in the status, and applies only when
-// that write succeeded.
+// that write succeeded. An identity another object owns is not applied
+// (claimIdentity).
 func applyInstance(
 	ctx context.Context,
 	patcher *patch.SerialPatcher,
 	mi *releasesv1alpha1.ModuleInstance,
 	identities identityPlan,
 	record func() bool,
+	reader client.Reader,
 	rm *fluxssa.ResourceManager,
 	resources []*unstructured.Unstructured,
 	opts apply.ApplyOptions,
 ) (*apply.ApplyResult, error) {
-	if err := identities.store(&mi.Status.InstanceUUID, &mi.Status.PreviousInstanceUUID, record(),
-		func() error { return patchIdentityStatus(ctx, patcher, mi) }); err != nil {
+	if err := claimIdentity(ctx, reader, instanceRecord(mi), identities.InstanceUUID, func() error {
+		return identities.store(&mi.Status.InstanceUUID, &mi.Status.PreviousInstanceUUID, record(),
+			func() error { return patchIdentityStatus(ctx, patcher, mi) })
+	}); err != nil {
 		return nil, err
 	}
 	return apply.Apply(ctx, rm, resources, opts)

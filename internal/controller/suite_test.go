@@ -114,6 +114,36 @@ func expectGone(key client.ObjectKey, obj client.Object) {
 	}, 10*time.Second, 20*time.Millisecond).Should(BeTrue())
 }
 
+// Every stub render carries one identity, so an object an earlier spec left
+// behind would own it and the objects of this spec would be refused as a second
+// owner. Real instances of another name have another identity. It runs before
+// each spec, so the cleanups a spec registers still find their objects.
+var _ = BeforeEach(func() {
+	removeWorkloadObjects()
+})
+
+func removeWorkloadObjects() {
+	GinkgoHelper()
+	var instances releasesv1alpha1.ModuleInstanceList
+	Expect(k8sClient.List(ctx, &instances)).To(Succeed())
+	var packages releasesv1alpha1.ModulePackageList
+	Expect(k8sClient.List(ctx, &packages)).To(Succeed())
+	objects := make([]client.Object, 0, len(instances.Items)+len(packages.Items))
+	for i := range instances.Items {
+		objects = append(objects, &instances.Items[i])
+	}
+	for i := range packages.Items {
+		objects = append(objects, &packages.Items[i])
+	}
+	for _, obj := range objects {
+		if len(obj.GetFinalizers()) > 0 {
+			obj.SetFinalizers(nil)
+			Expect(client.IgnoreNotFound(k8sClient.Update(ctx, obj))).To(Succeed())
+		}
+		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, obj))).To(Succeed())
+	}
+}
+
 var _ = AfterSuite(func() {
 	By("tearing down the test environment")
 	gc.Stop()
