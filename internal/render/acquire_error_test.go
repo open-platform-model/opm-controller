@@ -23,7 +23,7 @@ func TestAcquireFailed_MarksWithoutRewording(t *testing.T) {
 	for _, msg := range []string{"acquiring module", "loading package"} {
 		t.Run(msg, func(t *testing.T) {
 			cause := fmt.Errorf("acquiring module %q: %w", "demo", identity)
-			err := acquireFailed(msg, cause)
+			err := acquireFailed(explain(cause, msg+": ", view{}))
 
 			assert.Equal(t, fmt.Errorf("%s: %w", msg, cause).Error(), err.Error())
 			assert.ErrorIs(t, err, ErrAcquire)
@@ -36,5 +36,5 @@ func TestAcquireFailed_MarksWithoutRewording(t *testing.T) {
 
 func TestAcquireFailed_SentinelOnlyWhenMarked(t *testing.T) {
 	assert.NotErrorIs(t, fmt.Errorf("loading package: %w", errors.New("boom")), ErrAcquire)
-	assert.ErrorIs(t, acquireFailed("loading package", errors.New("boom")), ErrAcquire)
+	assert.ErrorIs(t, acquireFailed(explain(errors.New("boom"), "loading package: ", view{})), ErrAcquire)
 }

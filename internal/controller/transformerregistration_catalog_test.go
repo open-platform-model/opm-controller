@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -182,7 +183,22 @@ var _ = Describe("TransformerRegistration acceptance: the catalog checks", func(
 			ready := readyOf(judged)
 			Expect(ready.Status).To(Equal(metav1.ConditionFalse))
 			Expect(ready.Reason).To(Equal(status.CatalogWrongKindReason))
-			Expect(ready.Message).To(ContainSubstring(`got "Module"`))
+			Expect(ready.Message).To(ContainSubstring("this is a Module"))
+		})
+
+		It("words a failed catalog as its findings, with no staged path", func() {
+			ctx := context.Background()
+			claim := createClaim(ctx, nextClaimNamespace())
+			r := acceptanceReconciler(&stubCatalogs{err: &oerrors.FetchError{
+				Kind: oerrors.FetchNotFound, Coordinate: "example.com/c@v1.0.0",
+				Err: errors.New("/opm-registry-module/example.com~c@v1@v1.0.0/x.cue: kernel text"),
+			}})
+
+			ready := readyOf(judge(ctx, r, claim.Name))
+
+			Expect(ready.Message).To(ContainSubstring("example.com/c@v1.0.0 is not in the registry"))
+			Expect(ready.Message).NotTo(ContainSubstring("opm-registry-module"))
+			Expect(ready.Message).NotTo(ContainSubstring("kernel text"))
 		})
 
 		It("refuses an unresolvable coordinate with a different reason, naming the coordinate", func() {

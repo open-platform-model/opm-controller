@@ -18,8 +18,10 @@ package controller
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -626,5 +628,27 @@ func TestInventoryContractsFulfilled_NeverTouchesReady(t *testing.T) {
 	}
 	if ready.Status != metav1.ConditionTrue || ready.Reason != status.GeneratedReason {
 		t.Errorf("an unfulfilled contract moved Ready to %s/%s", ready.Status, ready.Reason)
+	}
+}
+
+// Hundreds of unfulfilled contracts make a message past the bound. It is
+// bounded before the setter compares it, so a second pass changes nothing.
+func TestInventoryContractsFulfilled_LongReportIsWrittenOnce(t *testing.T) {
+	inv := &platform.ContractInventory{DefinedBy: map[string]string{}}
+	for i := range 600 {
+		contract := fmt.Sprintf("example.com/catalogs/backup/traits/contract-%03d@v1", i)
+		inv.DefinedBy[contract] = opmCatalog
+		inv.Unfulfilled = append(inv.Unfulfilled, contract)
+	}
+	plat := &releasesv1alpha1.Platform{}
+	setContractsFulfilled(plat, inv)
+	then := metav1.NewTime(time.Now().Add(-time.Hour))
+	plat.Status.Conditions[0].LastTransitionTime = then
+
+	setContractsFulfilled(plat, inv)
+
+	got := plat.Status.Conditions[0]
+	if !got.LastTransitionTime.Equal(&then) || len(got.Message) > releasesv1alpha1.MaxConditionMessage {
+		t.Errorf("message of %d bytes, moved to %v", len(got.Message), got.LastTransitionTime)
 	}
 }

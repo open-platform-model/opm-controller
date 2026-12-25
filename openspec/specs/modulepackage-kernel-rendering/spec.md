@@ -121,115 +121,36 @@ A registry fetch failure (the library's typed `*oerrors.FetchError`) with no typ
 - **WHEN** the render build fails with the library's typed registry fetch failure and no typed terminal cause
 - **THEN** the ModulePackage reports `Ready=False` with reason `ResolutionFailed` and no `Stalled` condition, and requeues on the bounded backoff
 
-### Requirement: A ModulePackage that leaves a required config value unset is refused when it loads
-A ModulePackage whose instance values leave a required `#config` value of its module unset SHALL be refused when the package loads, whether or not a component reads the value. A required value is a field declared `foo!`, or a field of a bare type with no default.
+### Requirement: A package whose values the module refuses fails when it loads
+A ModulePackage whose values leave a required `#config` value unset, or do not fit `#config`, SHALL be refused when the package loads, with reason `ResolutionFailed`, `Ready=False` and `Stalled=True`. It SHALL NOT be retried on the registry backoff, and nothing SHALL be applied or pruned.
 
 #### Scenario: Unset required value that no component reads
 
 - **WHEN** a ModulePackage's module declares `#config: note: string` with no default, no component reads `note`, and the package's values do not set it
-- **THEN** the ModulePackage reports `Ready=False` and `Stalled=True` with reason `ResolutionFailed`, the message contains `not fully concrete: values.note: incomplete value string`, and no resource is applied
-
-#### Scenario: The value is set
-
-- **WHEN** the same package's values set `note`
-- **THEN** the package loads and the render proceeds to the platform gate
-
-### Requirement: A package value default that does not unify with the config default is refused
-As in requirement "A ModulePackage that leaves a required config value unset is refused when it loads": The same SHALL hold for a value that the package's values give a default other than the `#config` default: the two do not unify to a concrete value.
+- **THEN** the ModulePackage reports `Ready=False` and `Stalled=True` with reason `ResolutionFailed`, the message names `values.note`, and no resource is applied
 
 #### Scenario: A default that disagrees with the config default
 
-- **WHEN** the module declares `#config: tier: string | *"a"`, no component reads `tier`, and the package's values hold `tier: string | *"b"`
-- **THEN** the ModulePackage reports `Ready=False` and `Stalled=True` with reason `ResolutionFailed`, and the message contains `not fully concrete: values.tier: incomplete value`
+- **WHEN** the module declares `#config: tier: string | *"a"` and the package's values hold `tier: string | *"b"`
+- **THEN** the ModulePackage is refused and the message names `values.tier`
 
-### Requirement: The refusal of an unset required value is a package load failure, not retried on the registry backoff
-As in requirements "A ModulePackage that leaves a required config value unset is refused when it loads" and "A package value default that does not unify with the config default is refused": The refusal SHALL be the kernel's: the controller SHALL report it as a package load failure, with reason `ResolutionFailed`, `Ready=False` and `Stalled=True`, and SHALL NOT retry it on the registry backoff. Nothing SHALL be applied or pruned.
-
-#### Scenario: A refused package is a load failure that is not retried on the registry backoff
-- **WHEN** a ModulePackage is refused because its values leave a required `#config` value unset
-- **THEN** the controller reports a package load failure with reason `ResolutionFailed`, `Ready=False` and `Stalled=True`, does not retry it on the registry backoff, and applies and prunes nothing
-
-### Requirement: The message of the refusal carries the prefix, the kernel error text and the findings
-As in requirements "A ModulePackage that leaves a required config value unset is refused when it loads" and "A package value default that does not unify with the config default is refused": The message SHALL be the prefix `loading package: `, the kernel's error text up to its first finding, and the kernel's findings, each with its positions; it names the unset value as `values.<field>`.
-
-#### Scenario: The message names the unset value
-- **WHEN** a ModulePackage is refused because its values leave a required `#config` value unset
-- **THEN** the message is the prefix `loading package: `, the kernel's error text up to its first finding, and the kernel's findings, each with its positions, and it names the unset value as `values.<field>`
-
-### Requirement: The message of a refused ModulePackage names every unset required value with its position
-When a ModulePackage is refused because its values leave required `#config` values unset, the message SHALL name every one of them, one finding for each, as `values.<field>: incomplete value <type> (<file>:<line>:<column>)` with the position of its `#config` declaration, joined by `; ` after `loading package: Kernel.AcquireInstanceFromDir: instance "<name>": not fully concrete: `. A nested field SHALL be named by its full path.
-
-#### Scenario: Three values are unset, one nested
-
-- **WHEN** the module declares `#config: {greeting: string, db: host: string, note: string}` and the package's values set none of them
-- **THEN** the message names `values.greeting`, `values.db.host` and `values.note`
-
-### Requirement: A value a component reads is named like a value no component reads
-As in requirement "The message of a refused ModulePackage names every unset required value with its position": A value a component reads SHALL be named like a value no component reads, and the message SHALL NOT name the place in a component that reads it.
-
-#### Scenario: The component reads the unset value
-
-- **WHEN** a ModulePackage's module declares `#config: {greeting: string, note: string}` with no defaults, a component reads `greeting`, and the package's values set `note` only
-- **THEN** the ModulePackage reports `Ready=False` and `Stalled=True` with reason `ResolutionFailed` and the message `loading package: Kernel.AcquireInstanceFromDir: instance "<name>": not fully concrete: values.greeting: incomplete value string (instance.cue:<line>:<column>)`
-
-### Requirement: The message replaces no finding with a count and the reason stays ResolutionFailed
-As in requirements "The message of a refused ModulePackage names every unset required value with its position" and "A value a component reads is named like a value no component reads": The message SHALL NOT replace a finding with `(and N more errors)`. The controller SHALL word the findings from the kernel's typed error tree. The reason SHALL stay `ResolutionFailed` with `Ready=False` and `Stalled=True`.
-
-#### Scenario: Two values are unset
-
-- **WHEN** the same package's values set neither
-- **THEN** the message names `values.greeting` and `values.note`, each with its position, and holds no `more errors`
-
-### Requirement: A package load failure lists every finding with its positions
-When the load of a ModulePackage fails with findings of the kernel (a value of the wrong type, a constraint a value does not meet, a field the module's `#config` does not allow, a value left unset), the message SHALL list every finding with the positions the kernel attributed it to, and SHALL NOT replace findings after the first with a count while the message is inside the condition's limit of 32768 characters.
-(Requirement: Past the limit the message ends with a count of findings)
-
-#### Scenario: A value of the wrong type
-
-- **WHEN** a package's module declares `#config: note: string` and the package's values hold `note: 7`
-- **THEN** the message contains `#module.#config.note: conflicting values string and 7 (mismatched types string and int) (instance.cue:<line>:<column>, instance.cue:<line>:<column>)`, with reason `ResolutionFailed` and `Stalled=True`
-
-#### Scenario: A constraint a value does not meet
-
-- **WHEN** the module declares `#config: port: int & >0 | *80` and the package's values hold `port: -1`
-- **THEN** the message lists three findings for `#module.#config.port`, among them `invalid value -1 (out of bound >0)` with its positions, and holds no `more errors`
-
-#### Scenario: A field the module does not declare
-
-- **WHEN** the package's values hold a field the module's `#config` does not allow
-- **THEN** the message contains `field not allowed (instance.cue:<line>:<column>)`
-
-### Requirement: Past the limit the message ends with a count of findings
-As in requirement "A package load failure lists every finding with its positions": past that limit it SHALL keep whole findings from the first and end with `; and <N> more findings`.
-
-#### Scenario: A message past the limit keeps whole findings
-- **WHEN** the message of a package load failure would pass the condition's limit of 32768 characters
-- **THEN** it keeps whole findings from the first and ends with `; and <N> more findings`
-
-### Requirement: A position in a file of the package is relative to the CUE module root
-As in requirement "A package load failure lists every finding with its positions": A position in a file of the package SHALL be written relative to the package's CUE module root, so no position names the temporary directory the controller extracts the package to, which is a new one on every reconcile. A position in any other file SHALL be written as the kernel reports it.
+### Requirement: A package load failure is one line per problem with a position that does not move
+The message SHALL hold one line for each finding of the library, the first problem first, each with at most one position. A position in a file of the package SHALL be written relative to the package's CUE module root, so the message of an unchanged package is the same on every reconcile. Findings left out SHALL be counted on a last line.
 
 #### Scenario: The same package in another directory
 
-- **WHEN** a package refused under the frame `Kernel.AcquireInstanceFromDir: instance "<name>": ` (an unset value, a wrong type no component reads, a constraint, a field not allowed) is loaded from two different extraction directories
+- **WHEN** a refused package is loaded from two different extraction directories
 - **THEN** both messages are equal and neither names an extraction directory
 
-#### Scenario: A position in any other file is written as the kernel reports it
-- **WHEN** a finding of a package load failure has a position in a file that is not a file of the package
-- **THEN** the position is written as the kernel reports it
+#### Scenario: A value of the wrong type
 
-### Requirement: The text in front of the findings is the kernel's
-The text in front of the findings is the kernel's and SHALL NOT be changed: for a failure the kernel reports under `Kernel.AcquireInstanceFromDir: instance "<name>": ` it holds no directory, so the whole message of an unchanged package is the same on every reconcile; for a failure of the package build (for example a value of the wrong type that a component reads) the kernel's text is `building instance package from <directory>: ...` and still names the extraction directory.
+- **WHEN** a package's values hold `note: 7` for `#config: note: string`
+- **THEN** the message is `values.note: got int 7, want string (instance.cue:<line>:<column>)`
 
-#### Scenario: A build failure keeps the kernel's frame
+### Requirement: The wording of a package failure does not change how it is classified
+A registry fetch failure of the package load SHALL report `ResolutionFailed` and retry on the backoff, and its message SHALL name the module that was asked for.
 
-- **WHEN** a package's values give a value of the wrong type to a field a component reads, so the package build fails
-- **THEN** the message starts `loading package: building instance package from <directory>: `, the findings follow with positions in the package relative to its CUE module root, and the reason is `ResolutionFailed` with `Stalled=True`
-
-### Requirement: The wording does not change the classification and a registry fetch failure keeps its own text
-As in requirement "A package load failure lists every finding with its positions": The wording SHALL NOT change how the failure is classified, and a registry fetch failure SHALL keep its own text.
-
-#### Scenario: A registry fetch failure keeps its text
+#### Scenario: A registry fetch failure keeps its class
 
 - **WHEN** the package load fails with the library's typed registry fetch failure
-- **THEN** the message is `loading package: ` followed by the kernel's error text unchanged, and the failure retries on the backoff as before
+- **THEN** the failure retries on the backoff as before

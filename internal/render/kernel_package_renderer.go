@@ -59,14 +59,10 @@ func (r *KernelPackageRenderer) Render(
 	if err != nil {
 		if errors.Is(err, oerrors.ErrWrongKind) {
 			// Only #ModuleInstance is renderable; any other kind is unsupported.
-			return "", nil, fmt.Errorf("%w: %w", ErrUnsupportedKind, err)
+			return "", nil, fmt.Errorf("%w: %w", ErrUnsupportedKind, explain(err, "", view{root: cueModuleRoot(packageDir)}))
 		}
-		// The findings are written out one by one, as on the ModuleInstance
-		// path. Positions in the package's own files are written relative
-		// to its CUE module root: the package is extracted to a new
-		// temporary directory on every reconcile, and the message must not
-		// change with it.
-		return KindModuleInstance, nil, acquireFailed("loading package", withFindings("", err, cueModuleRoot(packageDir)))
+		return KindModuleInstance, nil, acquireFailed(
+			kernelFailure(ctx, err, "loading package: ", view{root: cueModuleRoot(packageDir)}))
 	}
 
 	// Gate on platform readiness ahead of the build so a package with no
@@ -85,7 +81,7 @@ func (r *KernelPackageRenderer) Render(
 		Skew:        rec.Skew,
 	})
 	if err != nil {
-		return KindModuleInstance, nil, wordRefusal(fmt.Errorf("rendering module instance: %w", err))
+		return KindModuleInstance, nil, kernelFailure(ctx, err, "rendering module instance: ", view{root: cueModuleRoot(packageDir)})
 	}
 
 	// The adapter fills the kernel's contract demand here too, though no

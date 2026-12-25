@@ -185,7 +185,7 @@ func (in *TransformerRegistration) GetConditions() []metav1.Condition {
 
 // SetConditions sets the status conditions on the TransformerRegistration.
 func (in *TransformerRegistration) SetConditions(conditions []metav1.Condition) {
-	in.Status.Conditions = conditions
+	in.Status.Conditions = boundConditions(conditions)
 }
 
 func init() {

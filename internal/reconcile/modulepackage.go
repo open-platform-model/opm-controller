@@ -630,9 +630,11 @@ func fetchModulePackageArtifact(
 	}
 	if err := fetcher.Fetch(ctx, artifactRef.URL, artifactRef.Digest, extractDir, opts); err != nil {
 		_ = os.RemoveAll(extractDir)
-		params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.FetchFailedReason, "Fetch", "%s", err)
-		status.MarkNotReady(pkg, status.FetchFailedReason, "%s", err)
-		return "", &phaseFail{FailedTransient, err.Error(), interval}
+		// The directory is new on every attempt, so no message names it.
+		msg := strings.ReplaceAll(err.Error(), extractDir, ".")
+		params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.FetchFailedReason, "Fetch", "%s", msg)
+		status.MarkNotReady(pkg, status.FetchFailedReason, "%s", msg)
+		return "", &phaseFail{FailedTransient, msg, interval}
 	}
 	return extractDir, nil
 }
@@ -650,9 +652,10 @@ func navigateModulePackagePath(
 	if errors.Is(err, errInstanceFileMissing) {
 		reason = status.InstanceFileNotFoundReason
 	}
-	status.MarkStalled(pkg, reason, "%s", err)
-	recorder.Eventf(pkg, nil, corev1.EventTypeWarning, reason, "Load", "%s", err)
-	return "", &phaseFail{FailedStalled, err.Error(), StalledRecheckInterval}
+	msg := strings.ReplaceAll(err.Error(), extractDir, ".")
+	status.MarkStalled(pkg, reason, "%s", msg)
+	recorder.Eventf(pkg, nil, corev1.EventTypeWarning, reason, "Load", "%s", msg)
+	return "", &phaseFail{FailedStalled, msg, StalledRecheckInterval}
 }
 
 // renderExtractedPackage navigates to spec.path inside extractDir and

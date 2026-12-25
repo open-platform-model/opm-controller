@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-logr/logr/funcr"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -94,7 +97,11 @@ func TestKernelPackageRenderer_LoadTokenEndpointAnswer(t *testing.T) {
 				RuntimeName: "opm-controller",
 			}
 
-			_, _, err := r.Render(context.Background(), dependentInstancePackage(t))
+			var logged strings.Builder
+			ctx := logf.IntoContext(context.Background(), funcr.New(func(_, args string) {
+				logged.WriteString(args)
+			}, funcr.Options{Verbosity: 1}))
+			_, _, err := r.Render(ctx, dependentInstancePackage(t))
 			require.Error(t, err)
 
 			fe, ok := errors.AsType[*oerrors.FetchError](err)
@@ -103,9 +110,11 @@ func TestKernelPackageRenderer_LoadTokenEndpointAnswer(t *testing.T) {
 			assert.Equal(t, tc.status, fe.Status, "status: %v", err)
 			assert.Equal(t, tc.transient, errors.Is(err, oerrors.ErrTransient), "ErrTransient: %v", err)
 			assert.ErrorIs(t, err, ErrAcquire)
-			assert.True(t, strings.HasPrefix(err.Error(), "loading package: "), "message: %s", err)
-			assert.True(t, strings.HasSuffix(err.Error(), fmt.Sprintf(": %d %s", tc.status, http.StatusText(tc.status))),
-				"the message ends in the token endpoint's status: %s", err)
+			// The message names the dependency; the registry's own answer is
+			// in the debug log only.
+			assert.Contains(t, err.Error(), "example.test/fetch/dep@v0.1.0")
+			assert.NotContains(t, err.Error(), "Bearer")
+			assert.Contains(t, logged.String(), fmt.Sprintf("%d %s", tc.status, http.StatusText(tc.status)))
 		})
 	}
 }

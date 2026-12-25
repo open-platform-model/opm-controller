@@ -1,6 +1,7 @@
 package render
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -8,10 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	cueerrors "cuelang.org/go/cue/errors"
-	"cuelang.org/go/cue/token"
-
 	oerrors "github.com/open-platform-model/library/opm/errors"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
 )
 
 const (
@@ -22,11 +21,11 @@ const (
 	conditionMessageLimit = 32768
 )
 
-// bounded is an error that can word itself within a length. Its Error text
-// is the wording within conditionMessageLimit.
-type bounded interface {
+// Bounded is an error that can word itself within a length. Its Error text
+// is the wording within the condition limit.
+type Bounded interface {
 	error
-	within(limit int) string
+	Within(limit int) string
 }
 
 // EventNote returns the text of a render failure for an event note: err's
@@ -42,101 +41,139 @@ func EventNote(err error) string {
 	}
 	// Only a wording that is the whole text may replace it: a bounded error
 	// under a wrap would lose what the wrap wrote in front.
-	if b, ok := errors.AsType[bounded](err); ok && b.Error() == text {
-		return b.within(eventNoteLimit)
+	if b, ok := errors.AsType[Bounded](err); ok && b.Error() == text {
+		return b.Within(eventNoteLimit)
 	}
-	return cutText(text, eventNoteLimit)
+	return CutText(text, eventNoteLimit)
 }
 
-// findingsError words err with its CUE findings written out one by one, each
-// with its positions, and keeps err's chain, so the classifiers still find a
-// typed cause (a registry fetch failure, a terminal cause) under it.
-//
-// The text of an error that wraps a CUE error list holds the first finding, a
-// count of the rest and no position. The wording is the frame (the caller's
-// prefix and the kernel's own text in front of that first finding) followed
-// by every finding of the typed error tree. An error with no finding keeps
-// its own text as the frame.
-type findingsError struct {
-	frame    string
-	findings []string
-	err      error
+// view is how a finding of one kind of object is worded.
+type view struct {
+	// instance says that the user's values are spec.values of a
+	// ModuleInstance. Their positions count in a JSON form nobody sees.
+	instance bool
+	// source is the field that names the module a finding is in. It stands
+	// in front of every finding with a path, which is a path in that module
+	// and not in the user's object.
+	source string
+	// generated says that the files are ones the controller wrote, so their
+	// lines tell a user nothing.
+	generated bool
+	// root is the CUE module root of a ModulePackage's extracted source. The
+	// package is extracted to a new temporary directory on every reconcile,
+	// and the message of an unchanged package must not change with it.
+	root string
 }
 
-func (e *findingsError) Error() string { return e.within(conditionMessageLimit) }
-func (e *findingsError) Unwrap() error { return e.err }
-
-// within words the error in at most limit bytes: every finding when they
-// fit, else as many whole findings as fit and a count of the rest.
-func (e *findingsError) within(limit int) string {
-	if list, ok := listWithin(e.findings, limit-len(e.frame)); ok {
-		return e.frame + list
-	}
-	return cutText(e.frame+strings.Join(e.findings, "; "), limit)
+// explained is a kernel error worded as the library's findings. The text of
+// the kernel error itself can quote secret values, so it is never part of
+// this wording. The chain stays, so every classifier still finds its typed
+// causes; nothing may print an error from that chain.
+type explained struct {
+	lines []string
+	// more counts the findings the library left out.
+	more int
+	err  error
 }
 
-// withFindings words err as prefix, the text err holds in front of its first
-// CUE finding, and every finding with its positions. A position in a file
-// under root is written relative to root; root "" leaves every position as
-// CUE reports it. An error with no CUE error in its chain, one whose text does
-// not hold its first finding, and a registry fetch failure read prefix + their
-// own text.
-func withFindings(prefix string, err error, root string) *findingsError {
-	text := err.Error()
-	worded := &findingsError{frame: prefix + text, err: err}
+func (e *explained) Error() string { return e.Within(conditionMessageLimit) }
+func (e *explained) Unwrap() error { return e.err }
 
-	// A registry fetch failure is not a list of findings to act on: its text
-	// ends in the registry's answer and stays as it is.
-	if _, isFetch := errors.AsType[*oerrors.FetchError](err); isFetch {
-		return worded
+// within words the error in at most limit bytes: one line per finding, the
+// first problem first, and a count of the findings that do not fit.
+func (e *explained) Within(limit int) string {
+	if list, ok := listWithin(e.lines, e.more, limit); ok {
+		return list
 	}
-	var ce cueerrors.Error
-	if !errors.As(err, &ce) {
-		return worded
-	}
-	list := cueerrors.Errors(err)
-	if len(list) == 0 {
-		return worded
-	}
-	i := strings.Index(text, list[0].Error())
-	if i < 0 {
-		return worded
-	}
-	worded.frame = prefix + text[:i]
-	worded.findings = make([]string, 0, len(list))
-	for _, finding := range list {
-		worded.findings = append(worded.findings, findingText(finding, root))
-	}
-	return worded
+	return CutText(strings.Join(e.lines, "\n"), limit)
 }
 
-// findingText words one CUE finding followed by the positions CUE attributed
-// it to, so a values violation reads
-// `message: conflicting values ... (spec.values:1:13, ...)`.
-func findingText(finding cueerrors.Error, root string) string {
-	line := finding.Error()
-	positions := cueerrors.Positions(finding)
-	if len(positions) == 0 {
-		return line
+func explain(err error, frame string, v view) *explained {
+	x := oerrors.Explain(err)
+	lines := make([]string, 0, len(x.Findings))
+	for i, f := range x.Findings {
+		path := f.Path
+		if v.instance && v.source == "" {
+			path = specPath(path)
+		}
+		line := f.Message
+		if v.source != "" && path != "" {
+			line = v.source + ": " + path + ": " + line
+		} else if path != "" {
+			line = path + ": " + line
+		} else if i == 0 {
+			line = frame + line
+		}
+		if at := findingPosition(f, v); at != "" {
+			line += " (" + at + ")"
+		}
+		lines = append(lines, WithoutDir(line, v.root))
 	}
-	at := make([]string, 0, len(positions))
-	for _, p := range positions {
-		at = append(at, positionText(p, root))
-	}
-	return line + " (" + strings.Join(at, ", ") + ")"
+	return &explained{lines: lines, more: x.More, err: err}
 }
 
-// positionText is p as file:line:column, with the file relative to root when
-// it lies under root.
-func positionText(p token.Pos, root string) string {
-	text := p.String()
-	if root == "" {
+// kernelFailure words the failure of a kernel call and writes the registry's
+// answer, when there is one, to the debug log.
+func kernelFailure(ctx context.Context, err error, frame string, v view) *explained {
+	logRegistryAnswer(ctx, err)
+	return explain(err, frame, v)
+}
+
+// specPath is a finding's path as the field of the ModuleInstance the user
+// edits.
+func specPath(path string) string {
+	switch {
+	case path == "name", path == "namespace":
+		return "metadata." + path
+	case path == "values", strings.HasPrefix(path, "values."), strings.HasPrefix(path, "values["):
+		return "spec." + path
+	}
+	return path
+}
+
+// findingPosition is the one place a finding shows: the line of the user's
+// own package file, else the line in a module.
+func findingPosition(f oerrors.Finding, v view) string {
+	if !v.instance && !v.generated && len(f.Positions) > 0 {
+		return f.Positions[0].String()
+	}
+	if len(f.ModulePositions) > 0 {
+		return f.ModulePositions[0].String()
+	}
+	return ""
+}
+
+// WithoutDir writes the paths under dir relative to it, and dir itself as
+// ".": the directory is new on every reconcile and means nothing to a user.
+func WithoutDir(text, dir string) string {
+	if dir == "" {
 		return text
 	}
-	if rel, ok := strings.CutPrefix(text, root+string(filepath.Separator)); ok {
-		return rel
+	dirs := []string{dir}
+	if real, err := filepath.EvalSymlinks(dir); err == nil && real != dir {
+		dirs = append(dirs, real)
+	}
+	for _, d := range dirs {
+		text = strings.ReplaceAll(text, d+string(filepath.Separator), "")
+		text = strings.ReplaceAll(text, d, ".")
 	}
 	return text
+}
+
+// ExplainedGenerated words the failure of a kernel call on files the
+// controller wrote under dir, such as the platform module: their lines are
+// left out and dir is not named. It logs a registry's answer at debug level.
+func ExplainedGenerated(ctx context.Context, err error, dir string) error {
+	return kernelFailure(ctx, err, "", view{root: dir, generated: true})
+}
+
+// logRegistryAnswer writes the registry's own answer to the debug log. A
+// finding about a failed request does not hold it, and a request for a module
+// carries none of the user's values.
+func logRegistryAnswer(ctx context.Context, err error) {
+	if fetch, ok := errors.AsType[*oerrors.FetchError](err); ok {
+		logf.FromContext(ctx).V(1).Info("Registry request failed", "answer", fetch.Error())
+	}
 }
 
 // cueModuleRoot returns the nearest directory at or above dir that holds a
@@ -153,22 +190,25 @@ func cueModuleRoot(dir string) string {
 	}
 }
 
-// listWithin joins items with "; " in at most budget bytes. When they do not
-// all fit it keeps as many whole items as fit, from the first, and ends with
-// a count of the rest. It reports false when not even the first item fits
-// beside that count.
-func listWithin(items []string, budget int) (string, bool) {
-	full := strings.Join(items, "; ")
+// listWithin joins items, one a line, in at most budget bytes. more counts
+// items left out before. When they do not all fit it keeps as many whole
+// items as fit, from the first, and ends with a count of the rest. It reports
+// false when not even the first item fits beside that count.
+func listWithin(items []string, more, budget int) (string, bool) {
+	full := strings.Join(items, "\n")
+	if more > 0 {
+		full += moreFindings(more)
+	}
 	if len(full) <= budget {
 		return full, true
 	}
 	// Room for the items: the budget less the longest possible tail.
-	room := budget - len(moreFindings(len(items)))
+	room := budget - len(moreFindings(len(items)+more))
 	used, kept := 0, 0
 	for _, item := range items {
 		cost := len(item)
 		if kept > 0 {
-			cost += len("; ")
+			cost += len("\n")
 		}
 		if used+cost > room {
 			break
@@ -179,16 +219,16 @@ func listWithin(items []string, budget int) (string, bool) {
 	if kept == 0 {
 		return "", false
 	}
-	return strings.Join(items[:kept], "; ") + moreFindings(len(items)-kept), true
+	return strings.Join(items[:kept], "\n") + moreFindings(len(items)-kept+more), true
 }
 
 // moreFindings is the tail of a list that leaves n findings out.
-func moreFindings(n int) string { return fmt.Sprintf("; and %d more findings", n) }
+func moreFindings(n int) string { return fmt.Sprintf("\nand %d more", n) }
 
-// cutText returns text in at most limit bytes: text itself when it fits,
+// CutText returns text in at most limit bytes: text itself when it fits,
 // else its start, cut between two characters, and a count of the characters
 // left out.
-func cutText(text string, limit int) string {
+func CutText(text string, limit int) string {
 	if len(text) <= limit {
 		return text
 	}
