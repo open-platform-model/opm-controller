@@ -108,7 +108,7 @@ func TestDemandNoteAdvisesOnlyWhatIsCertain(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			note := demandNote(tt.plat, demand)
+			note := demandNote(tt.plat, nil, demand)
 			if strings.Contains(note, "to true") || strings.Contains(note, "add it") {
 				t.Errorf("advice that is not certain: %s", note)
 			}
@@ -200,5 +200,24 @@ func TestExplainRenderNamesTheSkewPolicy(t *testing.T) {
 	got := explainRender(context.Background(), nil, &oerrors.SkewError{Path: "p@v1", ModuleVersion: "v2", PlatformVersion: "v1"})
 	if !strings.Contains(got.Error(), "spec.skewPolicy is Refuse") {
 		t.Errorf("message = %q", got)
+	}
+}
+
+// A contract that a claim provides from a catalog the Platform switched off
+// names that catalog, also when the contract belongs to another one.
+func TestDemandNoteNamesTheDisabledProvider(t *testing.T) {
+	off := false
+	plat := &releasesv1alpha1.Platform{
+		ObjectMeta: metav1.ObjectMeta{Name: "cluster"},
+		Spec: releasesv1alpha1.PlatformSpec{Registry: map[string]releasesv1alpha1.Subscription{
+			"example.com/backup@v0": {Enable: &off},
+		}},
+	}
+	claims := []releasesv1alpha1.TransformerRegistration{{Spec: releasesv1alpha1.TransformerRegistrationSpec{
+		Catalog: "example.com/backup@v0", Provides: []string{"example.com/opm/traits/backup@v1"},
+	}}}
+	note := demandNote(plat, claims, []oerrors.UnresolvedDemand{{FQN: "example.com/opm/traits/backup@v1"}})
+	if want := `set spec.registry["example.com/backup@v0"].enable to true`; !strings.Contains(note, want) {
+		t.Fatalf("note = %q, want %q in it", note, want)
 	}
 }

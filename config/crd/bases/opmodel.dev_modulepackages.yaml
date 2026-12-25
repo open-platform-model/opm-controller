@@ -411,6 +411,12 @@ spec:
                 - digest
                 - renderedAt
                 type: object
+              lastAppliedModulePath:
+                description: |-
+                  lastAppliedModulePath is the path of the module of the last apply that
+                  succeeded, as the module declares it in metadata.modulePath. The message
+                  of the reason IdentityChangeUnsettled names it as the path to restore.
+                type: string
               lastAppliedRenderDigest:
                 type: string
               lastAppliedSourceDigest:

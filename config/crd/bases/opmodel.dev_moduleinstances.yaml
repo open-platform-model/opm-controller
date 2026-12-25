@@ -388,6 +388,14 @@ spec:
                 - digest
                 - renderedAt
                 type: object
+              lastAppliedModulePath:
+                description: |-
+                  lastAppliedModulePath is spec.module.path of the last apply that
+                  succeeded. The message of the reason IdentityChangeUnsettled names it as
+                  the path to restore.
+
+                  Written by the controller only. While spec.owner is cli it is not updated.
+                type: string
               lastAppliedRenderDigest:
                 type: string
               lastAppliedSourceDigest:

@@ -157,6 +157,10 @@ func commitNoOpStatus(
 	updateFailureCounters(&mi.Status, NoOp, phases)
 	mi.Status.NextRetryAt = nil
 	recordNoOpVersion(&mi.Status.LastAppliedVersion, renderedVersion)
+	// The source digest of a NoOp pins the module path as well.
+	if renderedVersion != nil {
+		mi.Status.LastAppliedModulePath = mi.Spec.Module.Path
+	}
 	recordInputs(&mi.Status.LastAppliedInputs, renderedInputs, metav1.Now())
 	if patchErr := patcher.Patch(ctx, mi,
 		patch.WithOwnedConditions{
@@ -399,6 +403,7 @@ func ReconcileModuleInstance(
 			mi.Status.LastAppliedAt = &now
 			mi.Status.LastAppliedSourceDigest = digests.Source
 			mi.Status.LastAppliedVersion = appliedVersion(renderedVersion)
+			mi.Status.LastAppliedModulePath = mi.Spec.Module.Path
 			mi.Status.LastAppliedConfigDigest = digests.Config
 			mi.Status.LastAppliedRenderDigest = digests.Render
 			recordInputs(&mi.Status.LastAppliedInputs, renderedInputs, now)
@@ -562,6 +567,7 @@ func ReconcileModuleInstance(
 	// status keeps could not cover the objects of both earlier ones.
 	if identities.Refused {
 		msg := refuseIdentityChange(params.EventRecorder, &mi, alreadyUnsettled,
+			status.ModulePaths{Applied: mi.Status.LastAppliedModulePath, Rendered: mi.Spec.Module.Path},
 			mi.Status.InstanceUUID, mi.Status.PreviousInstanceUUID, renderedUUID)
 		outcome, errMsg, retryAfter = FailedStalled, msg, StalledRecheckInterval
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
@@ -1206,7 +1212,7 @@ func detectDrift(
 	}
 	if driftResult.Drifted {
 		log.Info("Drift detected", "driftedResources", len(driftResult.Resources))
-		status.MarkDrifted(mi, len(driftResult.Resources))
+		status.MarkDrifted(mi, driftResult.Names())
 	} else {
 		status.ClearDrifted(mi)
 	}
@@ -1848,9 +1854,10 @@ func builtMeanwhile(err error, held func() bool) bool {
 // unless Ready already carried the reason when the reconcile started. It
 // returns the message.
 func refuseIdentityChange(
-	recorder events.EventRecorder, obj conditions.Setter, already bool, current, previous, rendered string,
+	recorder events.EventRecorder, obj conditions.Setter, already bool, paths status.ModulePaths,
+	current, previous, rendered string,
 ) string {
-	msg := status.IdentityChangeUnsettledNote(current, previous, rendered)
+	msg := status.IdentityChangeUnsettledNote(paths, current, previous, rendered)
 	status.MarkStalled(obj, status.IdentityChangeUnsettledReason, "%s", msg)
 	if !already {
 		recorder.Eventf(obj, nil, corev1.EventTypeWarning, status.IdentityChangeUnsettledReason, "Reconcile", "%s", msg)

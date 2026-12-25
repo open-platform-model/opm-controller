@@ -208,6 +208,9 @@ func ReconcileModulePackage(
 		// reported, nil until a render result is in hand. A NoOp writes it
 		// to lastAppliedVersion only when it is set.
 		renderedVersion *string
+		// renderedPath is the module path of this attempt's render, nil as
+		// renderedVersion is.
+		renderedPath *string
 
 		// renderedInputs is the render input key of this attempt's render,
 		// nil until a render result is in hand. A success or a NoOp records
@@ -242,6 +245,7 @@ func ReconcileModulePackage(
 			updateModulePackageFailureCounters(&pkg.Status, outcome, phases)
 			pkg.Status.NextRetryAt = nil
 			recordNoOpVersion(&pkg.Status.LastAppliedVersion, renderedVersion)
+			recordNoOpVersion(&pkg.Status.LastAppliedModulePath, renderedPath)
 			recordInputs(&pkg.Status.LastAppliedInputs, noOpInputs(params.DriftRenderInterval, renderedInputs), now)
 			if err := patchModulePackageStatus(ctx, patcher, &pkg); err != nil {
 				log.Error(err, "Failed to patch NoOp status")
@@ -261,6 +265,7 @@ func ReconcileModulePackage(
 			pkg.Status.LastAppliedAt = &now
 			pkg.Status.LastAppliedSourceDigest = digests.Source
 			pkg.Status.LastAppliedVersion = appliedVersion(renderedVersion)
+			pkg.Status.LastAppliedModulePath = appliedVersion(renderedPath)
 			pkg.Status.LastAppliedConfigDigest = digests.Config
 			pkg.Status.LastAppliedRenderDigest = digests.Render
 			recordInputs(&pkg.Status.LastAppliedInputs, renderedInputs, now)
@@ -370,6 +375,7 @@ func ReconcileModulePackage(
 
 	computeModulePackageDigests(converted, &digests)
 	renderedVersion = &converted.result.ModuleVersion
+	renderedPath = &converted.result.ModulePath
 	key := renderedKey(digests.Source, digests.Config, converted.result, params.ControllerVersion, params.LibraryVersion)
 	renderedInputs = &key
 
@@ -381,6 +387,7 @@ func ReconcileModulePackage(
 	if identities.Refused {
 		already := readyAlreadyStalledWith(conditionsAtStart, status.IdentityChangeUnsettledReason)
 		msg := refuseIdentityChange(params.EventRecorder, &pkg, already,
+			status.ModulePaths{Applied: pkg.Status.LastAppliedModulePath, Rendered: converted.result.ModulePath},
 			pkg.Status.InstanceUUID, pkg.Status.PreviousInstanceUUID, renderedUUID)
 		applyFail(&phaseFail{FailedStalled, msg, StalledRecheckInterval})
 		return ctrl.Result{RequeueAfter: retryAfter}, nil

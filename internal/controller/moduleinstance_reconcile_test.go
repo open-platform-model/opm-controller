@@ -991,7 +991,7 @@ var _ = Describe("ModuleInstance Reconcile Loop", func() {
 			var current releasesv1alpha1.ModuleInstance
 			Expect(k8sClient.Get(ctx, nn, &current)).To(Succeed())
 			status.MarkModuleResolved(&current, ownModulePath)
-			status.MarkDrifted(&current, 1)
+			status.MarkDrifted(&current, []string{"ConfigMap default/a"})
 			status.MarkHealthy(&current, metav1.ConditionTrue, status.RolledOutReason, "1/1 objects ready")
 			current.Status.InstanceUUID = "cli-uuid-own"
 			current.Status.LastAppliedSourceDigest = "sha256:clisource"

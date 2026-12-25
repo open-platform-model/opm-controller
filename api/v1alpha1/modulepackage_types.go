@@ -197,6 +197,12 @@ type ModulePackageStatus struct {
 	// +optional
 	LastAppliedVersion string `json:"lastAppliedVersion,omitempty"`
 
+	// lastAppliedModulePath is the path of the module of the last apply that
+	// succeeded, as the module declares it in metadata.modulePath. The message
+	// of the reason IdentityChangeUnsettled names it as the path to restore.
+	// +optional
+	LastAppliedModulePath string `json:"lastAppliedModulePath,omitempty"`
+
 	// lastAppliedInputs identifies the inputs of the last render that left
 	// the cluster holding its output: a digest over the module source, the
 	// values, the platform package identity, the catalog skew policy, and the

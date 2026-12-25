@@ -559,6 +559,33 @@ var _ = Describe("Instance identities of a ModuleInstance", func() {
 			expectConfigMapGone("idt-old")
 		})
 
+		It("names the module path to restore and the new one", func() {
+			setPath := func(nn types.NamespacedName, path string) {
+				GinkgoHelper()
+				var mi releasesv1alpha1.ModuleInstance
+				Expect(k8sClient.Get(ctx, nn, &mi)).To(Succeed())
+				mi.Spec.Module.Path = path
+				Expect(k8sClient.Update(ctx, &mi)).To(Succeed())
+			}
+			nn := start("id-paths", "idp-app")
+			DeferCleanup(func() { removeConfigMaps("idp-app", "idp-old"); removeInstance(nn) })
+			applied := instanceStatus(nn).LastAppliedModulePath
+			Expect(applied).NotTo(BeEmpty())
+			setPath(nn, "opmodel.dev/test/second")
+			f.failApply = true
+			_, err := reconcileWith(nn, identityRender(identityB, "idp-app", "idp-old"))
+			Expect(err).NotTo(HaveOccurred())
+			f.failApply = false
+			setPath(nn, "opmodel.dev/test/third")
+
+			_, err = reconcileWith(nn, identityRender(identityC, "idp-app"))
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ready(nn).Reason).To(Equal(status.IdentityChangeUnsettledReason))
+			Expect(ready(nn).Message).To(ContainSubstring("Restore the module path " + applied))
+			Expect(ready(nn).Message).To(ContainSubstring("to opmodel.dev/test/third"))
+		})
+
 		It("does not stop the deletion cleanup, which accepts both identities", func() {
 			nn := unsettled("id-third-del", "idtd-app", "idtd-old")
 			DeferCleanup(func() { removeConfigMaps("idtd-app", "idtd-old"); removeInstance(nn) })

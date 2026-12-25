@@ -454,6 +454,16 @@ package opm_controller
 									]
 									type: "object"
 								}
+								lastAppliedModulePath: {
+									description: """
+	lastAppliedModulePath is spec.module.path of the last apply that
+	succeeded. The message of the reason IdentityChangeUnsettled names it as
+	the path to restore.
+
+	Written by the controller only. While spec.owner is cli it is not updated.
+	"""
+									type: "string"
+								}
 								lastAppliedRenderDigest: type: "string"
 								lastAppliedSourceDigest: type: "string"
 								lastAppliedVersion: {
@@ -1067,6 +1077,14 @@ package opm_controller
 										"renderedAt",
 									]
 									type: "object"
+								}
+								lastAppliedModulePath: {
+									description: """
+	lastAppliedModulePath is the path of the module of the last apply that
+	succeeded, as the module declares it in metadata.modulePath. The message
+	of the reason IdentityChangeUnsettled names it as the path to restore.
+	"""
+									type: "string"
 								}
 								lastAppliedRenderDigest: type: "string"
 								lastAppliedSourceDigest: type: "string"
