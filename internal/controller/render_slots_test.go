@@ -17,6 +17,7 @@ limitations under the License.
 package controller
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"sync"
@@ -294,7 +295,7 @@ var _ = Describe("Render slots", func() {
 		}, pool)
 		mp := newMPReconciler(k8sClient, &stubFetcher{pathInArtifact: renderTestPath}, &probedPackageRenderer{
 			probe: probe, self: mpArrive, peer: miArrive,
-			inner: &stubPackageRenderer{result: stubRenderResult(mpNS, nil)},
+			inner: &stubPackageRenderer{result: secondIdentityResult(mpNS)},
 		}, pool)
 		addFinalizer(ctx, mi, miNN)
 		addFinalizer(ctx, mp, mpNN)
@@ -441,7 +442,7 @@ var _ = Describe("Render slots", func() {
 		}()
 		mi := newMIReconciler(k8sClient, stuck, pool)
 		mi.RenderTimeout = 50 * time.Millisecond
-		pkgRenderer := &countingPackageRenderer{inner: &stubPackageRenderer{result: stubRenderResult(mpNS, nil)}}
+		pkgRenderer := &countingPackageRenderer{inner: &stubPackageRenderer{result: secondIdentityResult(mpNS)}}
 		mp := newMPReconciler(k8sClient, &stubFetcher{pathInArtifact: renderTestPath}, pkgRenderer, pool)
 		// A render that finishes within its timeout is unaffected by it.
 		mp.RenderTimeout = time.Minute
@@ -488,3 +489,13 @@ var _ = Describe("Render slots", func() {
 		Expect(gotMI.Status.FailureCounters.Reconcile).To(BeZero(), "a success resets the reconcile counter")
 	})
 })
+
+// secondIdentityResult is stubRenderResult with the identity of another
+// instance, for a spec that runs two of them side by side.
+func secondIdentityResult(namespace string) *render.RenderResult {
+	result := stubRenderResult(namespace, nil)
+	for _, r := range result.Resources {
+		r.JSON = bytes.ReplaceAll(r.JSON, []byte(stubRenderUUID), []byte("00000000-0000-0000-0000-00000000d0e5"))
+	}
+	return result
+}
