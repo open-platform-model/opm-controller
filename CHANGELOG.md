@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.0](https://github.com/open-platform-model/opm-controller/compare/v1.1.0...v1.2.0) (2026-12-25)
+
+
+### Features
+
+* **controller:** say what is wrong and what to do ([#486](https://github.com/open-platform-model/opm-controller/issues/486)) ([6e26601](https://github.com/open-platform-model/opm-controller/commit/6e26601df0c35814495ea9539e18796603450687))
+* **render:** name the registry login that is missing ([#490](https://github.com/open-platform-model/opm-controller/issues/490)) ([ef22477](https://github.com/open-platform-model/opm-controller/commit/ef224774459b57dfb073444713b4ef4458d0a79c))
+* **render:** show render errors in the user's words ([#488](https://github.com/open-platform-model/opm-controller/issues/488)) ([cba8db2](https://github.com/open-platform-model/opm-controller/commit/cba8db283712dbe984dcdb33f6defbf25d42928b))
+
 ## [1.1.0](https://github.com/open-platform-model/opm-controller/compare/v1.0.6...v1.1.0) (2026-12-24)
 
 
