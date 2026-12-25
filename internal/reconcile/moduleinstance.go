@@ -482,6 +482,7 @@ func ReconcileModuleInstance(
 		return ctrl.Result{}, fmt.Errorf("waiting for a render slot: %w", waitErr)
 	}
 	if err != nil && !errors.As(err, &convErr) {
+		err = explainRender(ctx, params.Client, err)
 		outcome, errMsg = classifyRenderError(&mi, params.EventRecorder, err)
 		// PlatformNotReady is a transient blocked-on-dependency state (the
 		// platform store holds no generated platform module yet), so it must
@@ -665,7 +666,7 @@ func ReconcileModuleInstance(
 	// their values.
 	if refusing := refusedToWrite(guard.refused, digestsUnchanged); len(refusing) > 0 {
 		phases.applyRan, phases.applyFailed = true, true
-		errMsg = refuseApply(ctx, params.EventRecorder, &mi, refusing)
+		errMsg = refuseApply(ctx, params.Client, params.EventRecorder, &mi, refusing)
 		outcome = FailedTransient
 		retryAfter = ComputeBackoff(reconcileFailureCount(mi.Status.FailureCounters) + 1)
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
@@ -690,7 +691,7 @@ func ReconcileModuleInstance(
 		identities.fillEmpty(&mi.Status.InstanceUUID)
 		forgetExpiredJobs(ctx, &mi, expired)
 		forgetLetGo(ctx, &mi, judgedObjects(letGo))
-		reportAdoptedElsewhere(params.EventRecorder, &mi, letGo, adoptedAtStart)
+		reportAdoptedElsewhere(ctx, params.Client, params.EventRecorder, &mi, letGo, adoptedAtStart)
 		// Judged before the deferred NoOp commit, which patches it.
 		v := judgeHealthAs(ctx, params, &mi, applyClient, impErr, inventoryEntries(mi.Status.Inventory))
 		applyHealth(&mi, v)
@@ -738,7 +739,7 @@ func ReconcileModuleInstance(
 	// Phase 6: Prune stale resources (only if spec.prune=true and apply succeeded).
 	phases.pruneRan = true
 	var pruneDeleted int
-	outcome, reconciled, pruneDeleted, err = pruneStaleResources(ctx, &mi, applyClient, identities.Prune, staleSet, effectiveSA, params.EventRecorder)
+	outcome, reconciled, pruneDeleted, err = pruneStaleResources(ctx, &mi, applyClient, params.Client, identities.Prune, staleSet, effectiveSA, params.EventRecorder)
 	if retry, msg, failed := pruneFailure(err, reconciled, reconcileFailureCount(mi.Status.FailureCounters)); failed {
 		phases.pruneFailed = true
 		errMsg, retryAfter = msg, retry
@@ -751,7 +752,7 @@ func ReconcileModuleInstance(
 	// Phase 7: Commit status (handled by deferred function).
 	status.MarkReady(&mi, "%s", status.ReadyMessage(readySucceeded, adopted))
 	params.EventRecorder.Eventf(&mi, nil, corev1.EventTypeNormal, status.ReconciliationSucceededReason, "Reconcile", readySucceeded)
-	reportAdoptedElsewhere(params.EventRecorder, &mi, letGo, adoptedAtStart)
+	reportAdoptedElsewhere(ctx, params.Client, params.EventRecorder, &mi, letGo, adoptedAtStart)
 	log.Info("Reconciliation complete", "outcome", outcome.String())
 
 	// Judge health after the apply and prune returned, through the identity
@@ -1276,6 +1277,7 @@ func handleCLIOwned(
 				status.ModuleResolvedCondition,
 				status.DriftedCondition,
 				status.HealthyCondition,
+				status.ProviderClaimAcceptedCondition,
 			},
 		},
 	)
@@ -1337,6 +1339,7 @@ func handleOwnInstance(
 				status.ModuleResolvedCondition,
 				status.DriftedCondition,
 				status.HealthyCondition,
+				status.ProviderClaimAcceptedCondition,
 			},
 		},
 		patch.WithStatusObservedGeneration{},
@@ -1476,6 +1479,9 @@ func pruneStaleResources(
 	ctx context.Context,
 	mi *releasesv1alpha1.ModuleInstance,
 	c client.Client,
+	// owners lists the instances an ownership message names, as the
+	// controller itself: c may be impersonated.
+	owners client.Reader,
 	identities []string,
 	staleSet []releasesv1alpha1.InventoryEntry,
 	effectiveSA string,
@@ -1504,7 +1510,7 @@ func pruneStaleResources(
 			"Pruned %d stale resources", pruneResult.Deleted)
 	}
 	reportKeptClaims(recorder, mi, "Prune", pruneResult.Kept)
-	reportLeftBehind(recorder, mi, "Prune", pruneResult.Left)
+	reportLeftBehind(ctx, owners, recorder, mi, "Prune", pruneResult.Left)
 	log.Info("Pruned stale resources",
 		"deleted", pruneResult.Deleted, "skipped", pruneResult.Skipped, "keptClaims", len(pruneResult.Kept))
 	return pruneOutcome(pruneResult), true, pruneResult.Deleted, nil
@@ -1561,13 +1567,22 @@ func applyInstance(
 // never deletes, Warning otherwise. It emits nothing when none was left. The
 // caller calls it only for a run that returned no error: a failed run judges
 // the same entries again on its retry.
-func reportLeftBehind(recorder events.EventRecorder, obj runtime.Object, action string, left []apply.LeftBehind) {
+func reportLeftBehind(
+	ctx context.Context, reader client.Reader, recorder events.EventRecorder, obj runtime.Object,
+	action string, left []apply.LeftBehind,
+) {
 	if len(left) == 0 {
 		return
 	}
+	messages := make([]string, len(left))
+	for i, l := range left {
+		messages[i] = l.Message
+	}
+	// One call for all of them: it lists the owners once.
+	messages = nameOwners(ctx, reader, ownerOf(obj), messages)
 	objects := make([]status.LeftObject, 0, len(left))
-	for _, l := range left {
-		objects = append(objects, status.LeftObject{Reason: l.Reason, Message: l.Message})
+	for i, l := range left {
+		objects = append(objects, status.LeftObject{Reason: l.Reason, Message: messages[i]})
 	}
 	recorder.Eventf(obj, nil, status.LeftBehindEventType(objects), status.LeftBehindReason, action,
 		"%s", status.LeftBehindNote(objects))

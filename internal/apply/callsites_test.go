@@ -310,6 +310,8 @@ func TestWriteCallSitesAreClosed(t *testing.T) {
 		"internal/reconcile/modulepackage.go":                       5,
 		"internal/controller/platform_controller.go":                1,
 		"internal/controller/transformerregistration_controller.go": 1,
+		// The status patch that reports a refused claim on its instance.
+		"internal/controller/providerclaim_report_controller.go":    1,
 		"internal/controller/transformerregistration_dependents.go": 1,
 		// The guard finalizer of a claim, on a forced provider deletion.
 		"internal/reconcile/providerdelete.go": 1,

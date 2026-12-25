@@ -85,7 +85,7 @@ func (r *KernelPackageRenderer) Render(
 		Skew:        rec.Skew,
 	})
 	if err != nil {
-		return KindModuleInstance, nil, fmt.Errorf("rendering module instance: %w", err)
+		return KindModuleInstance, nil, wordRefusal(fmt.Errorf("rendering module instance: %w", err))
 	}
 
 	// The adapter fills the kernel's contract demand here too, though no
