@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,6 +91,7 @@ func (e *explained) Within(limit int) string {
 
 func explain(err error, frame string, v view) *explained {
 	x := oerrors.Explain(err)
+	fetch, _ := errors.AsType[*oerrors.FetchError](err)
 	lines := make([]string, 0, len(x.Findings))
 	for i, f := range x.Findings {
 		path := f.Path
@@ -104,6 +106,9 @@ func explain(err error, frame string, v view) *explained {
 		} else if i == 0 {
 			line = frame + line
 		}
+		if f.Kind == oerrors.FindingRegistry {
+			line += loginHint(fetch)
+		}
 		if at := findingPosition(f, v); at != "" {
 			line += " (" + at + ")"
 		}
@@ -117,6 +122,25 @@ func explain(err error, frame string, v view) *explained {
 func kernelFailure(ctx context.Context, err error, frame string, v view) *explained {
 	logRegistryAnswer(ctx, err)
 	return explain(err, frame, v)
+}
+
+// loginValue is the value of the controller module that gives the controller
+// a registry login.
+const loginValue = "registryAuth.secretName"
+
+// loginHint is the next step after a fetch that a login can repair. CUE drops
+// the status of a refused tag lookup, so a module that is "not found" without
+// a 404 may be one the registry refuses.
+func loginHint(fetch *oerrors.FetchError) string {
+	switch {
+	case fetch == nil:
+		return ""
+	case fetch.Kind == oerrors.FetchUnauthorized:
+		return " (the controller needs a login: set " + loginValue + " on its module)"
+	case fetch.Kind == oerrors.FetchNotFound && fetch.Status != http.StatusNotFound:
+		return " (if access is refused, set " + loginValue + " on the controller module to give it a login)"
+	}
+	return ""
 }
 
 // specPath is a finding's path as the field of the ModuleInstance the user
