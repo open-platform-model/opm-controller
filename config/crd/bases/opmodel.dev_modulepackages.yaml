@@ -209,6 +209,15 @@ spec:
           status:
             description: status defines the observed state of ModulePackage
             properties:
+              applyStartedAt:
+                description: |-
+                  applyStartedAt is set before the first write of an apply and cleared
+                  when an apply and its prune have succeeded. While it is set the cluster
+                  may hold a mix of two renders: status.inventory lists what can exist, and
+                  every reconcile applies the whole render, also one that equals the last
+                  successful render.
+                format: date-time
+                type: string
               conditions:
                 description: |-
                   conditions represent the current state of the ModulePackage resource.

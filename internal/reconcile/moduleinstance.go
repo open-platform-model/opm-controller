@@ -392,6 +392,7 @@ func ReconcileModuleInstance(
 			// The apply and the prune succeeded: no object of the earlier
 			// identity is left to judge. The only place that clears it.
 			mi.Status.PreviousInstanceUUID = ""
+			mi.Status.ApplyStartedAt = nil
 
 			entry := status.NewSuccessEntry(reconcileAction, "complete", digests, int64(len(newEntries)))
 			status.RecordHistory(&mi.Status, entry)
@@ -590,8 +591,9 @@ func ReconcileModuleInstance(
 		Inventory: inventoryDigest(mi.Status.Inventory),
 	}
 
-	// An identity change that is not settled is never a NoOp.
-	isNoOp := identities.keepsNoOp(status.IsNoOp(digests, lastApplied))
+	// An identity change that is not settled is never a NoOp, and neither is a
+	// reconcile after an apply that did not succeed.
+	isNoOp := lastApplyOfInstance(&mi.Status).keepsNoOp(identities.keepsNoOp(status.IsNoOp(digests, lastApplied)))
 
 	// Drift detection runs on every reconcile, including no-ops.
 	// Uses SSA dry-run to compare desired state against live cluster state.
@@ -616,7 +618,8 @@ func ReconcileModuleInstance(
 	// Without the client that applies there is no reader, so no guard runs:
 	// drift detection reports the error and the apply phase stalls on it.
 	guard := guardApply(ctx, impErr, appliedReader(effectiveSA, applyClient, params.APIReader, params.Client),
-		resources, inventoryEntries(mi.Status.Inventory), identities.InstanceUUID, adoptedAtStart)
+		resources, inventoryEntries(mi.Status.Inventory), identities.InstanceUUID, adoptedAtStart,
+		mi.Status.ApplyStartedAt != nil)
 	// A reconcile whose guard failed writes nothing. With changed digests,
 	// or with no identity to ask with, it fails as a failed apply. With
 	// unchanged digests the failed read is reported as a failed drift check
@@ -704,12 +707,23 @@ func ReconcileModuleInstance(
 	}
 	staleSet := staleEntries(previousEntries, converted.entries)
 
+	// Read through the identity that applies, after a failed apply or prune.
+	reader := appliedReader(effectiveSA, applyClient, params.APIReader, params.Client)
+
 	// Phase 5: Apply resources.
 	phases.applyRan = true
-	applyResult, err := applyInstance(ctx, patcher, &mi, identities, applyRM, applyList,
+	// A restore writes only what the last successful render holds, so it
+	// leaves no mix of two renders behind: it records its objects and no
+	// unfinished apply.
+	record := func() bool {
+		written := withoutEntries(withoutEntries(converted.entries, expired), judgedObjects(letGo))
+		return recordApply(&mi.Status.Inventory, &mi.Status.ApplyStartedAt, written, !restoring)
+	}
+	applyResult, err := applyInstance(ctx, patcher, &mi, identities, record, applyRM, applyList,
 		apply.ApplyOptions{Force: forcesConflicts(mi.Spec.Rollout), DeleteData: mi.Spec.DataPolicy.DeletesClaims(), TakenIn: guard.pins})
 	if err != nil {
 		phases.applyFailed = true
+		dropAbsent(ctx, reader, &mi.Status.Inventory, previousEntries)
 		outcome, errMsg = reportApplyFailure(params.EventRecorder, &mi, err, effectiveSA)
 		retryAfter = retryIntervalFor(outcome, reconcileFailureCount(mi.Status.FailureCounters))
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
@@ -742,6 +756,7 @@ func ReconcileModuleInstance(
 	outcome, reconciled, pruneDeleted, err = pruneStaleResources(ctx, &mi, applyClient, params.Client, identities.Prune, staleSet, effectiveSA, params.EventRecorder)
 	if retry, msg, failed := pruneFailure(err, reconciled, reconcileFailureCount(mi.Status.FailureCounters)); failed {
 		phases.pruneFailed = true
+		dropAbsent(ctx, reader, &mi.Status.Inventory, previousEntries)
 		errMsg, retryAfter = msg, retry
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
@@ -758,7 +773,7 @@ func ReconcileModuleInstance(
 	// Judge health after the apply and prune returned, through the identity
 	// that applied. The deferred commit is about to write lastAppliedAt as
 	// now, so the health requeue counts from now: it is the floor.
-	v := judgeHealth(ctx, appliedReader(effectiveSA, applyClient, params.APIReader, params.Client), newEntries)
+	v := judgeHealth(ctx, reader, newEntries)
 	applyHealth(&mi, v)
 	now := metav1.Now()
 	return ctrl.Result{RequeueAfter: instanceRequeue(healthRequeue(v, &now, now.Time), params.ReconcileInterval)}, nil
@@ -1544,17 +1559,19 @@ func patchIdentityStatus(ctx context.Context, patcher *patch.SerialPatcher, mi *
 }
 
 // applyInstance is the apply phase of a ModuleInstance: it stores a changed
-// identity in the status, and applies only when that write succeeded.
+// identity and the record of the apply in the status, and applies only when
+// that write succeeded.
 func applyInstance(
 	ctx context.Context,
 	patcher *patch.SerialPatcher,
 	mi *releasesv1alpha1.ModuleInstance,
 	identities identityPlan,
+	record func() bool,
 	rm *fluxssa.ResourceManager,
 	resources []*unstructured.Unstructured,
 	opts apply.ApplyOptions,
 ) (*apply.ApplyResult, error) {
-	if err := identities.store(&mi.Status.InstanceUUID, &mi.Status.PreviousInstanceUUID,
+	if err := identities.store(&mi.Status.InstanceUUID, &mi.Status.PreviousInstanceUUID, record(),
 		func() error { return patchIdentityStatus(ctx, patcher, mi) }); err != nil {
 		return nil, err
 	}
@@ -1845,7 +1862,8 @@ func reportResume(ctx context.Context, recorder events.EventRecorder, mi *releas
 // the conditions of renderSkip.maySkip. It logs the skip.
 func instanceRenderSkippable(ctx context.Context, params *ModuleInstanceParams, mi *releasesv1alpha1.ModuleInstance) bool {
 	if params.DriftRenderInterval <= 0 || mi.Status.LastAppliedInputs == nil ||
-		mi.Annotations[releasesv1alpha1.AnnotationReconcileRequestedAt] != mi.Status.LastHandledReconcileAt {
+		mi.Annotations[releasesv1alpha1.AnnotationReconcileRequestedAt] != mi.Status.LastHandledReconcileAt ||
+		lastApplyOfInstance(&mi.Status).unfinished() {
 		return false
 	}
 	key := func() status.RenderInputKey {

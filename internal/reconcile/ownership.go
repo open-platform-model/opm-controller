@@ -60,6 +60,8 @@ type guardedApply struct {
 // change, which another record can render, and never the list a prune judges
 // with.
 //
+// unfinished is [apply.GuardInput.Unfinished].
+//
 // identityErr is the error of building the client that applies. When it is
 // set there is no reader and no guard runs: the caller reports the error and
 // writes nothing.
@@ -71,13 +73,14 @@ func guardApply(
 	inventory []releasesv1alpha1.InventoryEntry,
 	identity string,
 	adoptedAtStart int,
+	unfinished bool,
 ) guardedApply {
 	unjudged := guardedApply{allowed: applyList, adopted: adoptedAtStart}
 	if identityErr != nil {
 		return unjudged
 	}
 	result, err := apply.Guard(ctx, reader, apply.GuardInput{
-		Resources: applyList, Inventory: inventory, Identity: identity,
+		Resources: applyList, Inventory: inventory, Identity: identity, Unfinished: unfinished,
 	})
 	if err != nil {
 		unjudged.err = err

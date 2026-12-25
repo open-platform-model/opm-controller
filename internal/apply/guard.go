@@ -29,6 +29,11 @@ type GuardInput struct {
 	// unsettled change, which another record can render, and never empty
 	// when there is an object to judge: Guard then returns ErrNoIdentity.
 	Identity string
+
+	// Unfinished says that the inventory also lists what an apply that did not
+	// succeed was about to write. An entry then proves nothing by itself: it
+	// counts only for a live object that an OPM runtime manages.
+	Unfinished bool
 }
 
 // Judged is one object the apply verdict did not allow, with the library's
@@ -146,6 +151,9 @@ func Guard(ctx context.Context, c client.Reader, in GuardInput) (*GuardResult, e
 		}
 
 		_, inInventory := inventoried[key{obj.Group, obj.Kind, obj.Namespace, obj.Name}]
+		if in.Unfinished && live != nil && !labels.IsOPMManagedBy(live.GetLabels()[labels.ManagedBy]) {
+			inInventory = false
+		}
 		verdict := ownership.CanApply(ownership.ApplyInput{
 			Object:       obj,
 			Live:         live,

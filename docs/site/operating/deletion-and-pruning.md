@@ -28,7 +28,7 @@ Check against: cli/internal/cmd/instance/delete.go, opm-controller/internal/reco
 
 ### The inventory is the only record
 
-<!-- `status.inventory` on the ModuleInstance holds one entry per applied object: group, kind, namespace, name, `v` (API version) and component, plus revision, digest and count. Both managers write the same shape. The CLI writes it after each successful apply. The controller writes it only after a fully successful reconcile. Every delete and prune reads this list and nothing else.
+<!-- `status.inventory` on the ModuleInstance holds one entry per applied object: group, kind, namespace, name, `v` (API version) and component, plus revision, digest and count. Both managers write the same shape. The CLI writes it after each successful apply. The controller adds what it is about to apply before the first write, and makes the list the render after a fully successful reconcile. Every delete and prune reads this list and nothing else.
 
 Check against: opm-controller/api/v1alpha1/common_types.go, opm-controller/adr/002-authoritative-inventory-model.md, cli/internal/workflow/apply/apply.go -->
 
@@ -93,6 +93,17 @@ One more case needs no ServiceAccount: an inventory that holds only PersistentVo
 > Earlier controller releases sent each delete with the default propagation of its kind, in inventory order, and removed the finalizer as soon as the deletes were accepted. What you notice now: a deleted resource with dependents stays `Terminating` until they are gone; a ModuleInstance or ModulePackage with `spec.prune: true` stays `Terminating` until its resources are gone, at least about a second; a resource that cannot terminate holds the instance, and after 10 minutes the reason is `DeletionBlocked`; an instance whose inventory holds only kept PersistentVolumeClaims is deleted even when its ServiceAccount is missing, where it stalled with `DeletionSAMissing` before. No field, flag or RBAC rule changed.
 
 <!-- Check against: opm-controller/internal/reconcile/deletion.go, opm-controller/internal/apply/deletion.go, opm-controller/internal/status/deletion.go, opm-controller/openspec/specs/finalizer-and-deletion/spec.md, library/opm/k8s/lifecycle -->
+
+### When an apply fails halfway
+
+Before its first write the controller records the apply in the status of the ModuleInstance or ModulePackage: it sets `status.applyStartedAt` and adds every object it is about to apply to `status.inventory`. When the apply and the prune have succeeded, the inventory is the render again and `status.applyStartedAt` is gone.
+
+While `status.applyStartedAt` is set, the apply is not finished, and two things hold:
+
+- **The controller applies the whole render at every attempt.** This also holds when you go back to the last version that worked, so the cluster ends with that version and not with a mix of both.
+- **The inventory lists what can exist.** After a failed attempt the controller removes the objects that do not exist. So a delete with `spec.prune: true`, and the prune of the next successful apply, also remove what a failed version created.
+
+If the controller is stopped during an apply, the record stays and the next attempt applies everything. Until then the inventory can name an object that was never created. An entry of an unfinished apply does not let the controller write over an object that OPM does not manage.
 
 ### PersistentVolumeClaims are kept
 

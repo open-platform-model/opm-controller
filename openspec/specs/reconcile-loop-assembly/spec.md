@@ -35,7 +35,7 @@ The reconciler MUST skip reconciliation when `spec.suspend` is true.
 - **THEN** the controller sets condition reason `Suspended` and returns without requeue
 
 ### Requirement: No-op detection
-The reconciler MUST detect no-op reconciliations and skip apply/prune when nothing changed. A reconcile is a no-op only when every digest matches, no restorable rendered object is missing from the cluster (`drift-detection`, "A missing object is restored"), no rendered object that the apply verdict allows exists outside `status.inventory` ("An allowed object outside the inventory is taken in"), and no managed-by label has to be updated (`module-instance-ownership`).
+The reconciler MUST detect no-op reconciliations and skip apply/prune when nothing changed. A reconcile is a no-op only when no apply is unfinished, every digest matches, no restorable rendered object is missing from the cluster (`drift-detection`, "A missing object is restored"), no rendered object that the apply verdict allows exists outside `status.inventory` ("An allowed object outside the inventory is taken in"), and no managed-by label has to be updated (`module-instance-ownership`).
 
 #### Scenario: All digests match
 - **WHEN** source, config, render, and inventory digests all match the last applied values
@@ -47,6 +47,11 @@ The reconciler MUST detect no-op reconciliations and skip apply/prune when nothi
 #### Scenario: All digests match and an object is missing
 - **WHEN** all four digests match the last applied values and a restorable rendered object does not exist on the cluster
 - **THEN** the controller applies the missing object, prunes nothing, and records a history entry
+
+#### Scenario: A rollback after a failed apply
+- **GIVEN** a ModuleInstance whose apply of a new version failed after it wrote some objects
+- **WHEN** the spec goes back to the last applied version, so that every digest matches the last applied values
+- **THEN** the whole render is applied, and what only the failed version created is pruned when `spec.prune` is true
 
 ### Requirement: Outcome classification
 The reconciler MUST classify each reconcile attempt as one of: `NoOp`, `Applied`, `AppliedAndPruned`, `FailedTransient`, `FailedStalled`.
@@ -152,7 +157,7 @@ When a rendered object exists, is not in `status.inventory`, and the apply verdi
 - **THEN** the claim is applied and listed in `status.inventory`
 
 ### Requirement: Every reconcile attempt ends with a status patch
-The reconciler MUST patch `ModuleRelease.status` at the end of every reconcile attempt, including `NoOp`. On meaningful outcomes (`Applied`, `AppliedAndPruned`, `FailedTransient`, `FailedStalled`), the patch SHALL update conditions, `lastAttempted*`, `lastApplied*` (on success), `inventory` (on success), history, failure counters, and `nextRetryAt`.
+The reconciler MUST patch `ModuleRelease.status` at the end of every reconcile attempt, including `NoOp`. On meaningful outcomes (`Applied`, `AppliedAndPruned`, `FailedTransient`, `FailedStalled`), the patch SHALL update conditions, `lastAttempted*`, `lastApplied*` (on success), `inventory` (on success, and before and after an apply as "The inventory lists what can exist" says), history, failure counters, and `nextRetryAt`.
 
 #### Scenario: Status updated on failure
 - **WHEN** a phase fails
@@ -245,13 +250,6 @@ Storm safety SHALL be provided by `WithEventFilter(predicate.GenerationChangedPr
 - **THEN** the resulting watch event is filtered by `GenerationChangedPredicate`
 - **AND** no follow-up reconcile is queued from the status patch alone
 
-### Requirement: The inventory is replaced only after a full success
-The `status.inventory` MUST only be replaced after a fully successful apply (and prune, if enabled). Two narrower writes are allowed. (Requirement: An expired Job entry leaves the inventory) (Requirement: An entry the apply verdict refuses as adopted-elsewhere leaves the inventory)
-
-#### Scenario: Partial failure preserves inventory
-- **WHEN** apply succeeds but prune fails
-- **THEN** `status.inventory` remains at the previous successful value
-
 ### Requirement: An expired Job entry leaves the inventory
 A ModuleInstance reconcile whose digests are unchanged MUST remove the entries of expired Jobs (`drift-detection`, "An expired Job leaves the inventory") from `status.inventory.entries`, on a `NoOp`, on a restore and on an apply that updates the managed-by label.
 
@@ -277,7 +275,7 @@ A reconcile that renders MUST leave out of the inventory it records, on a `NoOp`
 - **THEN** `status.inventory.digest` is still the digest of the rendered set, not the digest of the entries listed
 
 ### Requirement: A refused or failed reconcile keeps the inventory
-A reconcile that is refused by the apply verdict, or that fails, MUST NOT change `status.inventory`.
+A reconcile that is refused by the apply verdict, or that fails before the record of an apply, MUST NOT change `status.inventory`. An apply or prune that fails changes it only as "The inventory lists what can exist" says.
 
 #### Scenario: A refused reconcile keeps the inventory
 - **WHEN** the apply verdict refuses a reconcile
@@ -634,3 +632,28 @@ When the claim check holds a render (capability `registration-removal-guard`), t
 #### Scenario: A render that is not held behaves as before
 - **WHEN** a render holds no claim
 - **THEN** apply, inventory, prune and the reported outcome are unaffected by the check
+
+### Requirement: An apply is recorded before its first write
+Before the first write of an apply of the whole render, the reconciler MUST store in one status write `status.applyStartedAt` and, in `status.inventory`, the union of the entries it held and the objects about to be applied. It MUST send no apply when that write fails. `status.applyStartedAt` MUST be cleared only by a reconcile whose apply and prune succeeded. A restore of missing objects records its objects and sets no mark. A reconcile that applies nothing writes neither.
+
+#### Scenario: The controller stops during an apply
+- **GIVEN** a controller that stops after it stored the record
+- **WHEN** the next controller reconciles the object
+- **THEN** it applies the whole render, also when every digest matches, and clears `status.applyStartedAt`
+
+#### Scenario: A failed apply of an earlier controller
+- **GIVEN** a status without `applyStartedAt` whose apply or prune failure counter is above zero and whose attempted render digest is not the applied one
+- **WHEN** the controller reconciles
+- **THEN** it treats the apply as unfinished
+
+### Requirement: The inventory lists what can exist
+After a successful apply (and prune, if enabled) `status.inventory` MUST list the rendered set. After an apply or prune that failed, it MUST keep the union stored before the apply, without the entries of objects that a read as the applying identity answers with NotFound or with a kind that is not served, and without the added entries of objects that no OPM runtime manages. An entry that cannot be read MUST stay.
+
+#### Scenario: Partial failure keeps what was created
+- **WHEN** an apply creates one object and is refused for another
+- **THEN** `status.inventory` lists the first and not the second
+- **AND** a delete of the object with `spec.prune: true` deletes the first
+
+#### Scenario: The prune fails
+- **WHEN** apply succeeds but prune fails
+- **THEN** `status.inventory` lists the new objects and the stale objects that still exist

@@ -122,6 +122,14 @@ type ModulePackageStatus struct {
 	// +optional
 	PreviousInstanceUUID string `json:"previousInstanceUUID,omitempty"`
 
+	// applyStartedAt is set before the first write of an apply and cleared
+	// when an apply and its prune have succeeded. While it is set the cluster
+	// may hold a mix of two renders: status.inventory lists what can exist, and
+	// every reconcile applies the whole render, also one that equals the last
+	// successful render.
+	// +optional
+	ApplyStartedAt *metav1.Time `json:"applyStartedAt,omitempty"`
+
 	// conditions represent the current state of the ModulePackage resource.
 	// Ready reports whether the controller applied the last render. Healthy
 	// reports whether the applied objects have rolled out: True once every

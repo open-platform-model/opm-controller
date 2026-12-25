@@ -271,6 +271,7 @@ func ReconcileModulePackage(
 			// The apply and the prune succeeded: no object of the earlier
 			// identity is left to judge. The only place that clears it.
 			pkg.Status.PreviousInstanceUUID = ""
+			pkg.Status.ApplyStartedAt = nil
 			digests.Inventory = pkg.Status.Inventory.Digest
 
 			status.RecordModulePackageHistory(&pkg.Status, status.NewSuccessEntry(reconcileAction, "complete", digests, int64(len(newEntries))))
@@ -376,8 +377,9 @@ func ReconcileModulePackage(
 		Render:    pkg.Status.LastAppliedRenderDigest,
 		Inventory: inventoryDigestModulePackage(pkg.Status.Inventory),
 	}
-	// An identity change that is not settled is never a NoOp.
-	digestsUnchanged := identities.keepsNoOp(status.IsNoOp(digests, lastApplied))
+	// An identity change that is not settled is never a NoOp, and neither is a
+	// reconcile after an apply that did not succeed.
+	digestsUnchanged := lastApplyOfPackage(&pkg.Status).keepsNoOp(identities.keepsNoOp(status.IsNoOp(digests, lastApplied)))
 
 	// The apply guard (enhancement 0012), before the no-op decision and before
 	// the first write: a package has no drift check to carry a verdict that
@@ -515,7 +517,8 @@ func packageRenderSkippable(
 	conditions []metav1.Condition,
 	sourceDigest string,
 ) bool {
-	if params.DriftRenderInterval <= 0 || pkg.Status.LastAppliedInputs == nil {
+	if params.DriftRenderInterval <= 0 || pkg.Status.LastAppliedInputs == nil ||
+		lastApplyOfPackage(&pkg.Status).unfinished() {
 		return false
 	}
 	// A ServiceAccount that is gone ends the skip: the render's reconcile
@@ -832,13 +835,18 @@ func applyAndPruneModulePackage(
 
 	applyRM, applyClient := guarded.rm, guarded.client
 
-	// A changed identity is stored before the first write of the apply: no
-	// apply without the record.
-	if err := identities.store(&pkg.Status.InstanceUUID, &pkg.Status.PreviousInstanceUUID,
+	// A changed identity and the record of the apply are stored before its
+	// first write: no apply without the record.
+	recorded := recordApply(&pkg.Status.Inventory, &pkg.Status.ApplyStartedAt,
+		withoutEntries(converted.entries, judgedObjects(guard.letGo)), true)
+	if err := identities.store(&pkg.Status.InstanceUUID, &pkg.Status.PreviousInstanceUUID, recorded,
 		func() error { return patchModulePackageIdentityStatus(ctx, patcher, pkg) }); err != nil {
 		status.MarkNotReady(pkg, status.ApplyFailedReason, "%s", err)
 		return nil, &phaseFail{FailedTransient, err.Error(), modulePackageBackoff(pkg)}
 	}
+
+	sa, _ := resolveEffectiveSA(pkg.Spec.ServiceAccountName, params.DefaultServiceAccount)
+	reader := appliedReader(sa, applyClient, params.APIReader, params.Client)
 
 	// Apply.
 	phases.applyRan = true
@@ -849,6 +857,7 @@ func applyAndPruneModulePackage(
 	})
 	if err != nil {
 		phases.applyFailed = true
+		dropAbsent(ctx, reader, &pkg.Status.Inventory, previousEntries)
 		reason, msg := status.ApplyFailedReason, err.Error()
 		if note, kept := claimConflictNote(err); kept {
 			reason, msg = status.ClaimConflictReason, note
@@ -876,6 +885,7 @@ func applyAndPruneModulePackage(
 			apply.PruneOptions{DeleteData: pkg.Spec.DataPolicy.DeletesClaims()})
 		if pruneErr != nil {
 			phases.pruneFailed = true
+			dropAbsent(ctx, reader, &pkg.Status.Inventory, previousEntries)
 			params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.PruneFailedReason, "Prune", "%s", pruneErr)
 			status.MarkNotReady(pkg, status.PruneFailedReason, "%s", pruneErr)
 			return nil, &phaseFail{FailedTransient, pruneErr.Error(), modulePackageBackoff(pkg)}
@@ -889,8 +899,6 @@ func applyAndPruneModulePackage(
 		outcome = pruneOutcome(pruneResult)
 	}
 
-	sa, _ := resolveEffectiveSA(pkg.Spec.ServiceAccountName, params.DefaultServiceAccount)
-	reader := appliedReader(sa, applyClient, params.APIReader, params.Client)
 	// An object another instance adopted is in no inventory this package
 	// records (enhancement 0012); it stays in the cluster.
 	entries := withoutEntries(converted.entries, judgedObjects(guard.letGo))
@@ -947,7 +955,8 @@ func guardModulePackageApply(
 	}
 	sa, _ := resolveEffectiveSA(pkg.Spec.ServiceAccountName, params.DefaultServiceAccount)
 	guard := guardApply(ctx, nil, appliedReader(sa, applyClient, params.APIReader, params.Client),
-		resources, inventoryEntries(pkg.Status.Inventory), identity, adoptedAtStart)
+		resources, inventoryEntries(pkg.Status.Inventory), identity, adoptedAtStart,
+		pkg.Status.ApplyStartedAt != nil)
 
 	if guard.err != nil {
 		phases.applyRan, phases.applyFailed = true, true
