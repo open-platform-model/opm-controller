@@ -86,11 +86,10 @@ type ModuleInstanceParams struct {
 	// events are emitted on transition only. Nil emits every non-empty set.
 	Warnings *WarningTracker
 
-	// PlatformHeld reports whether the platform store holds a platform now.
-	// A render that found none, while the store has one by then, lost a race
-	// with the Platform reconciler and is retried soon. Nil never retries
-	// sooner than the backoff.
-	PlatformHeld func() bool
+	// AwaitPlatform is called only after a render that found no platform. It
+	// records that the object waits for the platform to be built, and reports
+	// whether the store holds one now. Nil without a store.
+	AwaitPlatform func() bool
 
 	// ControllerVersion and LibraryVersion are the running controller's
 	// version.Full() and version.Library(), parts of the render input key.
@@ -498,7 +497,7 @@ func ReconcileModuleInstance(
 		// registry may answer a minute later. Stalled render/resolution
 		// errors, an acquisition failure the library did not classify among
 		// them, keep the long recheck.
-		retryAfter = renderRetry(outcome, &mi, err, params.PlatformHeld)
+		retryAfter = renderRetry(outcome, &mi, err, params.AwaitPlatform)
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
 

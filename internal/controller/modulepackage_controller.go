@@ -112,6 +112,9 @@ type ModulePackageReconciler struct {
 	// warnings remembers each package's last render warnings so RenderWarning
 	// events are emitted on transition only (enhancement 0019).
 	warnings opmreconcile.WarningTracker
+
+	// waiters are the objects that wait for the platform to be built.
+	waiters platformWaiters
 }
 
 // +kubebuilder:rbac:groups=opmodel.dev,resources=modulepackages,verbs=get;list;watch;create;update;patch;delete
@@ -143,7 +146,7 @@ func (r *ModulePackageReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		Warnings:              &r.warnings,
 		ControllerVersion:     r.ControllerVersion,
 		LibraryVersion:        r.LibraryVersion,
-		PlatformHeld:          platformHeld(r.PlatformStore),
+		AwaitPlatform:         awaitPlatform(r.PlatformStore, &r.waiters, req),
 		DriftRenderInterval:   r.DriftRenderInterval,
 	}, req)
 }
@@ -215,7 +218,7 @@ func (r *ModulePackageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	}
 
 	if r.PlatformStore != nil {
-		b = b.WatchesRawSource(platformBuilt(r.PlatformStore.Subscribe(), r.waitingForPlatform))
+		b = b.WatchesRawSource(platformBuilt(r.PlatformStore.Subscribe(), &r.waiters, r.waitingForPlatform))
 	}
 
 	return b.

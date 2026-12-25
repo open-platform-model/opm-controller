@@ -38,8 +38,8 @@ const DefaultModulePackageInterval = 5 * time.Minute
 
 // ModulePackageParams holds the dependencies for the ModulePackage reconcile loop.
 type ModulePackageParams struct {
-	// PlatformHeld is ModuleInstanceParams.PlatformHeld.
-	PlatformHeld func() bool
+	// AwaitPlatform is ModuleInstanceParams.AwaitPlatform.
+	AwaitPlatform func() bool
 
 	Client client.Client
 	// APIReader is an uncached reader used for one-off reads (e.g. ServiceAccount
@@ -779,7 +779,7 @@ func renderModulePackage(
 			status.MarkNotReady(pkg, status.PlatformNotReadyReason, "%s", err)
 			params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.PlatformNotReadyReason, "Render", "%s", err)
 			retry := interval
-			if builtMeanwhile(err, params.PlatformHeld) {
+			if builtMeanwhile(err, params.AwaitPlatform) {
 				retry = min(interval, BackoffBaseDelay)
 			}
 			return nil, &phaseFail{FailedTransient, err.Error(), retry}, nil
