@@ -51,7 +51,6 @@ var _ = Describe("What wakes a waiting ModulePackage", func() {
 			Controller:             config.Controller{SkipNameValidation: &skipNameValidation},
 		})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(sourcev1.AddToScheme(mgr.GetScheme())).To(Succeed())
 		Expect((&ModulePackageReconciler{
 			Client:          mgr.GetClient(),
 			APIReader:       mgr.GetAPIReader(),

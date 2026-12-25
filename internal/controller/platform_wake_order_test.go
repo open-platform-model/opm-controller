@@ -220,7 +220,6 @@ var _ = Describe("An object marked as waiting while the platform is built", func
 		DeferCleanup(remove, pkg)
 
 		mgr := startManager()
-		Expect(sourcev1.AddToScheme(mgr.GetScheme())).To(Succeed())
 		store := platformstore.NewStore()
 		c := &fillBeforeMark{Client: mgr.GetClient(), store: store, listed: make(chan struct{})}
 		Expect((&ModulePackageReconciler{
