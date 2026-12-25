@@ -261,11 +261,17 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 ### Controller 1.2.0
 
+**A refused registry names the next step.** When a registry refuses access, or can be refusing it, the message names the value `registryAuth.secretName` of the controller module.
+
 **Messages and `kubectl get` changed.** Condition and event messages are reworded; reasons and condition types are the same. A script that matches a message text needs a check. `kubectl get` shows `Reason` and `Age` for all four kinds, and the message with `-o wide`. The columns that were there before keep their places.
 
 **Two inputs that never worked are now refused.** A new `spec.registry` key of the Platform needs its major version, for example `opmodel.dev/catalogs/opm@v4`. A new ModuleInstance name has at most 63 characters of lowercase letters, digits and hyphens. Objects that exist already stay as they are. Check the manifests that you keep in Git.
 
+The same holds for a Platform that has a registry key without a major and no status at all: it refuses label edits until the running controller has written its status, which it does by itself.
+
 One case needs a step. A ModuleInstance with such a name that has no status at all, for example one created while no controller ran, refuses edits to its labels and finalizers. It never worked: delete it and create it again with a valid name.
+
+**A failed render names your own fields.** `Ready` and its event now show one line for each problem, for example `spec.values.mesage: the module has no field "mesage", did you mean "message"?`. The reasons are the same. The message no longer holds positions in `spec.values`, and it shows at most 20 problems. The value of a field that the module marks as secret is never part of it. A failed registry request names the module; the registry's own answer is in the controller's debug log.
 
 **A refused provider claim shows on the instance.** Look for the condition `ProviderClaimAccepted`. The instance stays `Ready`.
 
