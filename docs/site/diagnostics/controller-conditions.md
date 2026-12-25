@@ -116,4 +116,6 @@ A failed render of a ModuleInstance or a ModulePackage has one line for each pro
 | `spec.values.host: missing value: this field is required` | Set the field. |
 | `spec.values.password: got a string, want a group of fields` | Write the fields of the group under it, not one value. |
 | `components.web: needs the resource "..." of the catalog "...", and nothing on this platform renders it` | Add or enable the catalog or provider that renders it. |
-| `spec.module: example.com/app@v0.1.0 is not in the registry` | Fix `spec.module`, or publish the module. |
+| `spec.module: example.com/app@v0.1.0 is not in the registry, or access to it is refused` | Fix `spec.module` or publish the module. If the registry needs a login, set `registryAuth.secretName` on the controller module. |
+| `spec.module: the registry refused access to example.com/app@v0.1.0` | Give the controller a login: set `registryAuth.secretName` on the controller module. |
+| `spec.module: the registry limits the number of requests, so ...: try again later` | Wait. The controller retries. |

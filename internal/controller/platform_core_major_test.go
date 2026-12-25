@@ -66,7 +66,7 @@ var _ = Describe("Platform Controller core major refusal", func() {
 	// reconciler routes the error of AcquirePlatformFromDir: the reason and
 	// the message from platformBuildRefusal, the whole error to failReconcile.
 	refuseBuild := func(r *PlatformReconciler, plat *releasesv1alpha1.Platform, buildErr error) ctrl.Result {
-		reason, msg := platformBuildRefusal(buildErr, "/srv/generated")
+		reason, msg := platformBuildRefusal(ctx, buildErr, "/srv/generated")
 		res, err := r.failReconcile(ctx, freshPatcher(plat), plat, reason, buildErr, msg)
 		Expect(err).NotTo(HaveOccurred())
 		return res
@@ -78,7 +78,7 @@ var _ = Describe("Platform Controller core major refusal", func() {
 			// Fails when: a bare CoreMajorMismatchError is reported as BuildFailed, or its message carries the building platform module prefix.
 			built := mismatch("4.8.0", nil)
 
-			reason, msg := platformBuildRefusal(built, "/srv/generated")
+			reason, msg := platformBuildRefusal(ctx, built, "/srv/generated")
 
 			Expect(reason).To(Equal("CoreMajorMismatch"))
 			Expect(msg).To(Equal(built.Error()))
@@ -94,7 +94,7 @@ var _ = Describe("Platform Controller core major refusal", func() {
 			built := mismatch("4.8.0", nil)
 			wrapped := fmt.Errorf("Kernel.AcquirePlatformFromDir: %w", built)
 
-			reason, msg := platformBuildRefusal(wrapped, "/srv/generated")
+			reason, msg := platformBuildRefusal(ctx, wrapped, "/srv/generated")
 
 			Expect(reason).To(Equal("CoreMajorMismatch"))
 			Expect(msg).To(Equal(built.Error()))
@@ -107,7 +107,7 @@ var _ = Describe("Platform Controller core major refusal", func() {
 			// Fails when: a mismatch with a Cause is reported as BuildFailed, because the cause is taken for another build failure, or the build error is dropped from the message.
 			built := mismatch("4.8.0", errors.New(buildError))
 
-			reason, msg := platformBuildRefusal(built, "/srv/generated")
+			reason, msg := platformBuildRefusal(ctx, built, "/srv/generated")
 
 			Expect(reason).To(Equal("CoreMajorMismatch"))
 			Expect(msg).To(HaveSuffix(buildError))
@@ -120,7 +120,7 @@ var _ = Describe("Platform Controller core major refusal", func() {
 			// Fails when: the mismatch is found only at the top of the chain, so a wrapped one with a cause turns into BuildFailed.
 			wrapped := fmt.Errorf("acquiring platform: %w", mismatch("4.8.0", errors.New(buildError)))
 
-			reason, msg := platformBuildRefusal(wrapped, "/srv/generated")
+			reason, msg := platformBuildRefusal(ctx, wrapped, "/srv/generated")
 
 			Expect(reason).To(Equal("CoreMajorMismatch"))
 			Expect(msg).To(HaveSuffix(buildError))
@@ -130,7 +130,7 @@ var _ = Describe("Platform Controller core major refusal", func() {
 		It("gives BuildFailed with the prefix for a build error that holds no mismatch", func() {
 			// Scenario: Another build failure keeps BuildFailed
 			// Fails when: an error that holds no CoreMajorMismatchError gets another reason, or loses the building platform module prefix.
-			reason, msg := platformBuildRefusal(errors.New(buildError), "/srv/generated")
+			reason, msg := platformBuildRefusal(ctx, errors.New(buildError), "/srv/generated")
 
 			Expect(reason).To(Equal("BuildFailed"))
 			Expect(msg).To(Equal("building platform module: " + buildError))
@@ -141,7 +141,7 @@ var _ = Describe("Platform Controller core major refusal", func() {
 			// Fails when: the mismatch is detected from the error text and not from its type, so a plain error that names a core major is refused as CoreMajorMismatch.
 			plain := fmt.Errorf("loading: %w", errors.New("catalog module "+catalog+" is built on "+catalogCore))
 
-			reason, msg := platformBuildRefusal(plain, "/srv/generated")
+			reason, msg := platformBuildRefusal(ctx, plain, "/srv/generated")
 
 			Expect(reason).To(Equal("BuildFailed"))
 			Expect(msg).To(HavePrefix("building platform module: "))
@@ -149,7 +149,7 @@ var _ = Describe("Platform Controller core major refusal", func() {
 	})
 
 	It("names no directory of the generated module", func() {
-		_, msg := platformBuildRefusal(errors.New("building platform package from /srv/generated/g1: "+buildError), "/srv/generated/g1")
+		_, msg := platformBuildRefusal(ctx, errors.New("building platform package from /srv/generated/g1: "+buildError), "/srv/generated/g1")
 
 		Expect(msg).To(Equal("building platform module: building platform package from .: " + buildError))
 	})
