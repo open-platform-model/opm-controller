@@ -617,6 +617,14 @@ type phaseFail struct {
 	retryAfter time.Duration
 }
 
+// sourceRetry is when a source or a download that failed is tried again: on
+// the backoff, and no later than the package's interval. A source that
+// recovers wakes the package as well; a download that failed changes nothing
+// that is watched.
+func sourceRetry(pkg *releasesv1alpha1.ModulePackage, interval time.Duration) time.Duration {
+	return min(modulePackageBackoff(pkg), interval)
+}
+
 func resolveModulePackageSource(
 	ctx context.Context,
 	params *ModulePackageParams,
@@ -635,7 +643,7 @@ func resolveModulePackageSource(
 		return nil, &phaseFail{FailedStalled, err.Error(), StalledRecheckInterval}
 	}
 	status.MarkNotReady(pkg, reason, "%s", err)
-	return nil, &phaseFail{FailedTransient, err.Error(), interval}
+	return nil, &phaseFail{FailedTransient, err.Error(), sourceRetry(pkg, interval)}
 }
 
 func fetchModulePackageArtifact(
@@ -648,7 +656,7 @@ func fetchModulePackageArtifact(
 	extractDir, err := os.MkdirTemp("", "opm-modulepackage-artifact-*")
 	if err != nil {
 		status.MarkNotReady(pkg, status.FetchFailedReason, "creating temp dir: %s", err)
-		return "", &phaseFail{FailedTransient, err.Error(), interval}
+		return "", &phaseFail{FailedTransient, err.Error(), sourceRetry(pkg, interval)}
 	}
 	fetcher := params.Fetcher
 	if fetcher == nil {
@@ -664,7 +672,7 @@ func fetchModulePackageArtifact(
 		msg := strings.ReplaceAll(err.Error(), extractDir, ".")
 		params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.FetchFailedReason, "Fetch", "%s", msg)
 		status.MarkNotReady(pkg, status.FetchFailedReason, "%s", msg)
-		return "", &phaseFail{FailedTransient, msg, interval}
+		return "", &phaseFail{FailedTransient, msg, sourceRetry(pkg, interval)}
 	}
 	return extractDir, nil
 }
