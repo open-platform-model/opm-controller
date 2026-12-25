@@ -261,17 +261,6 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 ### Controller 1.3.0
 
-**A failed apply is finished, not forgotten.** Before, a rollback after a failed update could report `Ready` `True` while the cluster still ran parts of the failed version, and objects that a failed apply had created stayed after a delete. Now the controller records an apply before it writes, and applies the whole render until one succeeds. See [Deletion and pruning](/docs/operating/deletion-and-pruning/).
-
-- An instance or package whose last apply failed is applied once more after the upgrade. This also restores fields that were changed by hand.
-- `status.inventory` of a failed apply now lists the new objects that exist.
-- A finished Job that the cluster already removed can run once more in one case: its status has no record of it yet (an earlier release wrote the status) and the module or the values changed with the upgrade.
-- Objects that an earlier release forgot are not found again. After a failed update that you rolled back, compare the objects in the namespace with `status.inventory` and remove the leftovers yourself.
-
-`opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too: without the new fields `status.applyStartedAt` and `status.tasks` the controller cannot remember an unfinished apply or which tasks have run.
-
-### Controller 1.3.0
-
 **One instance has one owner.** Before, a ModuleInstance and a ModulePackage, or two ModulePackages, could apply the same instance, and a delete of one removed the app of both. Now a second one is refused with reason `DuplicateOwner`.
 
 - Nothing is deleted by the upgrade, and objects that have two owners today keep both. Look for a `Ready` message that says `Also applied by`. Keep one of the two: set `spec.prune` to `false` on the other, then delete it.
@@ -279,7 +268,16 @@ These versions need a look before you upgrade. Every version that is not listed 
 - If the other owner is managed by the CLI, do not run `opm instance delete` on it. That removes the objects. Use `kubectl delete moduleinstance <name> -n <namespace>`.
 - To move an instance between a ModuleInstance and a ModulePackage, see [Ownership on apply](/docs/operating/ownership-on-apply/).
 
+**A failed apply is finished, not forgotten.** Before, a rollback after a failed update could report `Ready` `True` while the cluster still ran parts of the failed version, and objects that a failed apply had created stayed after a delete. Now the controller records an apply before it writes, and applies the whole render until one succeeds. See [Deletion and pruning](/docs/operating/deletion-and-pruning/).
+
+- An instance or package whose last apply failed is applied once more after the upgrade. This also restores fields that were changed by hand.
+- `status.inventory` of a failed apply now lists the new objects that exist.
+- A finished Job that the cluster already removed can run once more in one case: its status has no record of it yet (an earlier release wrote the status) and the module or the values changed with the upgrade.
+- Objects that an earlier release forgot are not found again. After a failed update that you rolled back, compare the objects in the namespace with `status.inventory` and remove the leftovers yourself.
+
 **A ModulePackage restores missing objects.** Before, an object of a package that was deleted by hand stayed deleted until the source changed. Now the next reconcile creates it again, as for a ModuleInstance. A change to an object that exists is still not reverted. If you delete objects of a package on purpose, set `spec.suspend` to `true` first.
+
+`opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too: without the new fields `status.applyStartedAt` and `status.tasks` the controller cannot remember an unfinished apply or which tasks have run.
 
 ### Controller 1.2.0
 
