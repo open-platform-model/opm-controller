@@ -244,6 +244,9 @@ func TestDeleteCallSitesAreClosed(t *testing.T) {
 	allowed := map[string]int{
 		"internal/apply/deletion.go": 1,
 		"internal/apply/claims.go":   2,
+		// A finished Job whose task changed, with UID and resourceVersion
+		// preconditions.
+		"internal/apply/transitions.go": 1,
 		// The claim of an instance whose namespace is being deleted, with a
 		// UID precondition.
 		"internal/apply/registration.go": 1,
@@ -305,6 +308,9 @@ func TestWriteCallSitesAreClosed(t *testing.T) {
 		"internal/apply/claims.go": 1,
 		// The dry run of the taken-in check: it changes nothing.
 		"internal/apply/takein.go": 1,
+		// The dry run before the first write, and the two writes an apply
+		// cannot do: removing Secret keys and keeping a replica count.
+		"internal/apply/transitions.go": 3,
 		// Status and finalizer patches of the controller's own kinds.
 		"internal/reconcile/moduleinstance.go":                      10,
 		"internal/reconcile/modulepackage.go":                       5,

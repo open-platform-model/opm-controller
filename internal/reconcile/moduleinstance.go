@@ -737,12 +737,20 @@ func ReconcileModuleInstance(
 		written = withoutEntries(written, guard.takenIn)
 		return recordApply(&mi.Status.Inventory, &mi.Status.ApplyStartedAt, written, !restoring)
 	}
-	applyResult, err := applyInstance(ctx, patcher, &mi, identities, record, managerReader(params.APIReader, params.Client), applyRM, applyList,
+	judged := applyContext{
+		reader: reader, client: applyClient, recorder: params.EventRecorder, obj: &mi,
+		identities: append([]string{identities.InstanceUUID}, identities.Prune...),
+		inventory:  previousEntries, takenIn: guard.takenIn,
+		rendered: converted.tasks, recorded: mi.Status.Tasks,
+		sameRender: converted.digest == mi.Status.LastAppliedRenderDigest,
+	}
+	applyResult, err := applyInstance(ctx, patcher, &mi, identities, record, managerReader(params.APIReader, params.Client), judged, applyRM, applyList,
 		apply.ApplyOptions{Force: forcesConflicts(mi.Spec.Rollout), DeleteData: mi.Spec.DataPolicy.DeletesClaims(), TakenIn: guard.pins})
 	if err != nil {
 		phases.applyFailed = true
 		mi.Status.Tasks = appliedTasks(mi.Status.Tasks, converted.tasks, heldTasks(ctx, applyRM, applyList))
-		dropAbsent(ctx, reader, params.Client.RESTMapper(), &mi.Status.Inventory, previousEntries, identities.Prune)
+		dropAbsent(ctx, recordedApplyReader(mi.Status.ApplyStartedAt, reader), params.Client.RESTMapper(),
+			&mi.Status.Inventory, previousEntries, identities.Prune)
 		outcome, errMsg = reportApplyFailure(params.EventRecorder, &mi, err, effectiveSA)
 		retryAfter = retryIntervalFor(outcome, reconcileFailureCount(mi.Status.FailureCounters))
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
@@ -777,7 +785,8 @@ func ReconcileModuleInstance(
 		managerReader(params.APIReader, params.Client), identities.Prune, staleSet, effectiveSA, params.EventRecorder)
 	if retry, msg, failed := pruneFailure(err, reconciled, reconcileFailureCount(mi.Status.FailureCounters)); failed {
 		phases.pruneFailed = true
-		dropAbsent(ctx, reader, params.Client.RESTMapper(), &mi.Status.Inventory, previousEntries, identities.Prune)
+		dropAbsent(ctx, recordedApplyReader(mi.Status.ApplyStartedAt, reader), params.Client.RESTMapper(),
+			&mi.Status.Inventory, previousEntries, identities.Prune)
 		errMsg, retryAfter = msg, retry
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
@@ -1718,17 +1727,26 @@ func applyInstance(
 	identities identityPlan,
 	record func() bool,
 	reader client.Reader,
+	judged applyContext,
 	rm *fluxssa.ResourceManager,
 	resources []*unstructured.Unstructured,
 	opts apply.ApplyOptions,
 ) (*apply.ApplyResult, error) {
+	// Before the record: an apply the API server would refuse writes nothing.
+	plan, err := judged.preflight(ctx, resources, opts.Force)
+	if err != nil {
+		return nil, err
+	}
 	if err := claimIdentity(ctx, reader, instanceRecord(mi), identities.InstanceUUID, func() error {
 		return identities.store(&mi.Status.InstanceUUID, &mi.Status.PreviousInstanceUUID, record(),
 			func() error { return patchIdentityStatus(ctx, patcher, mi) })
 	}); err != nil {
 		return nil, err
 	}
-	return apply.Apply(ctx, rm, resources, opts)
+	if err := judged.execute(ctx, plan); err != nil {
+		return nil, err
+	}
+	return apply.Apply(ctx, rm, plan.Apply, opts)
 }
 
 // reportLeftBehind emits the one LeftBehind event of a prune (action Prune) or

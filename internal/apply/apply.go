@@ -9,9 +9,12 @@ import (
 	"github.com/fluxcd/cli-utils/pkg/object"
 	fluxssa "github.com/fluxcd/pkg/ssa"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
+	"github.com/open-platform-model/library/opm/k8s/labels"
 )
 
 // ApplyResult carries counts of apply outcomes.
@@ -111,6 +114,12 @@ func Apply(
 ) (*ApplyResult, error) {
 	fluxOpts := fluxssa.DefaultApplyOptions()
 	fluxOpts.Force = opts.Force
+	// An object handed from the cli to the controller has both as owners of
+	// its fields, and a field the render drops would stay for the cli's sake.
+	// So the cli's apply becomes the controller's.
+	fluxOpts.Cleanup.FieldManagers = []fluxssa.FieldManager{
+		{Name: labels.ManagedByCLI, ExactMatch: true, OperationType: metav1.ManagedFieldsOperationApply},
+	}
 
 	if len(opts.TakenIn) > 0 {
 		resources = pinTakenIn(resources, opts.TakenIn)

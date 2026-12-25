@@ -885,7 +885,26 @@ func applyAndPruneModulePackage(
 	}
 	resources = withoutObjects(resources, spent)
 	written = withoutEntries(written, spent)
-	err := claimIdentity(ctx, managerReader(params.APIReader, params.Client), packageRecord(pkg), identities.InstanceUUID,
+	sa, _ := resolveEffectiveSA(pkg.Spec.ServiceAccountName, params.DefaultServiceAccount)
+	reader := appliedReader(sa, applyClient, params.APIReader, params.Client)
+
+	// The API server is asked about every object before the first write.
+	judged := applyContext{
+		reader: reader, client: applyClient, recorder: params.EventRecorder, obj: pkg,
+		identities: append([]string{identities.InstanceUUID}, identities.Prune...),
+		inventory:  previousEntries, takenIn: guard.takenIn,
+		rendered: converted.tasks, recorded: pkg.Status.Tasks,
+		sameRender: converted.digest == pkg.Status.LastAppliedRenderDigest,
+	}
+	plan, err := judged.preflight(ctx, resources, forcesConflicts(pkg.Spec.Rollout))
+	if err != nil {
+		phases.applyRan, phases.applyFailed = true, true
+		params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.ApplyFailedReason, "Apply", "%s", err)
+		status.MarkNotReady(pkg, status.ApplyFailedReason, "%s", err)
+		return nil, &phaseFail{FailedTransient, err.Error(), modulePackageBackoff(pkg)}
+	}
+
+	err = claimIdentity(ctx, managerReader(params.APIReader, params.Client), packageRecord(pkg), identities.InstanceUUID,
 		func() error {
 			recorded := recordApply(&pkg.Status.Inventory, &pkg.Status.ApplyStartedAt,
 				withoutEntries(written, guard.takenIn), !restoring)
@@ -902,20 +921,21 @@ func applyAndPruneModulePackage(
 		return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}
 	}
 
-	sa, _ := resolveEffectiveSA(pkg.Spec.ServiceAccountName, params.DefaultServiceAccount)
-	reader := appliedReader(sa, applyClient, params.APIReader, params.Client)
-
 	// Apply.
 	phases.applyRan = true
-	applyResult, err := apply.Apply(ctx, applyRM, resources, apply.ApplyOptions{
-		Force:      forcesConflicts(pkg.Spec.Rollout),
-		DeleteData: pkg.Spec.DataPolicy.DeletesClaims(),
-		TakenIn:    guard.pins,
-	})
+	var applyResult *apply.ApplyResult
+	if err = judged.execute(ctx, plan); err == nil {
+		applyResult, err = apply.Apply(ctx, applyRM, plan.Apply, apply.ApplyOptions{
+			Force:      forcesConflicts(pkg.Spec.Rollout),
+			DeleteData: pkg.Spec.DataPolicy.DeletesClaims(),
+			TakenIn:    guard.pins,
+		})
+	}
 	if err != nil {
 		phases.applyFailed = true
 		pkg.Status.Tasks = appliedTasks(pkg.Status.Tasks, converted.tasks, heldTasks(ctx, applyRM, resources))
-		dropAbsent(ctx, reader, params.Client.RESTMapper(), &pkg.Status.Inventory, previousEntries, identities.Prune)
+		dropAbsent(ctx, recordedApplyReader(pkg.Status.ApplyStartedAt, reader), params.Client.RESTMapper(),
+			&pkg.Status.Inventory, previousEntries, identities.Prune)
 		reason, msg := status.ApplyFailedReason, err.Error()
 		if note, kept := claimConflictNote(err); kept {
 			reason, msg = status.ClaimConflictReason, note
@@ -948,7 +968,8 @@ func applyAndPruneModulePackage(
 		}
 		if pruneErr != nil {
 			phases.pruneFailed = true
-			dropAbsent(ctx, reader, params.Client.RESTMapper(), &pkg.Status.Inventory, previousEntries, identities.Prune)
+			dropAbsent(ctx, recordedApplyReader(pkg.Status.ApplyStartedAt, reader), params.Client.RESTMapper(),
+				&pkg.Status.Inventory, previousEntries, identities.Prune)
 			params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.PruneFailedReason, "Prune", "%s", pruneErr)
 			status.MarkNotReady(pkg, status.PruneFailedReason, "%s", pruneErr)
 			return nil, &phaseFail{FailedTransient, pruneErr.Error(), modulePackageBackoff(pkg)}

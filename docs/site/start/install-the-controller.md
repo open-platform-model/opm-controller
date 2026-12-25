@@ -261,6 +261,12 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 ### Controller 1.3.0
 
+**A finished task that changed is replaced.** Before, the update of a finished Job with another pod template failed, or with `spec.rollout.forceConflicts` the Job was deleted even while it ran. Now a finished Job is deleted and created again, which runs the new task, and a running Job is never touched. Before you upgrade, check which changed tasks of your modules must not run again. See [Ownership on apply](/docs/operating/ownership-on-apply/).
+
+**Removed settings are removed.** A key that the module wrote into a Secret with `stringData` and no longer renders is deleted at the next apply. So is a field that the CLI applied before a hand-over and the module no longer renders. Before the upgrade, check that nothing still reads such a key or field: to keep it, render it again.
+
+**Nothing is written when one object is refused.** The controller asks the API server about every object first. Before, the objects before the refused one stayed applied. An apply now sends one more request for each object.
+
 **One instance has one owner.** Before, a ModuleInstance and a ModulePackage, or two ModulePackages, could apply the same instance, and a delete of one removed the app of both. Now a second one is refused with reason `DuplicateOwner`.
 
 - Nothing is deleted by the upgrade, and objects that have two owners today keep both. Look for a `Ready` message that says `Also applied by`. Keep one of the two: set `spec.prune` to `false` on the other, then delete it.

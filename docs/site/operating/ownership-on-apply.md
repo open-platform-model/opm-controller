@@ -69,6 +69,26 @@ The controller does not delete and create again an object that exists and is not
 | An object someone else creates under a name the instance renders, also a Job with `ttlSecondsAfterFinished` that left the inventory when it expired and was created again by another hand | `exists and is not managed by OPM`, or `belongs to module instance <UUID>` | Delete that object, or annotate it for the instance. |
 | An object that is being deleted | `is being deleted` | Wait, or remove what holds the deletion (a finalizer, a workload that still mounts a claim). The retry applies. |
 
+## What an apply does before it writes
+
+Before its first write the controller sends every object to the API server as a dry run. When the API server refuses one, nothing is written: the object reports `Ready=False` with a message that names every refused object. An object that cannot be judged alone does not stop the apply, for example a custom resource whose definition is in the same apply, or an object in a namespace that the apply creates.
+
+Then it does what an apply cannot do by itself:
+
+- It removes from a Secret the keys that the module wrote with `stringData` and no longer renders. An event with the reason `SecretKeysRemoved` names the keys.
+- It keeps the replica count of a Deployment or StatefulSet that stops rendering `replicas`, so that an autoscaler can take over.
+- It takes over the fields that the CLI applied, so that a field the module no longer renders is removed after a hand-over.
+
+## A task that changed
+
+Kubernetes does not let the pod template of a Job change. When a changed Job meets the old one:
+
+- The old Job has finished: the controller deletes it with its pods and creates the new one. An event with the reason `TaskReplaced` says so.
+- The old Job still runs, is suspended or its state is not clear: the controller does not touch it, writes nothing and says that the task still runs. Wait for it, or delete the Job.
+- The task did not change and the live Job differs, for example because an admission policy changed it: the controller leaves it. It is not run again.
+
+`status.tasks` holds the record that decides whether a task changed. A Job that another instance adopted, or that the apply takes in, is never deleted. `spec.rollout.forceConflicts` does not apply to a Job that the API server refuses to update.
+
 ## One instance, one owner
 
 The identity of an instance is made of its module path, name and namespace. So a ModuleInstance and a ModulePackage, or two ModulePackages, can render the same instance. The controller lets only one of them own it: the first that records an apply of it. Another one applies nothing and reports `Ready=False` with the reason `DuplicateOwner`, and the message names the owner. A refused object holds nothing, so you can delete it at any time.

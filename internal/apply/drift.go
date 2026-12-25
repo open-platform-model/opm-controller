@@ -3,10 +3,13 @@ package apply
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	fluxssa "github.com/fluxcd/pkg/ssa"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
+	"github.com/open-platform-model/library/opm/k8s/health"
 )
 
 // DriftedResource identifies a single resource that has drifted from desired state.
@@ -60,6 +63,12 @@ func DetectDrift(
 
 	for _, resource := range resources {
 		entry, _, _, err := rm.Diff(ctx, resource, opts)
+		// A Job whose live copy cannot take the render is left to the apply,
+		// which leaves it, replaces it or refuses it (Preflight). It must
+		// not end the check of every other object.
+		if err != nil && isJob(resource) && strings.Contains(err.Error(), "field is immutable") {
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("dry-run diff for %s/%s %s: %w",
 				resource.GetNamespace(), resource.GetName(), resource.GetKind(), err)
@@ -96,7 +105,7 @@ func DetectDrift(
 func Restorable(missing []*unstructured.Unstructured) []*unstructured.Unstructured {
 	var out []*unstructured.Unstructured
 	for _, obj := range missing {
-		if expiresAfterFinish(obj) {
+		if health.ExpiresAfterFinish(obj) {
 			continue
 		}
 		out = append(out, obj)
@@ -111,20 +120,9 @@ func Restorable(missing []*unstructured.Unstructured) []*unstructured.Unstructur
 func Expired(missing []*unstructured.Unstructured) []*unstructured.Unstructured {
 	var out []*unstructured.Unstructured
 	for _, obj := range missing {
-		if expiresAfterFinish(obj) {
+		if health.ExpiresAfterFinish(obj) {
 			out = append(out, obj)
 		}
 	}
 	return out
-}
-
-// expiresAfterFinish reports whether obj is a batch Job that sets
-// spec.ttlSecondsAfterFinished.
-func expiresAfterFinish(obj *unstructured.Unstructured) bool {
-	gvk := obj.GroupVersionKind()
-	if gvk.Group != "batch" || gvk.Kind != "Job" {
-		return false
-	}
-	_, found, _ := unstructured.NestedFieldNoCopy(obj.Object, "spec", "ttlSecondsAfterFinished")
-	return found
 }
