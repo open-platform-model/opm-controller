@@ -259,6 +259,16 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### Controller 1.5.0
+
+**The delete of a namespace removes more.** When a namespace is deleted and the ServiceAccount of an instance in it is already gone, the controller now removes the objects outside the namespace under the name of that ServiceAccount. It can do so only where a binding still allows that name, for example a `ClusterRoleBinding`. Before, the instance and the namespace stayed. If such objects must stay, set `spec.prune` to `false` on the instance before you delete the namespace.
+
+**A full quota is `ApplyFailed`.** Before, an apply or prune refused by a quota, a LimitRange, a PodSecurity level or an admission webhook could report `ImpersonationFailed`. An alert that watches for that reason no longer sees these cases.
+
+**Some messages name more.** The message of `Drifted` names the objects, and the message of `IdentityChangeUnsettled` names module paths. A script that matches the whole text needs a check.
+
+`opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too: without the new field `status.lastAppliedModulePath` the message of `IdentityChangeUnsettled` names identities only.
+
 ### Controller 1.3.0
 
 **Upgrade the controller before the catalog.** Move the Platform to `opmodel.dev/catalogs/opm` 4.10.1 only when the controller has version 1.3.0 and every `opm` CLI in use has version 1.4.0. That catalog renders `Secret` objects with `data`. An older controller or CLI that applies such a render loses the list of keys that the `Secret` held as `stringData`, and a key that you remove later then stays in the cluster for good.
