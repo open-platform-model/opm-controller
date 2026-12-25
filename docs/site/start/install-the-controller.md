@@ -259,6 +259,14 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### Controller 1.3.0
+
+**A slow module no longer stops the others.** The controller now works on more objects than it renders at once. An instance or package that waits for a render says so with reason `WaitingForRender` and names what is rendered. The number of renders is unchanged, `--max-concurrent-renders` with default 1. More objects are applied at the same time, so memory use and API requests can peak higher.
+
+**An object that may not be read is not `Ready`.** Before, an instance with no rights to its objects, for example one handed over from the CLI without `spec.serviceAccountName`, could stay `Ready` `True` while nothing changed. Now it turns `Ready` `False` and names the setting or the ServiceAccount. An instance that was `Ready` turns only after the refusal is seen twice, at least 30 seconds apart. After the upgrade, check for such instances.
+
+**A Platform that is created again is built again.** `status.packageIdentity` now includes the UID of the Platform, so its value changes with the upgrade. Each instance is rendered once again.
+
 ### Controller 1.2.0
 
 **A refused registry names the next step.** When a registry refuses access, or can be refusing it, the message names the value `registryAuth.secretName` of the controller module.

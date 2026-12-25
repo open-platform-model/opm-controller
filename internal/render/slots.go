@@ -38,6 +38,13 @@ type Slots struct {
 	// second one beside it.
 	mu      sync.Mutex
 	running map[string]struct{}
+	// holders counts the slots each key holds; waiting are the objects that
+	// ask for one, nil when Run blocks without a limit (LimitWaiting). mu
+	// guards both.
+	holders  map[string]int
+	waiting  map[string]*waiter
+	seats    int
+	patience time.Duration
 }
 
 // NewSlots returns a pool of n slots. It panics when n is below 1: a pool of
@@ -47,7 +54,7 @@ func NewSlots(n int) *Slots {
 	if n < 1 {
 		panic(fmt.Sprintf("render.NewSlots: n must be at least 1, got %d", n))
 	}
-	return &Slots{ch: make(chan struct{}, n), running: map[string]struct{}{}}
+	return &Slots{ch: make(chan struct{}, n), running: map[string]struct{}{}, holders: map[string]int{}}
 }
 
 // Acquire blocks until a slot is free or ctx is done, and returns ctx's error
@@ -79,7 +86,8 @@ func (s *Slots) Held() int {
 	return len(s.ch)
 }
 
-// Run takes a slot, calls fn with a context, and gives the slot back when fn
+// Run takes a slot, or returns a *BusyError where waiting is limited
+// (LimitWaiting), calls fn with a context, and gives the slot back when fn
 // returns, also when fn panics: controller-runtime recovers reconcile panics
 // and keeps the worker, and a slot leaked that way would block every later
 // render. fn reports its own result through its closure. key names the
@@ -109,7 +117,7 @@ func (s *Slots) Run(ctx context.Context, key string, timeout time.Duration, fn f
 	if s.isRunning(key) {
 		return ErrRenderStillRunning
 	}
-	release, err := s.Acquire(ctx)
+	release, err := s.acquire(ctx, key)
 	if err != nil {
 		return err
 	}

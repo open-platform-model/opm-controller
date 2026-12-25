@@ -119,7 +119,7 @@ func namedConfigMapResult(name, namespace string) *render.RenderResult {
 }
 
 // The manager-driven proof of --max-concurrent-renders (enhancement 0019, spec
-// library-kernel-runtime "Two renders overlap"): with MaxConcurrentRenders 2
+// library-kernel-runtime "Two renders overlap"): with 2 workers
 // two ModuleInstances render at the same time and both reach Ready. The
 // renderer is a barrier, so the spec fails rather than passes vacuously if
 // the option stops reaching the controller.
@@ -130,7 +130,7 @@ var _ = Describe("Concurrent renders (manager-driven)", func() {
 		instanceB           = "concurrent-mi-00002"
 	)
 
-	It("renders two ModuleInstances at once under MaxConcurrentRenders 2 and both become Ready", func() {
+	It("renders two ModuleInstances at once under 2 workers and both become Ready", func() {
 		mgrCtx, cancelMgr := context.WithCancel(ctx)
 		defer cancelMgr()
 
@@ -152,16 +152,16 @@ var _ = Describe("Concurrent renders (manager-driven)", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		reconciler := &opmcontroller.ModuleInstanceReconciler{
-			ClaimSources:         unusedClaimSources(),
-			Client:               mgr.GetClient(),
-			APIReader:            mgr.GetAPIReader(),
-			Scheme:               mgr.GetScheme(),
-			RestConfig:           cfg,
-			ResourceManager:      apply.NewResourceManager(mgr.GetClient(), "opm-controller"),
-			EventRecorder:        events.NewFakeRecorder(64),
-			Renderer:             newRendezvousRenderer(2, 15*time.Second),
-			MaxConcurrentRenders: 2,
-			RenderSlots:          render.NewSlots(2),
+			ClaimSources:    unusedClaimSources(),
+			Client:          mgr.GetClient(),
+			APIReader:       mgr.GetAPIReader(),
+			Scheme:          mgr.GetScheme(),
+			RestConfig:      cfg,
+			ResourceManager: apply.NewResourceManager(mgr.GetClient(), "opm-controller"),
+			EventRecorder:   events.NewFakeRecorder(64),
+			Renderer:        newRendezvousRenderer(2, 15*time.Second),
+			Workers:         2,
+			RenderSlots:     render.NewSlots(2),
 		}
 		Expect(reconciler.SetupWithManager(mgr)).To(Succeed())
 
@@ -209,7 +209,7 @@ var _ = Describe("Concurrent renders (manager-driven)", func() {
 // The kernel-backed proof that the gate is gone (spec library-kernel-runtime
 // "Two renders overlap", "No kernel gate"): two ModuleInstances of the
 // fixture module reconcile at the same time through one shared Kernel and
-// one generated platform, with MaxConcurrentRenders 2. The barrier holds
+// one generated platform, with 2 workers. The barrier holds
 // both calls until each has arrived, so acquisition, synthesis and the
 // build of the two renders overlap end to end; both reach Ready and apply
 // the ConfigMap their inventory records. One instance per namespace, so the
@@ -225,7 +225,7 @@ var _ = Describe("Concurrent kernel renders (manager-driven, registry-backed)", 
 		namespaceB   = "concurrent-kernel-b"
 	)
 
-	It("renders two ModuleInstances through one Kernel at once under MaxConcurrentRenders 2, both Ready", func() {
+	It("renders two ModuleInstances through one Kernel at once under 2 workers, both Ready", func() {
 		skipIfNoTestRegistry()
 		registry := os.Getenv("CUE_REGISTRY")
 		k := kernel.New(kernel.WithRegistry(registry))
@@ -261,17 +261,17 @@ var _ = Describe("Concurrent kernel renders (manager-driven, registry-backed)", 
 			RuntimeName: labels.ManagedByController,
 		}
 		reconciler := &opmcontroller.ModuleInstanceReconciler{
-			ClaimSources:         unusedClaimSources(),
-			Client:               mgr.GetClient(),
-			APIReader:            mgr.GetAPIReader(),
-			Scheme:               mgr.GetScheme(),
-			RestConfig:           cfg,
-			ResourceManager:      apply.NewResourceManager(mgr.GetClient(), "opm-controller"),
-			EventRecorder:        events.NewFakeRecorder(64),
-			Renderer:             renderer,
-			Kernel:               k,
-			MaxConcurrentRenders: 2,
-			RenderSlots:          render.NewSlots(2),
+			ClaimSources:    unusedClaimSources(),
+			Client:          mgr.GetClient(),
+			APIReader:       mgr.GetAPIReader(),
+			Scheme:          mgr.GetScheme(),
+			RestConfig:      cfg,
+			ResourceManager: apply.NewResourceManager(mgr.GetClient(), "opm-controller"),
+			EventRecorder:   events.NewFakeRecorder(64),
+			Renderer:        renderer,
+			Kernel:          k,
+			Workers:         2,
+			RenderSlots:     render.NewSlots(2),
 		}
 		Expect(reconciler.SetupWithManager(mgr)).To(Succeed())
 

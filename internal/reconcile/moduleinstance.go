@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	fluxssa "github.com/fluxcd/pkg/ssa"
@@ -300,6 +302,8 @@ func ReconcileModuleInstance(
 	}
 
 	// This attempt acts on the request; the deferred commit records it.
+	handledAtStart := mi.Status.LastHandledReconcileAt
+	requested := mi.Annotations[releasesv1alpha1.AnnotationReconcileRequestedAt] != mi.Status.LastHandledReconcileAt
 	mi.Status.LastHandledReconcileAt = mi.Annotations[releasesv1alpha1.AnnotationReconcileRequestedAt]
 
 	// Track digests and outcome across phases for deferred status commit.
@@ -432,6 +436,8 @@ func ReconcileModuleInstance(
 		}
 	}()
 
+	// The conditions as the last attempt left them.
+	conditionsAtStart := slices.Clone(mi.Status.Conditions)
 	// Read before MarkReconciling resets Ready: a refusal that Ready already
 	// carries is not reported by a second event.
 	alreadyUnsettled := readyAlreadyStalledWith(mi.Status.Conditions, status.IdentityChangeUnsettledReason)
@@ -464,22 +470,9 @@ func ReconcileModuleInstance(
 	if waitErr := params.RenderSlots.Run(ctx, renderKey("ModuleInstance", mi.Namespace, mi.Name), params.RenderTimeout, func(renderCtx context.Context) {
 		renderResult, converted, err = renderAndConvertInstance(renderCtx, params.Renderer, convert, inputs)
 	}); waitErr != nil {
-		// A render timeout is classified before anything else, and the
-		// closure's variables are never read: the render may still be
-		// writing them.
-		if msg, ok := renderTimeoutMessage(waitErr, params.RenderTimeout); ok {
-			log.Info("Render timed out", "timeout", params.RenderTimeout.String(), "reason", waitErr.Error())
-			params.EventRecorder.Eventf(&mi, nil, corev1.EventTypeWarning, status.RenderTimedOutReason, "Render", "%s", msg)
-			status.MarkRenderTimedOut(&mi, "%s", msg)
-			status.MarkModuleUnresolved(&mi, status.RenderTimedOutReason, status.ModuleRef(mi.Spec.Module.Path, mi.Spec.Module.Version))
-			outcome, errMsg = FailedTransient, msg
-			retryAfter = retryIntervalFor(outcome, reconcileFailureCount(mi.Status.FailureCounters))
-			return ctrl.Result{RequeueAfter: retryAfter}, nil
-		}
-		// The context ended while waiting for a slot (manager shutdown).
-		// Nothing was rendered, so commit nothing and classify nothing.
-		skipCommit = true
-		return ctrl.Result{}, fmt.Errorf("waiting for a render slot: %w", waitErr)
+		end := instanceWaitFailed(ctx, params, patcher, &mi, waitErr, handledAtStart, conditionsAtStart, requested)
+		outcome, errMsg, retryAfter, skipCommit = end.outcome, end.errMsg, end.retryAfter, end.nothingAttempted
+		return end.result, end.err
 	}
 	if err != nil && !errors.As(err, &convErr) {
 		err = explainRender(ctx, params.Client, err)
@@ -653,6 +646,16 @@ func ReconcileModuleInstance(
 	// One more case with unchanged digests writes: an object of the inventory
 	// whose managed-by label still names another OPM runtime. Then the whole
 	// list is applied, once, because the apply makes the label right.
+	// A NoOp says the cluster holds the render. A reader that is refused
+	// cannot say it: Ready turns False once the refusal is confirmed.
+	if refused := refusedNoOp(isNoOp, guard.err); refused != nil {
+		// Health says at once what cannot be read.
+		applyHealth(&mi, judgeHealthAs(ctx, params, &mi, applyClient, impErr, inventoryEntries(mi.Status.Inventory)))
+		end := endRefusedNoOp(params.EventRecorder, &mi, identities, conditionsAtStart, effectiveSA, refused)
+		outcome, errMsg, retryAfter = end.outcome, end.errMsg, end.retryAfter
+		return ctrl.Result{RequeueAfter: retryAfter}, nil
+	}
+
 	digestsUnchanged := isNoOp
 	expired := expiredJobs(isNoOp, missing)
 	applyList, isNoOp, restoring := planRestore(ctx, isNoOp, guard.updatesManagedBy(phases.driftFailed), missing, guard.takenIn, applyList)
@@ -764,6 +767,79 @@ func ReconcileModuleInstance(
 	return ctrl.Result{RequeueAfter: instanceRequeue(healthRequeue(v, &now, now.Time), params.ReconcileInterval)}, nil
 }
 
+// refusedNoOp returns the guard's error when a reconcile that writes nothing
+// was refused the read of its own objects, and nil otherwise.
+func refusedNoOp(isNoOp bool, guardErr error) error {
+	if isNoOp && isForbidden(guardErr) {
+		return guardErr
+	}
+	return nil
+}
+
+// endRefusedNoOp ends a NoOp whose reads were refused. Until the refusal is
+// confirmed the status stays and the reconcile asks again soon
+// (forbiddenConfirmAfter); then Ready turns False.
+func endRefusedNoOp(
+	recorder events.EventRecorder,
+	mi *releasesv1alpha1.ModuleInstance,
+	identities identityPlan,
+	conditionsAtStart []metav1.Condition,
+	effectiveSA string,
+	refused error,
+) phaseFail {
+	if !forbiddenConfirmed(conditionsAtStart, time.Now()) {
+		identities.fillEmpty(&mi.Status.InstanceUUID)
+		return phaseFail{NoOp, "", forbiddenConfirmAfter}
+	}
+	reason := status.ApplyFailedReason
+	if effectiveSA != "" {
+		reason = status.ImpersonationFailedReason
+	}
+	msg := unreadableNote(effectiveSA, refused)
+	recorder.Eventf(mi, nil, corev1.EventTypeWarning, reason, "Reconcile", "%s", msg)
+	status.MarkNotReady(mi, reason, "%s", msg)
+	retry := retryIntervalFor(FailedTransient, reconcileFailureCount(mi.Status.FailureCounters))
+	return phaseFail{FailedTransient, msg, retry}
+}
+
+// waitEnd is how a reconcile ends when the render slots gave it no render.
+type waitEnd struct {
+	phaseFail
+	nothingAttempted bool
+	result           ctrl.Result
+	err              error
+}
+
+// instanceWaitFailed records a render that did not finish in time. For every
+// other error of the render slots no render ran, so nothing is committed or
+// classified (renderNotStarted). It reads nothing the render writes: a render
+// that timed out may still be writing it.
+func instanceWaitFailed(
+	ctx context.Context,
+	params *ModuleInstanceParams,
+	patcher *patch.SerialPatcher,
+	mi *releasesv1alpha1.ModuleInstance,
+	waitErr error,
+	handledAtStart string,
+	conditionsAtStart []metav1.Condition,
+	requested bool,
+) waitEnd {
+	msg, ok := renderTimeoutMessage(waitErr, params.RenderTimeout)
+	if !ok {
+		mi.Status.LastHandledReconcileAt = handledAtStart
+		res, err := renderNotStarted(ctx, func() error { return patchDeletionStatus(ctx, patcher, mi) }, mi,
+			conditionsAtStart, mi.Status.ObservedGeneration, requested, waitErr)
+		return waitEnd{nothingAttempted: true, result: res, err: err}
+	}
+	logf.FromContext(ctx).Info("Render timed out", "timeout", params.RenderTimeout.String(), "reason", waitErr.Error())
+	params.EventRecorder.Eventf(mi, nil, corev1.EventTypeWarning, status.RenderTimedOutReason, "Render", "%s", msg)
+	status.MarkRenderTimedOut(mi, "%s", msg)
+	status.MarkModuleUnresolved(mi, status.RenderTimedOutReason,
+		status.ModuleRef(mi.Spec.Module.Path, mi.Spec.Module.Version))
+	retry := retryIntervalFor(FailedTransient, reconcileFailureCount(mi.Status.FailureCounters))
+	return waitEnd{phaseFail: phaseFail{FailedTransient, msg, retry}, result: ctrl.Result{RequeueAfter: retry}}
+}
+
 // forcesConflicts reports whether rollout asks for a forced recreate
 // (spec.rollout.forceConflicts).
 func forcesConflicts(rollout *releasesv1alpha1.RolloutSpec) bool {
@@ -859,6 +935,11 @@ func judgeSkippedInstance(
 		return ctrl.Result{}, false
 	}
 	v := judgeHealthAs(ctx, params, mi, applyClient, buildErr, inventoryEntries(mi.Status.Inventory))
+	// Only a render can say whether the object is still Ready when its own
+	// objects may not be read any more.
+	if v.forbidden {
+		return ctrl.Result{}, false
+	}
 	if v.absentJob && driftFailureCount(mi.Status.FailureCounters) == 0 {
 		logf.FromContext(ctx).Info("An inventory Job is absent, rendering to classify it")
 		return ctrl.Result{}, false
@@ -1865,4 +1946,63 @@ func instanceRenderSkippable(ctx context.Context, params *ModuleInstanceParams, 
 	}
 	logRenderSkip(ctx, mi.Status.LastAppliedInputs, params.DriftRenderInterval)
 	return true
+}
+
+// waitingObject is a ModuleInstance or ModulePackage that waits for a render.
+type waitingObject interface {
+	conditions.Setter
+	client.Object
+}
+
+// renderNotStarted ends a reconcile that got no render slot: with no slot
+// free the worker is given back and the object asks again soon; a context that
+// ended while waiting (manager shutdown) returns its error. commit writes obj's
+// status.
+func renderNotStarted(
+	ctx context.Context,
+	commit func() error,
+	obj waitingObject,
+	conditionsAtStart []metav1.Condition,
+	observedGeneration int64,
+	requested bool,
+	waitErr error,
+) (ctrl.Result, error) {
+	busy, ok := errors.AsType[*render.BusyError](waitErr)
+	if !ok {
+		return ctrl.Result{}, fmt.Errorf("waiting for a render slot: %w", waitErr)
+	}
+	reportWaiting(ctx, commit, obj, conditionsAtStart,
+		requested || obj.GetGeneration() != observedGeneration, busy)
+	return ctrl.Result{RequeueAfter: slotRetryDelay()}, nil
+}
+
+// reportWaiting says in Ready of obj, once it has waited reportWaitAfter, what
+// it waits for. Only an object with something to show for its wait is told:
+// one whose spec was not observed, that has a request pending, or that is not
+// judged yet. A Ready or failed object keeps what it says. conditionsAtStart
+// are the conditions before this attempt marked itself Reconciling.
+func reportWaiting(
+	ctx context.Context,
+	commit func() error,
+	obj waitingObject,
+	conditionsAtStart []metav1.Condition,
+	pending bool,
+	busy *render.BusyError,
+) {
+	obj.SetConditions(conditionsAtStart)
+	ready := apimeta.FindStatusCondition(conditionsAtStart, status.ReadyCondition)
+	undecided := ready == nil || ready.Status == metav1.ConditionUnknown
+	if busy.Waited < reportWaitAfter || (!pending && !undecided) {
+		return
+	}
+	holders := make([]string, len(busy.Holders))
+	for i, key := range busy.Holders {
+		kind, name, _ := strings.Cut(key, "/")
+		holders[i] = kind + " " + name
+	}
+	status.MarkReconciling(obj, status.WaitingForRenderReason,
+		"Waiting for a render slot: %s is being rendered", strings.Join(holders, " and "))
+	if err := commit(); err != nil {
+		logf.FromContext(ctx).Error(err, "Failed to report the wait for a render slot")
+	}
 }

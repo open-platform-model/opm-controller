@@ -49,10 +49,16 @@ import (
 var clusterRequest = ctrl.Request{NamespacedName: client.ObjectKey{Name: platformSingletonName}}
 
 // platformIdentity is the identity the reconciler generates a package under
-// for a CR generation, with no claim active: the whole of this suite, which
+// for a generation of the stored CR, with no claim active: the whole of this suite, which
 // creates none.
 func platformIdentity(gen int64) platformstore.PackageIdentity {
-	return platformstore.NewPackageIdentity(gen, nil)
+	id := platformstore.NewPackageIdentity(gen, nil)
+	// The reconciler names the package of the object the cluster holds.
+	var plat releasesv1alpha1.Platform
+	if err := k8sClient.Get(ctx, client.ObjectKey{Name: platformSingletonName}, &plat); err == nil {
+		return id.ForObject(string(plat.UID))
+	}
+	return id
 }
 
 // platformIdentities maps generations to the directory names their packages
@@ -68,7 +74,8 @@ func platformIdentities(gens ...int64) []string {
 // generatedMarker returns a distinct generated-module record usable as a store
 // sentinel for identity assertions.
 func generatedMarker(gen int64) platformstore.Generated {
-	return platformstore.Generated{Identity: platformIdentity(gen), Dir: "/nonexistent/gen-marker", Platform: &platform.Platform{}}
+	// A record of no object, so no reconcile can mistake it for its own.
+	return platformstore.Generated{Identity: platformstore.NewPackageIdentity(gen, nil), Dir: "/nonexistent/gen-marker", Platform: &platform.Platform{}}
 }
 
 // newPlatformReconciler builds a PlatformReconciler over the given store with a
@@ -601,7 +608,7 @@ var _ = Describe("Platform Controller", func() {
 			held, ok := store.Generated()
 			Expect(ok).To(BeTrue())
 			Expect(held.Platform).To(BeIdenticalTo(lastGood.Platform))
-			Expect(store.Identity()).To(Equal(platformIdentity(1)))
+			Expect(store.Identity()).To(Equal(lastGood.Identity))
 
 			pkgs, gerr := r.Layout.Packages()
 			Expect(gerr).NotTo(HaveOccurred())

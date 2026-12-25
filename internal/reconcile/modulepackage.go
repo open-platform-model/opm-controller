@@ -161,6 +161,7 @@ func ReconcileModulePackage(
 	}
 
 	reportPackageResume(ctx, params.EventRecorder, &pkg)
+	handledAtStart := pkg.Status.LastHandledReconcileAt
 	// Whether this attempt has a request to act on; the commit records it.
 	pending := takeReconcileRequest(&pkg)
 
@@ -324,12 +325,26 @@ func ReconcileModulePackage(
 
 	// Skip the render, and the artifact fetch before it, when the inputs are
 	// unchanged.
-	if skipsPackageRender(ctx, params, &pkg, sourceRecorded, pending, conditionsAtStart, digests.Source) {
+	if v, ok := skipsPackageRender(ctx, params, &pkg, sourceRecorded, pending, conditionsAtStart, digests.Source); ok {
 		renderSkipped = true
 		// The transient Reconciling this attempt set is never written: the
 		// skip patches the Healthy condition alone.
 		pkg.Status.Conditions = conditionsAtStart
-		return judgeSkippedPackage(ctx, params, patcher, &pkg, interval), nil
+		return judgeSkippedPackage(ctx, patcher, &pkg, v, interval), nil
+	}
+
+	// noRender gives the worker back when no render slot is free: nothing
+	// was attempted, and the request stays unhandled.
+	noRender := func(waitErr error) (ctrl.Result, error) {
+		skipCommit = true
+		pkg.Status.LastHandledReconcileAt = handledAtStart
+		return renderNotStarted(ctx, func() error { return patchModulePackageDeletionStatus(ctx, patcher, &pkg) },
+			&pkg, conditionsAtStart, pkg.Status.ObservedGeneration, pending, waitErr)
+	}
+
+	// Asked before the fetch, which a package that waits would repeat.
+	if err := params.RenderSlots.Busy(renderKey("ModulePackage", pkg.Namespace, pkg.Name)); err != nil {
+		return noRender(err)
 	}
 
 	// Phase 2: fetch + extract artifact.
@@ -344,8 +359,7 @@ func ReconcileModulePackage(
 	// reconcile, so it removes the directory when it is done with it.
 	converted, fail, waitErr := renderExtractedPackage(ctx, params, &pkg, extractDir, interval)
 	if waitErr != nil {
-		skipCommit = true
-		return ctrl.Result{}, waitErr
+		return noRender(waitErr)
 	}
 	if fail != nil {
 		applyFail(fail)
@@ -472,12 +486,11 @@ func judgePackageHealth(
 // sooner when health asks for it.
 func judgeSkippedPackage(
 	ctx context.Context,
-	params *ModulePackageParams,
 	patcher *patch.SerialPatcher,
 	pkg *releasesv1alpha1.ModulePackage,
+	v healthVerdict,
 	interval time.Duration,
 ) ctrl.Result {
-	v := judgePackageHealth(ctx, params, pkg, inventoryEntries(pkg.Status.Inventory))
 	applyHealth(pkg, v)
 	if err := patcher.Patch(ctx, pkg,
 		patch.WithOwnedConditions{Conditions: []string{status.HealthyCondition}},
@@ -488,7 +501,9 @@ func judgeSkippedPackage(
 }
 
 // skipsPackageRender skips the render only for a recorded source, without a
-// pending reconcile request and with unchanged inputs.
+// pending reconcile request and with unchanged inputs, and returns the health
+// it judged. A refused read ends the skip: only a render can say whether the
+// package is still Ready.
 func skipsPackageRender(
 	ctx context.Context,
 	params *ModulePackageParams,
@@ -496,8 +511,12 @@ func skipsPackageRender(
 	sourceRecorded, requested bool,
 	conditions []metav1.Condition,
 	sourceDigest string,
-) bool {
-	return sourceRecorded && !requested && packageRenderSkippable(ctx, params, pkg, conditions, sourceDigest)
+) (healthVerdict, bool) {
+	if !sourceRecorded || requested || !packageRenderSkippable(ctx, params, pkg, conditions, sourceDigest) {
+		return healthVerdict{}, false
+	}
+	v := judgePackageHealth(ctx, params, pkg, inventoryEntries(pkg.Status.Inventory))
+	return v, !v.forbidden
 }
 
 // packageRenderSkippable reports whether this reconcile of pkg may skip its

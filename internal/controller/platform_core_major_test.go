@@ -188,7 +188,7 @@ var _ = Describe("Platform Controller core major refusal", func() {
 			held, ok := store.Generated()
 			Expect(ok).To(BeTrue())
 			Expect(held.Platform).To(BeIdenticalTo(lastGood.Platform))
-			Expect(store.Identity()).To(Equal(platformIdentity(7)))
+			Expect(store.Identity()).To(Equal(lastGood.Identity))
 		})
 
 		It("names the catalog and both core majors on the condition and requeues on the stalled interval", func() {
@@ -236,7 +236,7 @@ var _ = Describe("Platform Controller core major refusal", func() {
 			held, ok := store.Generated()
 			Expect(ok).To(BeTrue(), "the last good platform must keep serving renders through a core major refusal")
 			Expect(held.Platform).To(BeIdenticalTo(lastGood.Platform))
-			Expect(store.Identity()).To(Equal(platformIdentity(7)))
+			Expect(store.Identity()).To(Equal(lastGood.Identity))
 		})
 
 		It("records no package when the first generation is refused for its core major", func() {

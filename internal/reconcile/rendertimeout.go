@@ -3,6 +3,7 @@ package reconcile
 import (
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"time"
 
 	"github.com/open-platform-model/opm-controller/internal/render"
@@ -26,3 +27,14 @@ func renderTimeoutMessage(err error, timeout time.Duration) (string, bool) {
 	}
 	return "", false
 }
+
+const (
+	// reportWaitAfter is how long an object waits for a render slot before its
+	// Ready message says so.
+	reportWaitAfter = 5 * time.Second
+	// slotRetry is the shortest delay after which an object that got no slot
+	// asks again; up to as much is added at random.
+	slotRetry = time.Second
+)
+
+func slotRetryDelay() time.Duration { return slotRetry + rand.N(slotRetry) }

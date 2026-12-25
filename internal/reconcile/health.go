@@ -70,6 +70,8 @@ type healthVerdict struct {
 	// missing. The entry does not say whether the Job sets a TTL, so only a
 	// render can tell an expired Job from a deleted one.
 	absentJob bool
+	// forbidden is true when a read was refused as Forbidden.
+	forbidden bool
 }
 
 // healthRead is the result of reading one inventory entry.
@@ -93,6 +95,7 @@ func judgeHealth(ctx context.Context, r client.Reader, entries []releasesv1alpha
 		absent     int
 		absentJob  bool
 		unreadable []string
+		forbidden  bool
 	)
 	for i, rd := range reads {
 		name := describeEntry(entries[i])
@@ -102,6 +105,7 @@ func judgeHealth(ctx context.Context, r client.Reader, entries []releasesv1alpha
 			absentJob = absentJob || isJobEntry(entries[i])
 			notReady = append(notReady, fmt.Sprintf("%s (%s)", name, health.Missing))
 		case rd.err != nil:
+			forbidden = forbidden || isForbidden(rd.err)
 			unreadable = append(unreadable, fmt.Sprintf("reading %s: %v", name, rd.err))
 		default:
 			s := health.Evaluate(rd.obj)
@@ -121,18 +125,18 @@ func judgeHealth(ctx context.Context, r client.Reader, entries []releasesv1alpha
 	switch {
 	case len(stalled) > 0:
 		return healthVerdict{metav1.ConditionFalse, status.ProgressDeadlineExceededReason,
-			counts + ": " + nameObjects(append(stalled, notReady...)), healthStalled, absentJob}
+			counts + ": " + nameObjects(append(stalled, notReady...)), healthStalled, absentJob, forbidden}
 	case len(notReady) > 0:
 		return healthVerdict{metav1.ConditionFalse, status.NotRolledOutReason,
-			counts + ": " + nameObjects(notReady), healthBackoff, absentJob}
+			counts + ": " + nameObjects(notReady), healthBackoff, absentJob, forbidden}
 	case len(unreadable) > 0:
 		return healthVerdict{metav1.ConditionUnknown, status.HealthUnknownReason,
-			counts + ": " + unreadable[0], healthBackoff, absentJob}
+			counts + ": " + unreadable[0], healthBackoff, absentJob, forbidden}
 	case agg == health.Unknown:
 		return healthVerdict{metav1.ConditionUnknown, status.HealthUnknownReason,
-			counts + ": the inventory is empty", healthNoRequeue, false}
+			counts + ": the inventory is empty", healthNoRequeue, false, forbidden}
 	default:
-		return healthVerdict{metav1.ConditionTrue, status.RolledOutReason, counts, healthNoRequeue, false}
+		return healthVerdict{metav1.ConditionTrue, status.RolledOutReason, counts, healthNoRequeue, false, forbidden}
 	}
 }
 
@@ -142,7 +146,7 @@ func judgeHealth(ctx context.Context, r client.Reader, entries []releasesv1alpha
 func unreadableVerdict(entries []releasesv1alpha1.InventoryEntry, err error) healthVerdict {
 	_, ready, total := health.Aggregate(nil, len(entries))
 	return healthVerdict{metav1.ConditionUnknown, status.HealthUnknownReason,
-		fmt.Sprintf("%d/%d objects ready: building the health reader: %v", ready, total, err), healthBackoff, false}
+		fmt.Sprintf("%d/%d objects ready: building the health reader: %v", ready, total, err), healthBackoff, false, isForbidden(err)}
 }
 
 // readEntries reads every entry, at most healthReadParallelism at a time, all
