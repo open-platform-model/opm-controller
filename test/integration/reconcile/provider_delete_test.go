@@ -110,6 +110,15 @@ var _ = Describe("Deleting the instance of a provider", func() {
 		rec.events = nil
 	}
 
+	// skipped marks a consumer as one the CLI applied without a provider.
+	skipped := func(nn types.NamespacedName) {
+		GinkgoHelper()
+		mi := get(nn)
+		mi.Annotations = map[string]string{"module-instance.opmodel.dev/skipped-contracts": "data=" + contract}
+		mi.Spec.Owner = releasesv1alpha1.OwnerCLI
+		Expect(k8sClient.Update(ctx, mi)).To(Succeed())
+	}
+
 	reconcileProvider := func() ctrl.Result {
 		GinkgoHelper()
 		result, err := opmreconcile.ReconcileModuleInstance(ctx, params, ctrl.Request{NamespacedName: provider})
@@ -148,6 +157,17 @@ var _ = Describe("Deleting the instance of a provider", func() {
 		err := k8sClient.Get(ctx, types.NamespacedName{Name: claimName}, &releasesv1alpha1.TransformerRegistration{})
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the claim must be gone, got %v", err)
 	}
+
+	It("does not count an instance that was applied without the provider", func() {
+		install(true)
+		skipped(consume(providerName + "-skipper"))
+		requestDelete(provider)
+
+		reconcileProvider()
+
+		Expect(rec.withReason(status.DependentsRemainReason)).To(BeEmpty())
+		finish(true)
+	})
 
 	It("removes nothing while another instance uses the provider, and names it", func() {
 		install(true)

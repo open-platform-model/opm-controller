@@ -1135,14 +1135,12 @@ func modulePackageBackoff(pkg *releasesv1alpha1.ModulePackage) time.Duration {
 // directory exists but lacks instance.cue.
 var errInstanceFileMissing = errors.New("instance.cue not found")
 
-// resolvePackagePath joins root + relPath safely and verifies the directory
+// resolvePackagePath joins root + relPath safely, ".." elements resolved
+// against the root so that no path leaves it, and verifies the directory
 // contains instance.cue. Returns errInstanceFileMissing when the directory
 // exists but has no instance.cue.
 func resolvePackagePath(root, relPath string) (string, error) {
 	cleaned := filepath.Clean("/" + relPath)
-	if strings.Contains(cleaned, "..") {
-		return "", fmt.Errorf("spec.path %q must not leave the source artifact", relPath)
-	}
 	target := filepath.Join(root, strings.TrimPrefix(cleaned, "/"))
 	info, err := os.Stat(target)
 	if err != nil {

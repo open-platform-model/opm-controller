@@ -234,6 +234,16 @@ func commitPanicStatus(
 	}
 }
 
+// forgetGone drops the metrics of an instance that a read shows is gone, and
+// returns the error of the read unless it says just that.
+func forgetGone(req ctrl.Request, err error) error {
+	if apierrors.IsNotFound(err) {
+		opmmetrics.Forget(req.Name, req.Namespace)
+		return nil
+	}
+	return err
+}
+
 // ReconcileModuleInstance orchestrates all phases of the reconcile loop.
 // Phases run sequentially; errors halt progression.
 // Status is always patched at the end via deferred function.
@@ -247,7 +257,7 @@ func ReconcileModuleInstance(
 	// Phase 0: Load ModuleInstance, check deletion, check suspend, create patch helper.
 	var mi releasesv1alpha1.ModuleInstance
 	if err := params.Client.Get(ctx, req.NamespacedName, &mi); err != nil {
-		return ctrl.Result{}, client.IgnoreNotFound(err)
+		return ctrl.Result{}, forgetGone(req, err)
 	}
 
 	// Instances the controller does not reconcile: CLI-owned ones and the

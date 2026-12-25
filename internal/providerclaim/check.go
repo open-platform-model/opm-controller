@@ -242,7 +242,7 @@ func (c *Check) instances(ctx context.Context) ([]registration.Instance, error) 
 	instances := make([]registration.Instance, 0, len(list.Items))
 	for i := range list.Items {
 		item := &list.Items[i]
-		requires := item.Status.RequiredContracts
+		requires := Demand(item)
 		if item.Namespace == c.Instance.Namespace && item.Name == c.Instance.Name {
 			requires = slices.DeleteFunc(slices.Clone(requires), func(fqn string) bool {
 				return !slices.Contains(c.Demands, fqn)

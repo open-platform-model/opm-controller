@@ -13,6 +13,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/metrics"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
@@ -80,5 +81,46 @@ var _ = Describe("A refused apply under a ServiceAccount", func() {
 
 		Expect(ready.Reason).To(Equal(status.ImpersonationFailedReason))
 		Expect(res.RequeueAfter).To(Equal(opmreconcile.StalledRecheckInterval))
+	})
+})
+
+var _ = Describe("The metrics of an instance that is gone", func() {
+	It("are dropped by the next reconcile", func() {
+		const name = "metrics-gone"
+		series := func() int {
+			families, err := metrics.Registry.Gather()
+			Expect(err).NotTo(HaveOccurred())
+			count := 0
+			for _, family := range families {
+				for _, m := range family.GetMetric() {
+					for _, label := range m.GetLabel() {
+						if label.GetName() == "name" && label.GetValue() == name {
+							count++
+						}
+					}
+				}
+			}
+			return count
+		}
+		mi := &releasesv1alpha1.ModuleInstance{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+			Spec: releasesv1alpha1.ModuleInstanceSpec{
+				Module:  releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
+				Suspend: true,
+			},
+		}
+		Expect(k8sClient.Create(ctx, mi)).To(Succeed())
+		params := reconcileParamsWithConfig()
+		nn := types.NamespacedName{Namespace: namespace, Name: name}
+		ensureFinalizer(params, nn)
+		Expect(reconcileInstance(params, nn)).To(Succeed())
+		Expect(series()).To(BeNumerically(">", 0))
+
+		Expect(k8sClient.Get(ctx, nn, mi)).To(Succeed())
+		Expect(dropFinalizers(mi)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, mi)).To(Succeed())
+		Expect(reconcileInstance(params, nn)).To(Succeed())
+
+		Expect(series()).To(BeZero())
 	})
 })
