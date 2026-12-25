@@ -103,7 +103,9 @@ While `status.applyStartedAt` is set, the apply is not finished, and two things 
 - **The controller applies the whole render at every attempt.** This also holds when you go back to the last version that worked, so the cluster ends with that version and not with a mix of both.
 - **The inventory lists what can exist.** After a failed attempt the controller removes the objects that do not exist. So a delete with `spec.prune: true`, and the prune of the next successful apply, also remove what a failed version created.
 
-If the controller is stopped during an apply, the record stays and the next attempt applies everything. Until then the inventory can name an object that was never created. An entry of an unfinished apply does not let the controller write over an object that OPM does not manage.
+If the controller is stopped during an apply, the record stays and the next attempt applies everything. Until then the inventory can name an object that was never created. An entry of an unfinished apply does not let the controller write over an object that OPM does not manage, or that another instance holds. An object that you handed to the instance with `opmodel.dev/adopt` is listed only after an apply of it succeeded: if that apply fails and you delete the instance, the object stays.
+
+A Job is a task that runs once. `status.tasks` records what was applied of each one. A finished Job that the cluster removed, because it sets `ttlSecondsAfterFinished`, is not created again while its record is the same, also when the whole render is applied again. A Job without a record is left out when the render is the one last applied.
 
 ### PersistentVolumeClaims are kept
 

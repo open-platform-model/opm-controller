@@ -531,6 +531,39 @@ package opm_controller
 									type:                     "array"
 									"x-kubernetes-list-type": "atomic"
 								}
+								tasks: {
+									description: """
+	tasks records what was applied of each batch/v1 Job. A Job that the
+	cluster removed after it finished is not created again while its digest
+	stays the same.
+	"""
+									items: {
+										description: "TaskRecord says what was applied of one batch/v1 Job."
+										properties: {
+											digest: {
+												description: """
+	digest is the digest of the Job's apiVersion, kind, name, namespace and
+	whole spec, as the module rendered them.
+	"""
+												type: "string"
+											}
+											name: type:      "string"
+											namespace: type: "string"
+										}
+										required: [
+											"digest",
+											"name",
+											"namespace",
+										]
+										type: "object"
+									}
+									type: "array"
+									"x-kubernetes-list-map-keys": [
+										"namespace",
+										"name",
+									]
+									"x-kubernetes-list-type": "map"
+								}
 							}
 							type: "object"
 						}
@@ -1127,6 +1160,39 @@ package opm_controller
 										}
 									}
 									type: "object"
+								}
+								tasks: {
+									description: """
+	tasks records what was applied of each batch/v1 Job. A Job that the
+	cluster removed after it finished is not created again while its digest
+	stays the same.
+	"""
+									items: {
+										description: "TaskRecord says what was applied of one batch/v1 Job."
+										properties: {
+											digest: {
+												description: """
+	digest is the digest of the Job's apiVersion, kind, name, namespace and
+	whole spec, as the module rendered them.
+	"""
+												type: "string"
+											}
+											name: type:      "string"
+											namespace: type: "string"
+										}
+										required: [
+											"digest",
+											"name",
+											"namespace",
+										]
+										type: "object"
+									}
+									type: "array"
+									"x-kubernetes-list-map-keys": [
+										"namespace",
+										"name",
+									]
+									"x-kubernetes-list-type": "map"
 								}
 							}
 							type: "object"

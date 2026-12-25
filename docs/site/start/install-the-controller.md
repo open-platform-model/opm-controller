@@ -265,9 +265,10 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 - An instance or package whose last apply failed is applied once more after the upgrade. This also restores fields that were changed by hand.
 - `status.inventory` of a failed apply now lists the new objects that exist.
+- A finished Job that the cluster already removed can run once more in one case: its status has no record of it yet (an earlier release wrote the status) and the module or the values changed with the upgrade.
 - Objects that an earlier release forgot are not found again. After a failed update that you rolled back, compare the objects in the namespace with `status.inventory` and remove the leftovers yourself.
 
-`opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too: without the new field `status.applyStartedAt` the controller cannot remember an unfinished apply.
+`opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too: without the new fields `status.applyStartedAt` and `status.tasks` the controller cannot remember an unfinished apply or which tasks have run.
 
 ### Controller 1.2.0
 
