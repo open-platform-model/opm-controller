@@ -261,7 +261,7 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 ### Controller 1.3.0
 
-**Upgrade the controller before the catalog.** Move the Platform to `opmodel.dev/catalogs/opm` 4.10.0 only when the controller has version 1.3.0 and every `opm` CLI in use has version 1.4.0. That catalog renders `Secret` objects with `data`. An older controller or CLI that applies such a render loses the list of keys that the `Secret` held as `stringData`, and a key that you remove later then stays in the cluster for good.
+**Upgrade the controller before the catalog.** Move the Platform to `opmodel.dev/catalogs/opm` 4.10.1 only when the controller has version 1.3.0 and every `opm` CLI in use has version 1.4.0. That catalog renders `Secret` objects with `data`. An older controller or CLI that applies such a render loses the list of keys that the `Secret` held as `stringData`, and a key that you remove later then stays in the cluster for good.
 
 **A finished task that changed is replaced.** Before, the update of a finished Job with another pod template failed, or with `spec.rollout.forceConflicts` the Job was deleted even while it ran. Now a finished Job is deleted and created again, which runs the new task, and a running Job is never touched. Before you upgrade, check which changed tasks of your modules must not run again. See [Ownership on apply](/docs/operating/ownership-on-apply/).
 
