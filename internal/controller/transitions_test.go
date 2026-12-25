@@ -180,8 +180,8 @@ var _ = Describe("What a server-side apply cannot do on its own", func() {
 			second := live(name).UID
 			Expect(second).NotTo(Equal(first))
 			Expect(fmt.Sprint(emitted())).To(ContainSubstring("Replaced Job default/" + name))
+			finish(name)
 			for range 2 {
-				finish(name)
 				once(job(name, "busybox:2"))
 				Expect(live(name).UID).To(Equal(second))
 			}
