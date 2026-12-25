@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -29,6 +30,15 @@ type GuardInput struct {
 	// unsettled change, which another record can render, and never empty
 	// when there is an object to judge: Guard then returns ErrNoIdentity.
 	Identity string
+
+	// Unfinished says that the inventory also lists what an apply that did not
+	// succeed was about to write. An entry then proves nothing by itself: it
+	// counts only for a live object that an OPM runtime manages.
+	Unfinished bool
+
+	// Own are the identities the instance holds, with Identity: the recorded
+	// one and the earlier one of an unsettled change.
+	Own []string
 }
 
 // Judged is one object the apply verdict did not allow, with the library's
@@ -47,6 +57,9 @@ type GuardResult struct {
 	// Allowed are the objects the verdict lets the instance apply, in the
 	// order of GuardInput.Resources.
 	Allowed []*unstructured.Unstructured
+
+	// Missing are the allowed objects that do not exist.
+	Missing []*unstructured.Unstructured
 
 	// TakenIn are the allowed objects that exist and are not in the
 	// inventory: applying one brings it under the instance.
@@ -146,6 +159,9 @@ func Guard(ctx context.Context, c client.Reader, in GuardInput) (*GuardResult, e
 		}
 
 		_, inInventory := inventoried[key{obj.Group, obj.Kind, obj.Namespace, obj.Name}]
+		if in.Unfinished && live != nil && !ProvesOwn(live, append([]string{in.Identity}, in.Own...)) {
+			inInventory = false
+		}
 		verdict := ownership.CanApply(ownership.ApplyInput{
 			Object:       obj,
 			Live:         live,
@@ -155,6 +171,9 @@ func Guard(ctx context.Context, c client.Reader, in GuardInput) (*GuardResult, e
 		switch {
 		case verdict.Allowed():
 			result.Allowed = append(result.Allowed, resource)
+			if live == nil {
+				result.Missing = append(result.Missing, resource)
+			}
 			if live != nil && !inInventory {
 				result.TakenIn = append(result.TakenIn, resource)
 				result.Pins = append(result.Pins, Pin{Object: obj, UID: live.GetUID()})
@@ -169,6 +188,15 @@ func Guard(ctx context.Context, c client.Reader, in GuardInput) (*GuardResult, e
 		}
 	}
 	return result, nil
+}
+
+// ProvesOwn reports whether live can be the instance's own although only an
+// unfinished apply lists it: an OPM runtime manages it, and it carries no
+// instance label or one of identities.
+func ProvesOwn(live *unstructured.Unstructured, identities []string) bool {
+	uuid := live.GetLabels()[labels.ModuleInstanceUUID]
+	return labels.IsOPMManagedBy(live.GetLabels()[labels.ManagedBy]) &&
+		(uuid == "" || slices.Contains(identities, uuid))
 }
 
 // namesOtherRuntime reports whether the managed-by label of live names an OPM

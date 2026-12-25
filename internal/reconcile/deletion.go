@@ -111,6 +111,12 @@ type deletionTarget struct {
 	// then holds only what lies outside it.
 	terminating bool
 
+	// forgetNeverCreated is set while an apply is unfinished. It drops the
+	// entries of objects that a read with reader shows do not exist, a kind
+	// the cluster does not serve included, stores the status and returns the
+	// entries left.
+	forgetNeverCreated func(context.Context, client.Reader) ([]releasesv1alpha1.InventoryEntry, error)
+
 	clearInventory  func()
 	patchStatus     func(context.Context) error
 	removeFinalizer func(context.Context) error
@@ -241,6 +247,16 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 			log.Info("Prune disabled, orphaning managed resources on deletion")
 		}
 		return releaseFinalizer(ctx, t)
+	}
+
+	// Before anything asks for these objects: a kind that was never
+	// installed would fail every read and hold the deletion for good.
+	if t.forgetNeverCreated != nil && recorded == "" && deleting().client != nil {
+		if t.entries, err = t.forgetNeverCreated(ctx, deleting().client); err != nil {
+			return ctrl.Result{}, err
+		}
+		planned, claims = apply.SplitKeptClaims(t.entries, t.deleteData)
+		firstPlan = lifecycle.NewDeletionPlan(libraryEntries(planned), policy, firstIdentity(t.identities))
 	}
 
 	namespace := t.obj.GetNamespace()

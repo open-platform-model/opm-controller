@@ -106,15 +106,19 @@ func (p identityPlan) fillEmpty(recorded *string) {
 // store writes a changed identity state to the two status fields and commits
 // it with patch, before the first write of an apply, which relabels the
 // objects: from then on the cluster may hold objects of both identities, and
-// a prune or a deletion cleanup must accept either, also after a restart. An
-// error means that nothing may be applied.
-func (p identityPlan) store(current, previous *string, patch func() error) error {
-	if !p.Changed {
+// a prune or a deletion cleanup must accept either, also after a restart.
+// recorded says that the status changed for the apply itself (recordApply),
+// which patch commits in the same write. An error means that nothing may be
+// applied.
+func (p identityPlan) store(current, previous *string, recorded bool, patch func() error) error {
+	if !p.Changed && !recorded {
 		return nil
 	}
-	*current, *previous = p.InstanceUUID, p.PreviousInstanceUUID
+	if p.Changed {
+		*current, *previous = p.InstanceUUID, p.PreviousInstanceUUID
+	}
 	if err := patch(); err != nil {
-		return fmt.Errorf("recording the instance identity before the apply: %w", err)
+		return fmt.Errorf("recording the apply in the status before it starts: %w", err)
 	}
 	return nil
 }

@@ -23,7 +23,7 @@ Every refusal prints the UUID of the instance, and that is the one to use. `stat
 | The live object | The controller |
 | --- | --- |
 | Does not exist | Creates it. |
-| Is in the inventory of the instance | Applies it, whatever its labels say. Labels that were removed or changed come back. |
+| Is in the inventory of the instance | Applies it, whatever its labels say. Labels that were removed or changed come back. One exception: while `status.applyStartedAt` is set, an entry does not count for an object that OPM does not manage. |
 | Is not in the inventory, is managed by OPM and carries this instance's UUID label, or no UUID label | Applies it and records it in the inventory. |
 | Carries `opmodel.dev/adopt` with this instance's UUID | Applies it and records it in the inventory. This is the adopt. |
 | Carries `opmodel.dev/adopt` with another instance's UUID, and is in the inventory, or is managed by OPM with this instance's, the named instance's or no UUID label | Lets it go: see "An object another instance adopted". Any other object with such an annotation refuses the reconcile, as the two rows below say. |
