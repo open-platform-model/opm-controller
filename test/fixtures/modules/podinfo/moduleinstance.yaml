@@ -40,7 +40,7 @@ metadata:
 spec:
   module:
     path: testing.opmodel.dev/modules/controller/podinfo@v0
-    version: v0.1.17
+    version: v0.1.18
   serviceAccountName: podinfo-applier
   values:
     replicas: 2
