@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.3.0](https://github.com/open-platform-model/opm-controller/compare/v1.2.0...v1.3.0) (2026-12-25)
+
+
+### Features
+
+* **apply:** ask the API server about every object before writing ([#503](https://github.com/open-platform-model/opm-controller/issues/503)) ([e7d18a6](https://github.com/open-platform-model/opm-controller/commit/e7d18a6316cacc24debc6e74cb66730dd25be77d))
+
+
+### Bug Fixes
+
+* **controller:** give one instance one owner ([#497](https://github.com/open-platform-model/opm-controller/issues/497)) ([1229a0e](https://github.com/open-platform-model/opm-controller/commit/1229a0e3e32508e94fa5a02c531199c26f101acd))
+* **controller:** keep other apps moving and report what is not ready ([#501](https://github.com/open-platform-model/opm-controller/issues/501)) ([64c82d6](https://github.com/open-platform-model/opm-controller/commit/64c82d6bdfa4be47d4a4e9f604fdf8b90433a30a))
+* **controller:** record an apply before its first write ([#496](https://github.com/open-platform-model/opm-controller/issues/496)) ([0776073](https://github.com/open-platform-model/opm-controller/commit/07760731104e7b343fc51d088c4090bfdb974416))
+
 ## [1.2.0](https://github.com/open-platform-model/opm-controller/compare/v1.1.0...v1.2.0) (2026-12-25)
 
 
