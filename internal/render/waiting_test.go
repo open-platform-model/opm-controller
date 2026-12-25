@@ -32,6 +32,11 @@ func TestLimitWaiting(t *testing.T) {
 		t.Errorf("holders = %v, want the slow render", busy.Holders)
 	}
 
+	// Its status is written once in a while, not at every change.
+	if !busy.MayReport(time.Hour) || busy.MayReport(time.Hour) {
+		t.Error("want one report within the interval")
+	}
+
 	// A newer one gets no seat while the older one still asks.
 	start := time.Now()
 	if err := s.Run(ctx, "ModuleInstance/a/third", 0, func(context.Context) {}); !errors.Is(err, ErrSlotBusy) {

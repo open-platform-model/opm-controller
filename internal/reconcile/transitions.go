@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	fluxssa "github.com/fluxcd/pkg/ssa"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -27,6 +28,9 @@ type applyContext struct {
 	recorder events.EventRecorder
 	obj      runtime.Object
 
+	// render is the whole render.
+	render []*unstructured.Unstructured
+
 	// identities are the instance's own.
 	identities []string
 	// inventory is what the status listed before this apply, and takenIn what
@@ -37,19 +41,47 @@ type applyContext struct {
 	// status; sameRender says the whole render is the one last applied.
 	rendered, recorded []releasesv1alpha1.TaskRecord
 	sameRender         bool
+
+	// plan is what preflight judged, for heldTasks after a failed apply.
+	plan *apply.Plan
 }
 
-// preflight asks the API server about every object of resources before the
-// first write of the apply.
-func (a applyContext) preflight(
-	ctx context.Context, resources []*unstructured.Unstructured, force bool,
+// preflight asks, before the first write of the apply, about every object of
+// resources: the API server as a dry run, and then what the apply itself
+// refuses before it writes (apply.Check).
+func (a *applyContext) preflight(
+	ctx context.Context,
+	rm *fluxssa.ResourceManager,
+	resources []*unstructured.Unstructured,
+	opts apply.ApplyOptions,
 ) (*apply.Plan, error) {
-	return apply.Preflight(ctx, a.reader, a.client, apply.PreflightInput{
+	plan, err := apply.Preflight(ctx, a.reader, a.client, apply.PreflightInput{
 		Resources:     resources,
-		Force:         force,
+		Render:        a.render,
+		Force:         opts.Force,
 		Own:           a.own,
 		UnchangedTask: a.unchangedTask,
 	})
+	if err != nil {
+		return nil, err
+	}
+	if err := apply.Check(ctx, rm, plan.Apply, opts); err != nil {
+		return nil, err
+	}
+	a.plan = plan
+	return plan, nil
+}
+
+// heldTasks reports, after an apply that failed, which Jobs of applyList the
+// cluster holds as rendered: those this attempt created, whatever a policy did
+// to them on the way in, and those a dry-run reads unchanged.
+func (a *applyContext) heldTasks(
+	ctx context.Context, rm *fluxssa.ResourceManager, applyList []*unstructured.Unstructured,
+) func(releasesv1alpha1.TaskRecord) bool {
+	unchanged := heldTasks(ctx, rm, applyList)
+	return func(task releasesv1alpha1.TaskRecord) bool {
+		return unchanged(task) || (a.plan != nil && a.plan.Created(ctx, a.reader, task.Namespace, task.Name))
+	}
 }
 
 // own reports whether a live Job is this instance's to delete: the status
@@ -63,8 +95,8 @@ func (a applyContext) own(live *unstructured.Unstructured) bool {
 		apply.ProvesOwn(live, a.identities)
 }
 
-// unchangedTask reports what the record says about a rendered Job
-// (spentTasks reads it the same way).
+// unchangedTask reports what the record says about a rendered Job, and
+// without a record what the whole render says.
 func (a applyContext) unchangedTask(obj *unstructured.Unstructured) (unchanged, known bool) {
 	now, rendered := taskIn(a.rendered, obj.GetNamespace(), obj.GetName())
 	was, recorded := taskIn(a.recorded, obj.GetNamespace(), obj.GetName())
@@ -74,10 +106,12 @@ func (a applyContext) unchangedTask(obj *unstructured.Unstructured) (unchanged, 
 	return a.sameRender, a.sameRender
 }
 
-// execute runs what has to happen between the record of an apply and the
-// apply itself, and reports each thing done.
-func (a applyContext) execute(ctx context.Context, plan *apply.Plan) error {
-	done, err := plan.Execute(ctx, a.reader, a.client)
+// run applies the plan of preflight, between the record of the apply and its
+// end, and reports each thing done beside the apply.
+func (a *applyContext) run(
+	ctx context.Context, rm *fluxssa.ResourceManager, plan *apply.Plan, opts apply.ApplyOptions,
+) (*apply.ApplyResult, error) {
+	done, result, err := plan.Run(ctx, a.reader, a.client, rm, opts)
 	for _, removed := range done.Removed {
 		a.recorder.Eventf(a.obj, nil, corev1.EventTypeNormal, status.SecretKeysRemovedReason, "Apply",
 			"Removed key(s) %s from %s: the module no longer renders them", strings.Join(removed.Keys, ", "), removed.Secret)
@@ -86,7 +120,7 @@ func (a applyContext) execute(ctx context.Context, plan *apply.Plan) error {
 		a.recorder.Eventf(a.obj, nil, corev1.EventTypeNormal, status.TaskReplacedReason, "Apply",
 			"Replaced %s: the finished task changed", job)
 	}
-	return err
+	return result, err
 }
 
 // recordedApplyReader is reader while an apply is recorded as under way, and
@@ -97,4 +131,12 @@ func recordedApplyReader(startedAt *metav1.Time, reader client.Reader) client.Re
 		return nil
 	}
 	return reader
+}
+
+// applyFailure is the reason and message of a failed apply.
+func applyFailure(err error) (reason, message string) {
+	if note, kept := claimConflictNote(err); kept {
+		return status.ClaimConflictReason, note
+	}
+	return status.ApplyFailedReason, err.Error()
 }

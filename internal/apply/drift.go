@@ -22,6 +22,9 @@ type DriftedResource struct {
 
 // DriftResult holds the outcome of drift detection across a resource set.
 type DriftResult struct {
+	// Unchangeable are the Jobs whose live copy cannot take the render.
+	Unchangeable []*unstructured.Unstructured
+
 	// Drifted is true if any resource has drifted from desired state.
 	Drifted bool
 
@@ -67,6 +70,7 @@ func DetectDrift(
 		// which leaves it, replaces it or refuses it (Preflight). It must
 		// not end the check of every other object.
 		if err != nil && isJob(resource) && strings.Contains(err.Error(), "field is immutable") {
+			result.Unchangeable = append(result.Unchangeable, resource)
 			continue
 		}
 		if err != nil {

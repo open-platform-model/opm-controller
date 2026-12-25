@@ -73,6 +73,8 @@ The controller does not delete and create again an object that exists and is not
 
 Before its first write the controller sends every object to the API server as a dry run. When the API server refuses one, nothing is written: the object reports `Ready=False` with a message that names every refused object. An object that cannot be judged alone does not stop the apply, for example a custom resource whose definition is in the same apply, or an object in a namespace that the apply creates.
 
+No answer stops the apply too, with one exception. An app that brings a webhook (a webhook configuration, an `APIService`, or a definition with a conversion webhook) must be able to repair it. For such an app a server error does not stop the apply: the controller applies one object after the other, and what the broken webhook judges fails as before.
+
 Then it does what an apply cannot do by itself:
 
 - It removes from a Secret the keys that the module wrote with `stringData` and no longer renders. An event with the reason `SecretKeysRemoved` names the keys.
@@ -83,7 +85,7 @@ Then it does what an apply cannot do by itself:
 
 Kubernetes does not let the pod template of a Job change. When a changed Job meets the old one:
 
-- The old Job has finished: the controller deletes it with its pods and creates the new one. An event with the reason `TaskReplaced` says so.
+- The old Job has finished: the controller first asks whether the cluster accepts the new Job, as a dry run under the name `<name>-opm-check`. Then it deletes the old Job with its pods and creates the new one. An event with the reason `TaskReplaced` says so.
 - The old Job still runs, is suspended or its state is not clear: the controller does not touch it, writes nothing and says that the task still runs. Wait for it, or delete the Job.
 - The task did not change and the live Job differs, for example because an admission policy changed it: the controller leaves it. It is not run again.
 

@@ -60,6 +60,27 @@ var (
 	discoveryRetryTimeout = 10 * time.Second
 )
 
+// Check returns what Apply refuses before it writes: under Force, a taken-in
+// object or a PersistentVolumeClaim that the apply would have to delete and
+// create again (*TakenInConflictError, *ClaimConflictError). A caller that
+// does something that cannot be undone ahead of the apply asks first.
+func Check(ctx context.Context, rm *fluxssa.ResourceManager, resources []*unstructured.Unstructured, opts ApplyOptions) error {
+	if !opts.Force {
+		return nil
+	}
+	if len(opts.TakenIn) > 0 {
+		if err := checkTakenIn(ctx, rm.Client(), pinTakenIn(resources, opts.TakenIn), opts.TakenIn); err != nil {
+			return fmt.Errorf("failed to apply resources: %w", err)
+		}
+	}
+	if !opts.DeleteData {
+		if err := checkClaims(ctx, rm.Client(), resources); err != nil {
+			return fmt.Errorf("failed to apply resources: %w", err)
+		}
+	}
+	return nil
+}
+
 // stagedApply runs one staged apply of a fixed resource set under ctx. It
 // returns the change set of the objects applied up to a failure.
 type stagedApply func(ctx context.Context) (*fluxssa.ChangeSet, error)
@@ -124,20 +145,12 @@ func Apply(
 	if len(opts.TakenIn) > 0 {
 		resources = pinTakenIn(resources, opts.TakenIn)
 		ctx = keepTakenIn(ctx, opts.TakenIn)
-		if opts.Force {
-			if err := checkTakenIn(ctx, rm.Client(), resources, opts.TakenIn); err != nil {
-				return nil, fmt.Errorf("failed to apply resources: %w", err)
-			}
-		}
 	}
-
-	switch {
-	case opts.DeleteData:
+	if err := Check(ctx, rm, resources, opts); err != nil {
+		return nil, err
+	}
+	if opts.DeleteData {
 		ctx = allowClaimDeletion(ctx)
-	case opts.Force:
-		if err := checkClaims(ctx, rm.Client(), resources); err != nil {
-			return nil, fmt.Errorf("failed to apply resources: %w", err)
-		}
 	}
 
 	return applyWithDiscoveryRetry(ctx, func(ctx context.Context) (*fluxssa.ChangeSet, error) {
