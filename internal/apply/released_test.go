@@ -24,13 +24,15 @@ func TestDisownedClaimIsNotDeletedByTheGuard(t *testing.T) {
 	claim.SetAPIVersion("v1")
 	claim.SetKind("PersistentVolumeClaim")
 	claim.SetName("data")
-	claim.SetLabels(map[string]string{labels.ModuleInstanceUUID: "u"})
+	for _, l := range []map[string]string{{labels.ModuleInstanceUUID: "u"}, nil} {
+		claim.SetLabels(l)
 
-	err := deleteGuard{}.Delete(allowClaimDeletion(context.Background()), claim)
+		err := deleteGuard{}.Delete(allowClaimDeletion(context.Background()), claim)
 
-	conflict, ok := errors.AsType[*ClaimConflictError](err)
-	if !ok || !conflict.Disowned {
-		t.Fatalf("Delete = %v, want a disowned claim refused", err)
+		conflict, ok := errors.AsType[*ClaimConflictError](err)
+		if !ok || !conflict.Disowned {
+			t.Fatalf("Delete with labels %v = %v, want a released claim refused", l, err)
+		}
 	}
 }
 
@@ -51,7 +53,7 @@ func TestCheckClaims_ReleasedClaim(t *testing.T) {
 	for name, tc := range map[string]struct {
 		live    map[string]string
 		refused bool
-	}{"released": {released, true}, "owned": {owned, false}} {
+	}{"released": {released, true}, "without any label": {nil, true}, "owned": {owned, false}} {
 		c := interceptor.NewClient(fake.NewClientBuilder().WithObjects(claim(tc.live)).Build(), interceptor.Funcs{
 			Apply: func(context.Context, client.WithWatch, runtime.ApplyConfiguration, ...client.ApplyOption) error {
 				return apierrors.NewInvalid(schema.GroupKind{Kind: "PersistentVolumeClaim"}, "data", field.ErrorList{

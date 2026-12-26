@@ -15,7 +15,7 @@ import (
 func TestCheckDisks_ReadsNothingWithoutAStatefulSet(t *testing.T) {
 	deployment := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "apps/v1", "kind": "Deployment"}}
 	objs := []*unstructured.Unstructured{deployment}
-	if err := CheckDisks(context.Background(), nil, objs, objs); err != nil {
+	if err := CheckDisks(context.Background(), nil, objs, objs, false); err != nil {
 		t.Fatal(err)
 	}
 }

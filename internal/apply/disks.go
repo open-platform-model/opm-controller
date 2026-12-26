@@ -53,14 +53,15 @@ func (e *DiskRefusalError) Within(limit int) string {
 // CheckDisks returns a *DiskRefusalError when an apply of applyList would let
 // a StatefulSet of it start on another disk than the one that holds its data.
 // render is the whole render, whose claims say which disks the new version
-// brings. reader reads live, as the identity that applies. It writes nothing,
+// brings, and sameRender says that it is the one last applied with success: a
+// restore of it goes on where the claim it mounts exists. reader reads live, as the identity that applies. It writes nothing,
 // and reads nothing for an apply list without a StatefulSet.
 //
 // A claim the identity may not read is judged by the live StatefulSet alone
 // (disks.Moves). Every other failed read is returned: nothing may be written
 // without the answer.
 func CheckDisks(
-	ctx context.Context, reader client.Reader, applyList, render []*unstructured.Unstructured,
+	ctx context.Context, reader client.Reader, applyList, render []*unstructured.Unstructured, sameRender bool,
 ) error {
 	var rendered, sets []*unstructured.Unstructured
 	for _, obj := range applyList {
@@ -95,7 +96,9 @@ func CheckDisks(
 	if err != nil {
 		return err
 	}
-	moves := disks.Moves(disks.Input{Rendered: rendered, StatefulSets: sets, Claims: claims, Unreadable: unreadable})
+	moves := disks.Moves(disks.Input{
+		Rendered: rendered, StatefulSets: sets, Claims: claims, Unreadable: unreadable, SameRender: sameRender,
+	})
 	if len(moves) > 0 {
 		return &DiskRefusalError{Moves: moves}
 	}

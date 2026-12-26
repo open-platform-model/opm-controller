@@ -22,13 +22,6 @@ package opm_controller
 			verbs: ["get"]
 		}, {
 			apiGroups: [""]
-			resources: ["persistentvolumeclaims"]
-			verbs: [
-				"get",
-				"list",
-			]
-		}, {
-			apiGroups: [""]
 			resources: ["serviceaccounts"]
 			verbs: [
 				"get",

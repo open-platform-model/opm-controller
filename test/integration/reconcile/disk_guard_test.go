@@ -334,7 +334,7 @@ var _ = Describe("An apply that would start a stateful app on an empty disk", fu
 	})
 
 	// A forced recreate deletes too.
-	It("does not recreate a claim whose instance label was taken", func() {
+	DescribeTable("does not recreate a released claim", func(taken []string) {
 		classed := func(class string) *render.RenderResult {
 			return &render.RenderResult{Resources: []*kernel.Compiled{app.object(map[string]any{
 				"apiVersion": "v1", "kind": "PersistentVolumeClaim",
@@ -352,7 +352,9 @@ var _ = Describe("An apply that would start a stateful app on an empty disk", fu
 		})
 		var claim corev1.PersistentVolumeClaim
 		Expect(k8sClient.Get(ctx, app.key("data"), &claim)).To(Succeed())
-		delete(claim.Labels, labels.ModuleInstanceName)
+		for _, l := range taken {
+			delete(claim.Labels, l)
+		}
 		// No controller of envtest lifts the protection, so a recreate that
 		// is not refused would wait for ever.
 		claim.Finalizers = nil
@@ -364,19 +366,24 @@ var _ = Describe("An apply that would start a stateful app on an empty disk", fu
 		Expect(ready().Reason).To(Equal(status.ClaimConflictReason), ready().Message)
 		Expect(ready().Message).To(ContainSubstring("no longer carries the label"))
 		Expect(app.cluster()).To(Equal(before))
-	})
+	},
+		Entry("with the instance name label taken", []string{labels.ModuleInstanceName}),
+		Entry("with both instance labels taken", []string{labels.ModuleInstanceName, labels.ModuleInstanceUUID}),
+	)
 
 	// The old claim is still in the inventory, and dataPolicy Delete prunes
 	// claims: without its label it is not the instance's to delete.
 	DescribeTable("never deletes a claim whose instance label was taken",
-		func(deleteInstance bool) {
+		func(deleteInstance bool, taken ...string) {
 			install(app.catalog4("data"))
 			edit(func(mi *releasesv1alpha1.ModuleInstance) { mi.Spec.DataPolicy = releasesv1alpha1.DataPolicyDelete })
 			app.removeSet()
 			app.makeClaim(app.newClaim("data"), "data")
 			var old corev1.PersistentVolumeClaim
 			Expect(k8sClient.Get(ctx, app.key(app.oldClaim("data")), &old)).To(Succeed())
-			delete(old.Labels, labels.ModuleInstanceName)
+			for _, l := range taken {
+				delete(old.Labels, l)
+			}
 			Expect(k8sClient.Update(ctx, &old)).To(Succeed())
 			rec.events = nil
 
@@ -394,8 +401,10 @@ var _ = Describe("An apply that would start a stateful app on an empty disk", fu
 			Expect(left).To(HaveLen(1))
 			Expect(left[0].note).To(ContainSubstring("no longer carries the label"))
 		},
-		Entry("by the prune of the next version", false),
-		Entry("by the delete of the instance", true),
+		Entry("by the prune of the next version", false, labels.ModuleInstanceName),
+		Entry("by the delete of the instance", true, labels.ModuleInstanceName),
+		Entry("by the prune, with both labels taken", false, labels.ModuleInstanceName, labels.ModuleInstanceUUID),
+		Entry("by the delete, with both labels taken", true, labels.ModuleInstanceName, labels.ModuleInstanceUUID),
 	)
 
 	It("names only the volumes that were not moved", func() {
@@ -469,6 +478,32 @@ var _ = Describe("An apply that would start a stateful app on an empty disk", fu
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, app.key(app.oldClaim("data")),
 			&corev1.PersistentVolumeClaim{}))).To(BeTrue(), "no empty claim is created")
 	})
+
+	// A restore of the render applied last: the app was running on the claim
+	// it mounts, whatever else is left beside it.
+	DescribeTable("restores a deleted StatefulSet beside a leftover claim",
+		func(render func(diskApp) *render.RenderResult, mine, leftover func(diskApp) string) {
+			install(render(app))
+			// envtest makes no claim from a claim template.
+			if err := k8sClient.Get(ctx, app.key(mine(app)), &corev1.PersistentVolumeClaim{}); err != nil {
+				app.makeClaim(mine(app), "data")
+			}
+			app.makeClaim(leftover(app), "data")
+			apply(render(app))
+			app.removeSet()
+
+			apply(render(app))
+
+			expectReady()
+			Expect(k8sClient.Get(ctx, app.key(app.set()), &appsv1.StatefulSet{})).To(Succeed())
+		},
+		Entry("catalog 4 beside an empty claim of catalog 5",
+			func(a diskApp) *render.RenderResult { return a.catalog4("data") },
+			func(a diskApp) string { return a.oldClaim("data") }, func(a diskApp) string { return a.newClaim("data") }),
+		Entry("catalog 5 beside the kept claim of catalog 4",
+			func(a diskApp) *render.RenderResult { return a.catalog5("data") },
+			func(a diskApp) string { return a.newClaim("data") }, func(a diskApp) string { return a.oldClaim("data") }),
+	)
 
 	It("lets a volume that is new in the app through", func() {
 		install(app.catalog4("data"))
@@ -608,6 +643,12 @@ var _ = Describe("An apply that would start a stateful app on an empty disk", fu
 
 		app.move("data")
 		Expect(run(app.catalog5("data")).Status).To(Equal(metav1.ConditionTrue))
+
+		// A restore beside a leftover claim goes on here too.
+		app.makeClaim(app.oldClaim("data"), "data")
+		app.removeSet()
+		Expect(run(app.catalog5("data")).Status).To(Equal(metav1.ConditionTrue))
+		Expect(k8sClient.Get(ctx, app.key(app.set()), &appsv1.StatefulSet{})).To(Succeed())
 	})
 })
 

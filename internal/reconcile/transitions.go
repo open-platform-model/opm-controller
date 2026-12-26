@@ -19,11 +19,6 @@ import (
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
-// The disks of a StatefulSet are checked before an apply. An instance applied
-// without a ServiceAccount is read as the controller itself, which therefore
-// may read claims.
-// +kubebuilder:rbac:groups="",resources=persistentvolumeclaims,verbs=get;list
-
 // applyContext is what one apply of a ModuleInstance or ModulePackage is
 // judged with before it writes (apply.Preflight), and what it reports.
 type applyContext struct {
@@ -66,7 +61,7 @@ func (a *applyContext) preflight(
 	resources []*unstructured.Unstructured,
 	opts apply.ApplyOptions,
 ) (*apply.Plan, error) {
-	if err := apply.CheckDisks(ctx, a.reader, resources, a.render); err != nil {
+	if err := apply.CheckDisks(ctx, a.reader, resources, a.render, a.sameRender); err != nil {
 		return nil, err
 	}
 	plan, err := apply.Preflight(ctx, a.reader, a.client, apply.PreflightInput{
