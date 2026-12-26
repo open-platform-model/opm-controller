@@ -769,17 +769,11 @@ func ReconcileModuleInstance(
 		apply.ApplyOptions{Force: forcesConflicts(mi.Spec.Rollout), DeleteData: mi.Spec.DataPolicy.DeletesClaims(), TakenIn: guard.pins})
 	if err != nil {
 		phases.applyFailed = true
-		// Refused before anything was written: the records stay as they are.
-		if refusal, ok := errors.AsType[*apply.DiskRefusalError](err); ok {
-			errMsg = reportDiskRefusal(params.EventRecorder, &mi, refusal, conditionsAtStart)
-			outcome = FailedTransient
-			retryAfter = retryIntervalFor(outcome, reconcileFailureCount(mi.Status.FailureCounters))
-			return ctrl.Result{RequeueAfter: retryAfter}, nil
-		}
-		mi.Status.Tasks = appliedTasks(mi.Status.Tasks, converted.tasks, judged.heldTasks(ctx, applyRM, applyList))
-		dropAbsent(ctx, recordedApplyReader(mi.Status.ApplyStartedAt, reader), params.Client.RESTMapper(),
-			&mi.Status.Inventory, previousEntries, identities.Prune)
-		outcome, errMsg = reportApplyFailure(params.EventRecorder, &mi, err, effectiveSA)
+		outcome, errMsg = endFailedApply(params.EventRecorder, &mi, err, effectiveSA, conditionsAtStart, func() {
+			mi.Status.Tasks = appliedTasks(mi.Status.Tasks, converted.tasks, judged.heldTasks(ctx, applyRM, applyList))
+			dropAbsent(ctx, recordedApplyReader(mi.Status.ApplyStartedAt, reader), params.Client.RESTMapper(),
+				&mi.Status.Inventory, previousEntries, identities.Prune)
+		})
 		retryAfter = retryIntervalFor(outcome, reconcileFailureCount(mi.Status.FailureCounters))
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
@@ -1096,6 +1090,21 @@ func reportApplyFailure(
 	}
 	recorder.Eventf(mi, nil, corev1.EventTypeWarning, status.ApplyFailedReason, "Apply", "%s", err)
 	return markApplyFailure(mi, err, effectiveSA), err.Error()
+}
+
+// endFailedApply records the failed apply of mi and returns the outcome and
+// the message to report. record stores what of the apply reached the cluster.
+// It does not run for a disk refusal, which comes before the first write: the
+// records stay as they are.
+func endFailedApply(
+	recorder events.EventRecorder, mi *releasesv1alpha1.ModuleInstance, err error, effectiveSA string,
+	before []metav1.Condition, record func(),
+) (Outcome, string) {
+	if refusal, ok := errors.AsType[*apply.DiskRefusalError](err); ok {
+		return FailedTransient, reportDiskRefusal(recorder, mi, refusal, before)
+	}
+	record()
+	return reportApplyFailure(recorder, mi, err, effectiveSA)
 }
 
 // claimConflictNote returns the message to report when err says that an

@@ -74,13 +74,13 @@ func claimSpec() map[string]any {
 func (a diskApp) statefulSet(image string, templates, mounted []string) *kernel.Compiled {
 	podLabels := map[string]any{"app": a.set()}
 	pod := map[string]any{"containers": []any{map[string]any{"name": "db", "image": image}}}
-	var volumes []any
+	volumes := make([]any, 0, len(mounted))
 	for _, v := range mounted {
 		volumes = append(volumes, map[string]any{
 			"name": v, "persistentVolumeClaim": map[string]any{"claimName": a.oldClaim(v)},
 		})
 	}
-	if volumes != nil {
+	if len(volumes) > 0 {
 		pod["volumes"] = volumes
 	}
 	spec := map[string]any{
@@ -88,14 +88,14 @@ func (a diskApp) statefulSet(image string, templates, mounted []string) *kernel.
 		"selector":    map[string]any{"matchLabels": podLabels},
 		"template":    map[string]any{"metadata": map[string]any{"labels": podLabels}, "spec": pod},
 	}
-	var claims []any
+	claims := make([]any, 0, len(templates))
 	for _, v := range templates {
 		claims = append(claims, map[string]any{
 			"metadata": map[string]any{"name": v, "labels": a.labels(labels.VolumeName, v)},
 			"spec":     claimSpec(),
 		})
 	}
-	if claims != nil {
+	if len(claims) > 0 {
 		spec["volumeClaimTemplates"] = claims
 	}
 	return a.object(map[string]any{
@@ -174,7 +174,7 @@ func (a diskApp) cluster() string {
 	Expect(k8sClient.List(ctx, &sets, client.InNamespace(a.ns))).To(Succeed())
 	var claims corev1.PersistentVolumeClaimList
 	Expect(k8sClient.List(ctx, &claims, client.InNamespace(a.ns))).To(Succeed())
-	var out []string
+	out := make([]string, 0, len(sets.Items)+len(claims.Items))
 	for _, s := range sets.Items {
 		out = append(out, fmt.Sprintf("sts %s %s %d", s.Name, s.UID, s.Generation))
 	}
