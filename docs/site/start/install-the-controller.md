@@ -263,6 +263,10 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 **The delete of a namespace removes more.** When a namespace is deleted and the ServiceAccount of an instance in it is already gone, the controller now removes the objects outside the namespace under the name of that ServiceAccount. It can do so only where a binding still allows that name, for example a `ClusterRoleBinding`. Before, the instance and the namespace stayed. If such objects must stay, set `spec.prune` to `false` on the instance before you delete the namespace.
 
+**A new version that would start on an empty disk is refused.** An apply that would make a StatefulSet use another claim than the one that holds its data now reports `DiskRefused` and writes nothing. Before, with `spec.rollout.forceConflicts`, the app came up on a new, empty disk. Before you move an app to catalog 5, see [Deletion and pruning](/docs/operating/deletion-and-pruning/). A ServiceAccount that applies a StatefulSet needs `get` and `list` on PersistentVolumeClaims. The role of the controller gains the same two verbs.
+
+**A claim without its instance label is not deleted.** With `spec.dataPolicy: Delete`, a claim that lost `module-instance.opmodel.dev/name` is left in place by a prune, a delete and a forced recreate.
+
 **A full quota is `ApplyFailed`.** Before, an apply or prune refused by a quota, a LimitRange, a PodSecurity level or an admission webhook could report `ImpersonationFailed`. An alert that watches for that reason no longer sees these cases.
 
 **Some messages name more.** The message of `Drifted` names the objects, and the message of `IdentityChangeUnsettled` names module paths. A script that matches the whole text needs a check.
