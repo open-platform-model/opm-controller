@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.1.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v1.0.0...opm_controller-v1.1.0) (2026-12-26)
+
+
+### Features
+
+* **apply:** refuse a new version that would start on an empty disk ([#509](https://github.com/open-platform-model/opm-controller/issues/509)) ([329c851](https://github.com/open-platform-model/opm-controller/commit/329c851138e54b522c57ede27393575dd0f3a686))
+* **controller:** let a deleted namespace go ([#470](https://github.com/open-platform-model/opm-controller/issues/470)) ([c2dc711](https://github.com/open-platform-model/opm-controller/commit/c2dc711e757a1dcf48ae58e83a358dc9ca20a1fb))
+* **controller:** retry sooner and on request ([#471](https://github.com/open-platform-model/opm-controller/issues/471)) ([e835706](https://github.com/open-platform-model/opm-controller/commit/e83570689a2b4772643ce4f7f1b885f5f7dd9b39))
+* **controller:** say what is wrong and what to do ([#480](https://github.com/open-platform-model/opm-controller/issues/480)) ([d039201](https://github.com/open-platform-model/opm-controller/commit/d0392014e3d77056f931872749c18aba38741268))
+
+
+### Bug Fixes
+
+* **controller:** give one instance one owner ([#494](https://github.com/open-platform-model/opm-controller/issues/494)) ([f3c1827](https://github.com/open-platform-model/opm-controller/commit/f3c1827b90292c9311f5476ae9f179457c1167ab))
+* **controller:** keep other apps moving and report what is not ready ([#495](https://github.com/open-platform-model/opm-controller/issues/495)) ([757d741](https://github.com/open-platform-model/opm-controller/commit/757d7413f45c9f09b7e848c93ed59015738ff2cd))
+* **controller:** record an apply before its first write ([#493](https://github.com/open-platform-model/opm-controller/issues/493)) ([9cba8ee](https://github.com/open-platform-model/opm-controller/commit/9cba8ee20a4d96dbdf51af20837fd5aa19285563))
+* **controller:** use only the accepted catalog build of a claim ([#445](https://github.com/open-platform-model/opm-controller/issues/445)) ([0f95c8c](https://github.com/open-platform-model/opm-controller/commit/0f95c8caf5c9efafbb709a4cd95f1664af18e18c))
+* **deps:** bump the controller module's opm catalog to v4.10.1 ([#505](https://github.com/open-platform-model/opm-controller/issues/505)) ([90826a1](https://github.com/open-platform-model/opm-controller/commit/90826a118e407ad74b5b3935b1fa110a584bc52f))
+* **deps:** bump the controller module's opm catalog to v4.11.0 ([#515](https://github.com/open-platform-model/opm-controller/issues/515)) ([6ee17a8](https://github.com/open-platform-model/opm-controller/commit/6ee17a82bae59870d7d87a91ba296f37c0d84365))
+* **deps:** bump the controller module's opm catalog to v4.9.1 ([#416](https://github.com/open-platform-model/opm-controller/issues/416)) ([068240d](https://github.com/open-platform-model/opm-controller/commit/068240de74281b0e775027c6d16e5c089fc2301a))
+* **deps:** bump the controller module's opm catalog to v4.9.2 ([#432](https://github.com/open-platform-model/opm-controller/issues/432)) ([a6d70b6](https://github.com/open-platform-model/opm-controller/commit/a6d70b66045450c1b67fcc90df8f9d65de6e2182))
+
 ## [1.0.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v0.2.3...opm_controller-v1.0.0) (2026-12-21)
 
 
