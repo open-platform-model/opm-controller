@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/open-platform-model/opm-controller/compare/v1.3.0...v1.5.0) (2026-12-26)
+
+
+### Features
+
+* **apply:** refuse a new version that would start on an empty disk ([#510](https://github.com/open-platform-model/opm-controller/issues/510)) ([ff961e3](https://github.com/open-platform-model/opm-controller/commit/ff961e3cf171a360d446c55e5972adeb6aa36b96))
+
 ## [1.3.0](https://github.com/open-platform-model/opm-controller/compare/v1.2.0...v1.3.0) (2026-12-25)
 
 
