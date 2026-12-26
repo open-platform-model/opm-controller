@@ -145,7 +145,9 @@ A ModuleInstance that was deleted without pruning and created again with another
 
 ## What a ServiceAccount needs
 
-The read is made as the identity that applies. A ServiceAccount the controller impersonates therefore needs `get` on every kind it applies, beside `patch` and `create`. For a StatefulSet it also needs `get` and `list` on PersistentVolumeClaims, so that the disks can be checked. Without it the object reports `Stalled=True` with the reason `ImpersonationFailed` and nothing is written. A ModulePackage reports a missing ServiceAccount, or a kind it may not read, also when nothing changed in its source.
+The read is made as the identity that applies. A ServiceAccount the controller impersonates therefore needs `get` on every kind it applies, beside `patch` and `create`. Without it the object reports `Stalled=True` with the reason `ImpersonationFailed` and nothing is written. A ModulePackage reports a missing ServiceAccount, or a kind it may not read, also when nothing changed in its source.
+
+To check the disks of a StatefulSet the controller also reads PersistentVolumeClaims as the same identity. `get` and `list` on them are not required: without them the apply goes on, and the check sees only what the StatefulSet in the cluster shows.
 
 ## A render without an instance identity
 

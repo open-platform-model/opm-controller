@@ -261,9 +261,11 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 ### Controller 1.5.0
 
-**The delete of a namespace removes more.** When a namespace is deleted and the ServiceAccount of an instance in it is already gone, the controller now removes the objects outside the namespace under the name of that ServiceAccount. It can do so only where a binding still allows that name, for example a `ClusterRoleBinding`. Before, the instance and the namespace stayed. If such objects must stay, set `spec.prune` to `false` on the instance before you delete the namespace.
+**The delete of a namespace removes more.** When a namespace is deleted and the ServiceAccount of an instance in it is already gone, the controller now removes the objects outside the namespace under the name of that ServiceAccount. It can do so only where a binding still allows that name, for example a `ClusterRoleBinding`. Before, the instance and the namespace stayed, unless the controller had sent every delete while the ServiceAccount stood. If such objects must stay, set `spec.prune` to `false` on the instance before you delete the namespace.
 
-**A new version that would start on an empty disk is refused.** An apply that would make a StatefulSet use another claim than the one that holds its data now reports `DiskRefused` and writes nothing. Before, with `spec.rollout.forceConflicts`, the app came up on a new, empty disk. Before you move an app to catalog 5, see [Deletion and pruning](/docs/operating/deletion-and-pruning/). A ServiceAccount that applies a StatefulSet needs `get` and `list` on PersistentVolumeClaims. The role of the controller gains the same two verbs.
+**A new version that would start on an empty disk is refused.** An apply that would make a StatefulSet use another claim than the one that holds its data now reports `DiskRefused` and writes nothing. Before, with `spec.rollout.forceConflicts`, the app came up on a new, empty disk. Before you move an app to catalog 5, see [Deletion and pruning](/docs/operating/deletion-and-pruning/). The check reads PersistentVolumeClaims as the identity that applies: without `get` and `list` on them your apps keep working, and the check sees only what the StatefulSet in the cluster shows.
+
+**An unfinished move of a disk.** If an apply that replaces a StatefulSet with a claim template did not finish (`status.applyStartedAt` is set) and `spec.dataPolicy` is `Delete`, set it to `Keep` before you upgrade, or the next prune deletes the old claim.
 
 **A claim without its instance label is not deleted.** With `spec.dataPolicy: Delete`, a claim that lost `module-instance.opmodel.dev/name` is left in place by a prune, a delete and a forced recreate.
 

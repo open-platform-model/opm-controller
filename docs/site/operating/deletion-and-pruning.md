@@ -145,13 +145,15 @@ The message names the app, the volume, the claim that holds the data and the cla
 - When you copied the data to the new claim yourself, take the label `module-instance.opmodel.dev/name` from the old claim. The old claim then stays in the cluster.
 - When the data is not needed, delete the old claim. The message ends with the command.
 
-The controller tries again on its backoff, at most five minutes apart. To go back to the version that used the old claim, set that version again.
+The controller tries again on its backoff, at most five minutes apart. To go back to the version that used the old claim, set that version again. A StatefulSet of the version applied last that somebody deleted is created again when the claim it mounts exists, also with another claim left beside it.
 
-The controller reads the claims as the identity that applies. A ServiceAccount that may not read them is refused only where the StatefulSet in the cluster shows the change, or where the claim with the data can be read, and the message names the missing right.
+The controller reads the claims as the identity that applies. A ServiceAccount with no right on claims keeps working: the check then sees only what the StatefulSet in the cluster shows, and a refusal names the missing right. The role of the controller itself holds no right on claims. An administrator who gave the controller the rights to apply instances without a ServiceAccount can add `get` and `list` on `persistentvolumeclaims`; without it the check goes on with what the StatefulSet shows.
 
 #### A claim you released is never deleted
 
-A claim that OPM rendered and that lost the label `module-instance.opmodel.dev/name` is no longer the instance's. The controller does not prune it, does not delete it with the instance and does not recreate it, whatever `spec.dataPolicy` says. A prune or a delete names it in a `LeftBehind` event. A forced recreate that would need to delete it reports `ClaimConflict` and applies nothing.
+A claim of the inventory that lost the label `module-instance.opmodel.dev/name` is no longer the instance's. The controller does not prune it, does not delete it with the instance and does not recreate it, whatever `spec.dataPolicy` says. A prune or a delete names it in a `LeftBehind` event. A forced recreate that would need to delete it reports `ClaimConflict` and applies nothing.
+
+A released claim that the module still renders gets its label back with the next apply, and is then the instance's again. To keep such a claim, take the label when the module no longer renders it, or set `spec.dataPolicy` to `Keep`.
 
 Four things are not covered:
 
