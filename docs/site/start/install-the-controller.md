@@ -66,7 +66,7 @@ The controller is the OPM module `opmodel.dev/modules/opm_controller`; each modu
 
 3. Create the cluster Platform.
 
-   Until it exists, instances report `PlatformNotReady`. `opm controller install` creates the Platform `cluster` on the newest `opmodel.dev/catalogs/opm@v4`; it leaves an existing one alone, and `--skip-platform` creates none. Otherwise apply `platform.yaml`:
+   Until it exists, instances report `PlatformNotReady`. `opm controller install` creates the Platform `cluster` on the newest `opmodel.dev/catalogs/opm@v4` and `opmodel.dev/catalogs/opm@v5`; it leaves an existing one alone, and `--skip-platform` creates none. Otherwise apply `platform.yaml`:
 
    ```yaml
    apiVersion: opmodel.dev/v1alpha1
@@ -86,7 +86,7 @@ The controller is the OPM module `opmodel.dev/modules/opm_controller`; each modu
    kubectl apply -f platform.yaml
    ```
 
-   Catalog 4 and catalog 5 work side by side. A module names the one that it uses, and you can leave out the entry that no module of yours needs. `4.11.0` is a build of catalog 4: any published one from `4.9.0` on works, and the [opm catalog](/catalogs/opm/4/) page lists them. `{{opm:catalog-opm.version}}` is the newest build of catalog 5. `opm controller install` adds only catalog 4. Before you move an application from 4 to 5, read [Move to catalog 5](/docs/authoring/move-to-catalog-5/). The controller builds on core 1, and an older build of the catalog is on core 2. With an older build the Platform reports `READY` `False` with reason `CoreMajorMismatch`, and its message names the catalog and both core majors. A running controller keeps the last good platform in use. After a restart of the controller, no platform is held until the Platform builds again. An instance then reports `PlatformNotReady` at its next render. It renders when its inputs change. With unchanged inputs, it renders on the first reconcile after `--drift-render-interval` (default `30m`) has passed since its last render. A healthy instance is reconciled every `--instance-reconcile-interval` (default `10m`, plus up to 10 percent at random). So the wait is at most the two intervals together. With `--instance-reconcile-interval=0`, the instance renders only when something else starts a reconcile of it. See [controller conditions](/docs/diagnostics/controller-conditions/).
+   Catalog 4 and catalog 5 work side by side. A module names the one that it uses, and you can leave out the entry that no module of yours needs. `4.11.0` is a build of catalog 4: any published one from `4.9.0` on works, and the [opm catalog](/catalogs/opm/4/) page lists them. `{{opm:catalog-opm.version}}` is the newest build of catalog 5. The CLI 1.5 adds only catalog 4 to a new Platform, the CLI 1.6.0 and newer add both. Before you move an application from 4 to 5, read [Move to catalog 5](/docs/authoring/move-to-catalog-5/). The controller builds on core 1, and an older build of the catalog is on core 2. With an older build the Platform reports `READY` `False` with reason `CoreMajorMismatch`, and its message names the catalog and both core majors. A running controller keeps the last good platform in use. After a restart of the controller, no platform is held until the Platform builds again. An instance then reports `PlatformNotReady` at its next render. It renders when its inputs change. With unchanged inputs, it renders on the first reconcile after `--drift-render-interval` (default `30m`) has passed since its last render. A healthy instance is reconciled every `--instance-reconcile-interval` (default `10m`, plus up to 10 percent at random). So the wait is at most the two intervals together. With `--instance-reconcile-interval=0`, the instance renders only when something else starts a reconcile of it. See [controller conditions](/docs/diagnostics/controller-conditions/).
 
    `cluster` is the only valid name. See [Platforms and catalogs](/docs/concepts/platforms-and-catalogs/).
 
@@ -260,6 +260,12 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 ## Upgrade notes
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
+
+### Controller 1.6.0
+
+**Nothing changes for an existing cluster.** The `Platform`, the modules and the instances stay as they are. The number is 1.6.0 because the CLI and the controller share their middle number. So upgrade `opm` to 1.6.0 too: an `opm` 1.5 stops before an apply to a cluster with controller 1.6.0.
+
+A new cluster that `opm controller install` of the CLI 1.6.0 sets up gets catalog 4 and catalog 5 in its `Platform`. To add catalog 5 to an existing cluster, read [Move to catalog 5](/docs/authoring/move-to-catalog-5/).
 
 ### Controller 1.5.0
 
