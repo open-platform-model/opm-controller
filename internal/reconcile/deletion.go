@@ -140,6 +140,10 @@ type identityState struct {
 	// ServiceAccount (apply.IsServiceAccountGone), read by the controller
 	// itself and not as an impersonated identity.
 	gone bool
+	// left and refused say, after a try as a ServiceAccount that is gone,
+	// which entries it could not remove and what the API server answered.
+	left    []releasesv1alpha1.InventoryEntry
+	refused string
 	// name is the effective ServiceAccount name, empty when the controller
 	// deletes as itself; source says where the name came from.
 	name, source string
@@ -302,7 +306,7 @@ func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) 
 		}
 	}
 
-	identity := actAsGone(ctx, env, t, deleting(), policy)
+	identity := actAsGone(ctx, env, t, deleting(), policy, recorded)
 	if identity.client == nil {
 		verdict := lifecycle.MayReleaseHold(firstPlan, lifecycle.State{}, lifecycle.HoldInput{Identity: identity.held})
 		return actOnLostIdentity(ctx, env, t, identity, verdict, lostCounts{
@@ -724,8 +728,12 @@ func actOnLostIdentity(
 			"annotation", releasesv1alpha1.AnnotationForceDeleteOrphan)
 		msg := deletionSAMissingMessage(namespace, identity.name)
 		if t.terminating {
-			msg = status.NamespaceTeardownHeldNote(namespace, t.entries,
-				fmt.Sprintf("ServiceAccount %q not found", identity.namespaced(namespace)), true)
+			held, cause := t.entries, fmt.Sprintf("ServiceAccount %q not found", identity.namespaced(namespace))
+			if len(identity.left) > 0 {
+				held = identity.left
+				cause += ", and what its name is still allowed did not cover the rest: " + identity.refused
+			}
+			msg = status.NamespaceTeardownHeldNote(namespace, held, cause, true)
 		}
 		return stallDeletion(ctx, env, t, status.DeletionSAMissingReason, msg, "DeletionSAMissing stall")
 	}
@@ -772,15 +780,19 @@ func actOnHold(
 // actAsGone tries the cleanup as a ServiceAccount that is gone, with what its
 // name is still allowed. In a namespace that is being deleted the
 // ServiceAccount usually goes first, while what binds rights to it outside the
-// namespace still stands. It returns lost unchanged in every other case, also
-// when the operator asked to orphan the objects. It returns the assumed
-// identity only when a cleanup as that identity releases: RBAC decides, and after a refusal the deletion holds
-// with the ServiceAccount missing, as it does without the try. What the try
-// could delete stays deleted.
+// namespace still stands. It returns lost unchanged in every other case: also
+// when the operator asked to orphan the objects, and once an earlier reconcile
+// has sent every delete (recorded), because a gone ServiceAccount releases
+// such a wait without a read or a delete. It returns the assumed identity only
+// when a cleanup as that identity releases. RBAC decides, and after a refusal
+// the deletion holds with the ServiceAccount missing, as it does without the
+// try. What the try could delete stays deleted, and the returned identity says
+// what is left and why.
 func actAsGone(
 	ctx context.Context, env deletionEnv, t deletionTarget, lost identityState, policy lifecycle.Policy,
+	recorded string,
 ) identityState {
-	if !t.terminating || !lost.gone || policy.ForceOrphan {
+	if !t.terminating || !lost.gone || policy.ForceOrphan || recorded != "" {
 		return lost
 	}
 	log := logf.FromContext(ctx)
@@ -791,12 +803,28 @@ func actAsGone(
 	}
 	cleanup, err := apply.RunCleanup(ctx, assumed, t.identities, t.entries, policy,
 		apply.PruneOptions{DeleteData: t.deleteData})
-	if err != nil || !holdVerdict(cleanup.Deletion).Release {
+	if err != nil {
+		log.Error(err, "Could not try the cleanup as the ServiceAccount that is gone", "serviceAccount", lost.name)
+		return lost
+	}
+	if !holdVerdict(cleanup.Deletion).Release {
 		log.Info("The rights of the ServiceAccount that is gone do not cover the cleanup",
 			"serviceAccount", lost.name, "namespace", t.obj.GetNamespace())
+		lost.left, lost.refused = failedEntries(cleanup.Deletion), failedSteps(cleanup.Deletion)
 		return lost
 	}
 	return identityState{client: assumed, name: lost.name, source: lost.source}
+}
+
+// failedEntries lists the entries whose read or delete failed.
+func failedEntries(deletion apply.Deletion) []releasesv1alpha1.InventoryEntry {
+	var out []releasesv1alpha1.InventoryEntry
+	for _, step := range deletion.Results() {
+		if step.Outcome.Result == lifecycle.ResultFailed {
+			out = append(out, step.Entry)
+		}
+	}
+	return out
 }
 
 // StalledDeletionRecheck is how soon a stalled deletion is looked at again.

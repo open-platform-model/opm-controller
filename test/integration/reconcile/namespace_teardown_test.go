@@ -28,6 +28,7 @@ import (
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
+	opmsource "github.com/open-platform-model/opm-controller/internal/source"
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
@@ -195,8 +196,8 @@ var _ = Describe("Deleting an instance in a terminating namespace", func() {
 
 		reconcileInstanceUntilGone(params, nn)
 
-		err := k8sClient.Get(ctx, types.NamespacedName{Name: ns}, &rbacv1.ClusterRole{})
-		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the ClusterRole must be gone, got %v", err)
+		// The delete was sent; envtest removes the object a moment later.
+		expectGone(types.NamespacedName{Name: ns}, &rbacv1.ClusterRole{})
 	})
 
 	It("looks at a stalled deletion again after a minute", func() {
@@ -207,6 +208,115 @@ var _ = Describe("Deleting an instance in a terminating namespace", func() {
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(res.RequeueAfter).To(Equal(time.Minute))
+	})
+
+	// grant lets the name of the ServiceAccount that went first get and delete
+	// the ClusterRole of this namespace.
+	grant := func(serviceAccount string) {
+		GinkgoHelper()
+		role := &rbacv1.ClusterRole{
+			ObjectMeta: metav1.ObjectMeta{Name: ns + "-grant"},
+			Rules: []rbacv1.PolicyRule{{
+				APIGroups: []string{rbacv1.GroupName}, Resources: []string{"clusterroles"},
+				ResourceNames: []string{ns}, Verbs: []string{"get", "delete"},
+			}},
+		}
+		binding := &rbacv1.ClusterRoleBinding{
+			ObjectMeta: metav1.ObjectMeta{Name: ns + "-grant"},
+			RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: ns + "-grant"},
+			Subjects:   []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: serviceAccount, Namespace: ns}},
+		}
+		Expect(k8sClient.Create(ctx, role)).To(Succeed())
+		Expect(k8sClient.Create(ctx, binding)).To(Succeed())
+		DeferCleanup(func() {
+			Expect(k8sClient.Delete(ctx, binding)).To(Succeed())
+			Expect(k8sClient.Delete(ctx, role)).To(Succeed())
+		})
+	}
+
+	It("names only what is left, and the refused right, after a partial try", func() {
+		mine := clusterRoleEntry()
+		other := &rbacv1.ClusterRole{ObjectMeta: metav1.ObjectMeta{Name: ns + "-other", Labels: managedStubLabels()}}
+		Expect(k8sClient.Create(ctx, other)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, other)).To(Succeed()) })
+		grant("gone-sa")
+		seed("gone-sa", mine, releasesv1alpha1.InventoryEntry{
+			Group: rbacv1.GroupName, Kind: "ClusterRole", Name: ns + "-other", Version: "v1",
+		})
+		teardown()
+
+		reconcile()
+
+		c := ready()
+		Expect(c.Reason).To(Equal(status.DeletionSAMissingReason), c.Message)
+		Expect(c.Message).To(ContainSubstring("could not be removed: ClusterRole/" + ns + "-other. Cause:"))
+		Expect(c.Message).To(ContainSubstring("cannot get resource"))
+	})
+
+	// The deletes were sent while the ServiceAccount stood. When it goes, a
+	// finalizer that nothing serves any more must not hold the namespace.
+	It("releases a recorded wait without a read when the ServiceAccount went", func() {
+		entry := clusterRoleEntry()
+		var role rbacv1.ClusterRole
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: ns}, &role)).To(Succeed())
+		role.Finalizers = []string{"example.com/operator"}
+		Expect(k8sClient.Update(ctx, &role)).To(Succeed())
+		grant("went-first")
+		sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: "went-first", Namespace: ns}}
+		Expect(k8sClient.Create(ctx, sa)).To(Succeed())
+		seed("went-first", entry)
+		teardown()
+		reconcile()
+		Expect(ready().Reason).To(Equal(status.DeletionInProgressReason))
+		Expect(k8sClient.Delete(ctx, sa)).To(Succeed())
+
+		reconcile()
+
+		expectInstanceGone(nn)
+		Expect(rec.withReason(status.DeletionUnconfirmedReason)).To(HaveLen(1))
+	})
+
+	It("releases a recorded wait of a ModulePackage the same way", func() {
+		entry := clusterRoleEntry()
+		var role rbacv1.ClusterRole
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: ns}, &role)).To(Succeed())
+		role.Finalizers = []string{"example.com/operator"}
+		Expect(k8sClient.Update(ctx, &role)).To(Succeed())
+		grant("went-first")
+		sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: "went-first", Namespace: ns}}
+		Expect(k8sClient.Create(ctx, sa)).To(Succeed())
+		pkg := &releasesv1alpha1.ModulePackage{
+			ObjectMeta: metav1.ObjectMeta{Name: "pkg", Namespace: ns, Finalizers: []string{opmreconcile.FinalizerName}},
+			Spec: releasesv1alpha1.ModulePackageSpec{
+				SourceRef: releasesv1alpha1.SourceReference{Kind: opmsource.SourceKindOCIRepository, Name: "none"},
+				Path:      "releases/app", Prune: true, ServiceAccountName: "went-first",
+			},
+		}
+		Expect(k8sClient.Create(ctx, pkg)).To(Succeed())
+		pkg.Status.Inventory = &releasesv1alpha1.Inventory{Entries: []releasesv1alpha1.InventoryEntry{entry}, Count: 1}
+		Expect(k8sClient.Status().Update(ctx, pkg)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}})).To(Succeed())
+		Expect(k8sClient.Delete(ctx, pkg)).To(Succeed())
+		pkgParams := &opmreconcile.ModulePackageParams{
+			Client: k8sClient, APIReader: k8sClient, RestConfig: cfg,
+			ResourceManager: params.ResourceManager, EventRecorder: rec,
+		}
+		key := client.ObjectKeyFromObject(pkg)
+		run := func() {
+			GinkgoHelper()
+			_, err := opmreconcile.ReconcileModulePackage(ctx, pkgParams, ctrl.Request{NamespacedName: key})
+			Expect(err).NotTo(HaveOccurred())
+		}
+		run()
+		Expect(k8sClient.Get(ctx, key, pkg)).To(Succeed())
+		Expect(apimeta.FindStatusCondition(pkg.Status.Conditions, status.ReadyCondition).Reason).
+			To(Equal(status.DeletionInProgressReason))
+		Expect(k8sClient.Delete(ctx, sa)).To(Succeed())
+
+		run()
+
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, key, &releasesv1alpha1.ModulePackage{}))).To(BeTrue())
+		Expect(rec.withReason(status.DeletionUnconfirmedReason)).To(HaveLen(1))
 	})
 
 	It("removes an object outside the namespace when it can", func() {
