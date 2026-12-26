@@ -207,7 +207,8 @@ type ModuleInstanceStatus struct {
 	// succeeded. The message of the reason IdentityChangeUnsettled names it as
 	// the path to restore.
 	//
-	// Written by the controller only. While spec.owner is cli it is not updated.
+	// Written by the controller only, which clears it when it takes over from a
+	// CLI that may have applied another path.
 	// +optional
 	LastAppliedModulePath string `json:"lastAppliedModulePath,omitempty"`
 

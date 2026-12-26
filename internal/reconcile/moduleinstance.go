@@ -460,6 +460,7 @@ func ReconcileModuleInstance(
 
 	// The conditions as the last attempt left them.
 	conditionsAtStart := slices.Clone(mi.Status.Conditions)
+	forgetForeignModulePath(&mi.Status, conditionsAtStart)
 	// Read before MarkReconciling resets Ready: a refusal that Ready already
 	// carries is not reported by a second event.
 	alreadyUnsettled := readyAlreadyStalledWith(mi.Status.Conditions, status.IdentityChangeUnsettledReason)
@@ -1107,6 +1108,25 @@ func endFailedApply(
 	return reportApplyFailure(recorder, mi, err, effectiveSA)
 }
 
+// forgetForeignModulePath drops status.lastAppliedModulePath when the last
+// apply was not the controller's, so that no message advises to restore a path
+// that is not the one of the recorded identity. The CLI records no path. Its
+// apply shows as the acknowledgement of a CLI-managed instance in conditions,
+// and, when no controller ran then, as a last applied render that is not the
+// one of the newest success in the controller's history.
+func forgetForeignModulePath(s *releasesv1alpha1.ModuleInstanceStatus, conds []metav1.Condition) {
+	ready := apimeta.FindStatusCondition(conds, status.ReadyCondition)
+	foreign := ready != nil && ready.Reason == status.ManagedExternallyReason
+	// The newest success: a failure carries a message.
+	succeeded := func(e releasesv1alpha1.HistoryEntry) bool { return e.Message == "" }
+	if i := slices.IndexFunc(s.History, succeeded); i >= 0 {
+		foreign = foreign || s.History[i].RenderDigest != s.LastAppliedRenderDigest
+	}
+	if foreign {
+		s.LastAppliedModulePath = ""
+	}
+}
+
 // claimConflictNote returns the message to report when err says that an
 // apply kept a PersistentVolumeClaim a forced recreate would have deleted.
 func claimConflictNote(err error) (string, bool) {
@@ -1544,6 +1564,8 @@ func handleSuspend(
 ) error {
 	log := logf.FromContext(ctx)
 	log.Info("Reconciliation is suspended")
+	// Before the acknowledgement of a CLI-managed time is overwritten.
+	forgetForeignModulePath(&mi.Status, mi.Status.Conditions)
 	status.MarkSuspended(mi)
 	mi.Status.ObservedGeneration = mi.Generation
 	params.EventRecorder.Eventf(mi, nil, corev1.EventTypeNormal, status.SuspendedReason, "Suspend", "Reconciliation is suspended")

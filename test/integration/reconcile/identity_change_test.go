@@ -586,6 +586,37 @@ var _ = Describe("Instance identities of a ModuleInstance", func() {
 			Expect(ready(nn).Message).To(ContainSubstring("to opmodel.dev/test/third"))
 		})
 
+		// The CLI records no module path: after a time of its own the recorded
+		// one is not the one of the recorded identity.
+		It("names no path to restore that the CLI may have changed", func() {
+			setOwner := func(nn types.NamespacedName, owner releasesv1alpha1.OwnerType) {
+				GinkgoHelper()
+				var mi releasesv1alpha1.ModuleInstance
+				Expect(k8sClient.Get(ctx, nn, &mi)).To(Succeed())
+				mi.Spec.Owner = owner
+				Expect(k8sClient.Update(ctx, &mi)).To(Succeed())
+			}
+			nn := start("id-handed", "idh-app")
+			DeferCleanup(func() { removeConfigMaps("idh-app", "idh-old"); removeInstance(nn) })
+			Expect(instanceStatus(nn).LastAppliedModulePath).NotTo(BeEmpty())
+			setOwner(nn, releasesv1alpha1.OwnerCLI)
+			_, err := reconcileWith(nn, identityRender(identityA, "idh-app"))
+			Expect(err).NotTo(HaveOccurred())
+			setOwner(nn, releasesv1alpha1.OwnerController)
+			f.failApply = true
+			_, err = reconcileWith(nn, identityRender(identityB, "idh-app", "idh-old"))
+			Expect(err).NotTo(HaveOccurred())
+			f.failApply = false
+
+			_, err = reconcileWith(nn, identityRender(identityC, "idh-app"))
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(instanceStatus(nn).LastAppliedModulePath).To(BeEmpty())
+			Expect(ready(nn).Reason).To(Equal(status.IdentityChangeUnsettledReason))
+			Expect(ready(nn).Message).To(ContainSubstring(identityB))
+			Expect(ready(nn).Message).NotTo(ContainSubstring("Restore the module path"))
+		})
+
 		It("does not stop the deletion cleanup, which accepts both identities", func() {
 			nn := unsettled("id-third-del", "idtd-app", "idtd-old")
 			DeferCleanup(func() { removeConfigMaps("idtd-app", "idtd-old"); removeInstance(nn) })
