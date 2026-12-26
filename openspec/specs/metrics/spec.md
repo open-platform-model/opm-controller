@@ -57,3 +57,10 @@ All custom metrics MUST be available on the controller-runtime default metrics e
 - **GIVEN** a running controller
 - **WHEN** `/metrics` is scraped
 - **THEN** all `opm_controller_*` metrics are present in the response
+
+### Requirement: The series of a deleted instance are dropped
+When a ModuleInstance no longer exists, the controller MUST remove every metric series labelled with its name and namespace.
+
+#### Scenario: An instance is deleted
+- **WHEN** a ModuleInstance is deleted
+- **THEN** `/metrics` holds no series with its name and namespace

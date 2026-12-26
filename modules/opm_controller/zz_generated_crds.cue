@@ -454,6 +454,17 @@ package opm_controller
 									]
 									type: "object"
 								}
+								lastAppliedModulePath: {
+									description: """
+	lastAppliedModulePath is spec.module.path of the last apply that
+	succeeded. The message of the reason IdentityChangeUnsettled names it as
+	the path to restore.
+
+	Written by the controller only, which clears it when it takes over from a
+	CLI that may have applied another path.
+	"""
+									type: "string"
+								}
 								lastAppliedRenderDigest: type: "string"
 								lastAppliedSourceDigest: type: "string"
 								lastAppliedVersion: {
@@ -741,8 +752,11 @@ package opm_controller
 	inventory digests with the last applied ones. When they all match it
 	creates the applied objects that no longer exist and writes nothing
 	else, so a change made directly to an applied object is not detected or
-	reverted until the rendered output changes. Also the requeue interval
-	after transient failures. Defaults to 5 minutes.
+	reverted until the rendered output changes. A package is reconciled
+	sooner when its source turns ready or changes, and when a package it
+	depends on turns ready. A source that is not ready and a download that
+	failed are retried after a delay that starts at a few seconds and doubles,
+	and is never longer than this interval. Defaults to 5 minutes.
 	"""
 									type: "string"
 								}
@@ -1064,6 +1078,14 @@ package opm_controller
 										"renderedAt",
 									]
 									type: "object"
+								}
+								lastAppliedModulePath: {
+									description: """
+	lastAppliedModulePath is the path of the module of the last apply that
+	succeeded, as the module declares it in metadata.modulePath. The message
+	of the reason IdentityChangeUnsettled names it as the path to restore.
+	"""
+									type: "string"
 								}
 								lastAppliedRenderDigest: type: "string"
 								lastAppliedSourceDigest: type: "string"

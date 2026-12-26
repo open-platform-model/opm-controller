@@ -72,7 +72,7 @@ func (r *TransformerRegistrationReconciler) dependents(
 		}
 		instances = append(instances, registration.Instance{
 			Name:     instance.Namespace + "/" + instance.Name,
-			Requires: instance.Status.RequiredContracts,
+			Requires: providerclaim.Demand(instance),
 		})
 	}
 	return registration.Stranded(claim.Spec.Provides, instances).Instances, nil

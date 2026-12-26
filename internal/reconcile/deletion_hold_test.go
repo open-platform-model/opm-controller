@@ -359,7 +359,7 @@ func TestCleanupFollowsTheHoldVerdict(t *testing.T) {
 				}
 				wantRequeue := ctrl.Result{}
 				if row.requeue {
-					wantRequeue.RequeueAfter = StalledRecheckInterval
+					wantRequeue.RequeueAfter = StalledDeletionRecheck
 				}
 				if result != wantRequeue {
 					t.Errorf("result = %+v, want %+v", result, wantRequeue)
@@ -406,7 +406,7 @@ func TestCleanupWithoutIdentityTouchesNothing(t *testing.T) {
 				if err != nil {
 					t.Fatalf("reconcile: %v", err)
 				}
-				if result.RequeueAfter != StalledRecheckInterval {
+				if result.RequeueAfter != StalledDeletionRecheck {
 					t.Errorf("RequeueAfter = %v, want the stalled recheck", result.RequeueAfter)
 				}
 				if run.released() {

@@ -31,16 +31,20 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	"github.com/open-platform-model/library/opm/k8s/labels"
+
 	"github.com/open-platform-model/opm-controller/internal/apply"
 )
 
 // desiredClaim is a PersistentVolumeClaim as a render holds it.
 // storageClassName is immutable once the claim exists.
 func desiredClaim(name, storageClass string, lbls map[string]any) *unstructured.Unstructured {
-	metadata := map[string]any{"name": name, "namespace": "default"}
-	if lbls != nil {
-		metadata["labels"] = lbls
+	// Every claim of a module instance carries its name label; without it the
+	// claim counts as released and is never deleted.
+	if lbls == nil {
+		lbls = map[string]any{labels.ModuleInstanceName: "owner"}
 	}
+	metadata := map[string]any{"name": name, "namespace": "default", "labels": lbls}
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1",
 		"kind":       "PersistentVolumeClaim",

@@ -38,8 +38,8 @@ const DefaultModulePackageInterval = 5 * time.Minute
 
 // ModulePackageParams holds the dependencies for the ModulePackage reconcile loop.
 type ModulePackageParams struct {
-	// PlatformHeld is ModuleInstanceParams.PlatformHeld.
-	PlatformHeld func() bool
+	// AwaitPlatform is ModuleInstanceParams.AwaitPlatform.
+	AwaitPlatform func() bool
 
 	Client client.Client
 	// APIReader is an uncached reader used for one-off reads (e.g. ServiceAccount
@@ -208,6 +208,9 @@ func ReconcileModulePackage(
 		// reported, nil until a render result is in hand. A NoOp writes it
 		// to lastAppliedVersion only when it is set.
 		renderedVersion *string
+		// renderedPath is the module path of this attempt's render, nil as
+		// renderedVersion is.
+		renderedPath *string
 
 		// renderedInputs is the render input key of this attempt's render,
 		// nil until a render result is in hand. A success or a NoOp records
@@ -242,6 +245,7 @@ func ReconcileModulePackage(
 			updateModulePackageFailureCounters(&pkg.Status, outcome, phases)
 			pkg.Status.NextRetryAt = nil
 			recordNoOpVersion(&pkg.Status.LastAppliedVersion, renderedVersion)
+			recordNoOpVersion(&pkg.Status.LastAppliedModulePath, renderedPath)
 			recordInputs(&pkg.Status.LastAppliedInputs, noOpInputs(params.DriftRenderInterval, renderedInputs), now)
 			if err := patchModulePackageStatus(ctx, patcher, &pkg); err != nil {
 				log.Error(err, "Failed to patch NoOp status")
@@ -261,6 +265,7 @@ func ReconcileModulePackage(
 			pkg.Status.LastAppliedAt = &now
 			pkg.Status.LastAppliedSourceDigest = digests.Source
 			pkg.Status.LastAppliedVersion = appliedVersion(renderedVersion)
+			pkg.Status.LastAppliedModulePath = appliedVersion(renderedPath)
 			pkg.Status.LastAppliedConfigDigest = digests.Config
 			pkg.Status.LastAppliedRenderDigest = digests.Render
 			recordInputs(&pkg.Status.LastAppliedInputs, renderedInputs, now)
@@ -370,6 +375,7 @@ func ReconcileModulePackage(
 
 	computeModulePackageDigests(converted, &digests)
 	renderedVersion = &converted.result.ModuleVersion
+	renderedPath = &converted.result.ModulePath
 	key := renderedKey(digests.Source, digests.Config, converted.result, params.ControllerVersion, params.LibraryVersion)
 	renderedInputs = &key
 
@@ -381,6 +387,7 @@ func ReconcileModulePackage(
 	if identities.Refused {
 		already := readyAlreadyStalledWith(conditionsAtStart, status.IdentityChangeUnsettledReason)
 		msg := refuseIdentityChange(params.EventRecorder, &pkg, already,
+			status.ModulePaths{Applied: pkg.Status.LastAppliedModulePath, Rendered: converted.result.ModulePath},
 			pkg.Status.InstanceUUID, pkg.Status.PreviousInstanceUUID, renderedUUID)
 		applyFail(&phaseFail{FailedStalled, msg, StalledRecheckInterval})
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
@@ -429,7 +436,8 @@ func ReconcileModulePackage(
 		return ctrl.Result{RequeueAfter: packageRequeue(healthRequeue(v, pkg.Status.LastAppliedAt, time.Now()), interval)}, nil
 	}
 
-	applyedResult, fail := applyAndPruneModulePackage(ctx, params, patcher, &pkg, converted, identities, guarded, &phases)
+	applyedResult, fail := applyAndPruneModulePackage(ctx, params, patcher, &pkg, converted, identities, guarded,
+		conditionsAtStart, &phases)
 	if fail != nil {
 		applyFail(fail)
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
@@ -617,6 +625,14 @@ type phaseFail struct {
 	retryAfter time.Duration
 }
 
+// sourceRetry is when a source or a download that failed is tried again: on
+// the backoff, and no later than the package's interval. A source that
+// recovers wakes the package as well; a download that failed changes nothing
+// that is watched.
+func sourceRetry(pkg *releasesv1alpha1.ModulePackage, interval time.Duration) time.Duration {
+	return min(modulePackageBackoff(pkg), interval)
+}
+
 func resolveModulePackageSource(
 	ctx context.Context,
 	params *ModulePackageParams,
@@ -635,7 +651,7 @@ func resolveModulePackageSource(
 		return nil, &phaseFail{FailedStalled, err.Error(), StalledRecheckInterval}
 	}
 	status.MarkNotReady(pkg, reason, "%s", err)
-	return nil, &phaseFail{FailedTransient, err.Error(), interval}
+	return nil, &phaseFail{FailedTransient, err.Error(), sourceRetry(pkg, interval)}
 }
 
 func fetchModulePackageArtifact(
@@ -648,7 +664,7 @@ func fetchModulePackageArtifact(
 	extractDir, err := os.MkdirTemp("", "opm-modulepackage-artifact-*")
 	if err != nil {
 		status.MarkNotReady(pkg, status.FetchFailedReason, "creating temp dir: %s", err)
-		return "", &phaseFail{FailedTransient, err.Error(), interval}
+		return "", &phaseFail{FailedTransient, err.Error(), sourceRetry(pkg, interval)}
 	}
 	fetcher := params.Fetcher
 	if fetcher == nil {
@@ -664,7 +680,7 @@ func fetchModulePackageArtifact(
 		msg := strings.ReplaceAll(err.Error(), extractDir, ".")
 		params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.FetchFailedReason, "Fetch", "%s", msg)
 		status.MarkNotReady(pkg, status.FetchFailedReason, "%s", msg)
-		return "", &phaseFail{FailedTransient, msg, interval}
+		return "", &phaseFail{FailedTransient, msg, sourceRetry(pkg, interval)}
 	}
 	return extractDir, nil
 }
@@ -779,7 +795,7 @@ func renderModulePackage(
 			status.MarkNotReady(pkg, status.PlatformNotReadyReason, "%s", err)
 			params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.PlatformNotReadyReason, "Render", "%s", err)
 			retry := interval
-			if builtMeanwhile(err, params.PlatformHeld) {
+			if builtMeanwhile(err, params.AwaitPlatform) {
 				retry = min(interval, BackoffBaseDelay)
 			}
 			return nil, &phaseFail{FailedTransient, err.Error(), retry}, nil
@@ -845,6 +861,7 @@ func applyAndPruneModulePackage(
 	converted *convertedRender,
 	identities identityPlan,
 	guarded *packageApply,
+	conditionsAtStart []metav1.Condition,
 	phases *phaseOutcomes,
 ) (*applyPruneResult, *phaseFail) {
 	log := logf.FromContext(ctx)
@@ -906,6 +923,10 @@ func applyAndPruneModulePackage(
 	plan, err := judged.preflight(ctx, applyRM, resources, options)
 	if err != nil {
 		phases.applyRan, phases.applyFailed = true, true
+		if refusal, ok := errors.AsType[*apply.DiskRefusalError](err); ok {
+			msg := reportDiskRefusal(params.EventRecorder, pkg, refusal, conditionsAtStart)
+			return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}
+		}
 		reason, msg := applyFailure(err)
 		params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, reason, "Apply", "%s", msg)
 		status.MarkNotReady(pkg, reason, "%s", msg)
@@ -1127,14 +1148,12 @@ func modulePackageBackoff(pkg *releasesv1alpha1.ModulePackage) time.Duration {
 // directory exists but lacks instance.cue.
 var errInstanceFileMissing = errors.New("instance.cue not found")
 
-// resolvePackagePath joins root + relPath safely and verifies the directory
+// resolvePackagePath joins root + relPath safely, ".." elements resolved
+// against the root so that no path leaves it, and verifies the directory
 // contains instance.cue. Returns errInstanceFileMissing when the directory
 // exists but has no instance.cue.
 func resolvePackagePath(root, relPath string) (string, error) {
 	cleaned := filepath.Clean("/" + relPath)
-	if strings.Contains(cleaned, "..") {
-		return "", fmt.Errorf("spec.path %q must not leave the source artifact", relPath)
-	}
 	target := filepath.Join(root, strings.TrimPrefix(cleaned, "/"))
 	info, err := os.Stat(target)
 	if err != nil {

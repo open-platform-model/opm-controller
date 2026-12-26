@@ -5,6 +5,7 @@ import (
 
 	"github.com/fluxcd/pkg/runtime/conditions"
 	"github.com/stretchr/testify/assert"
+	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
@@ -94,7 +95,7 @@ func TestMarkSelfManagementRefused(t *testing.T) {
 	obj := newModuleInstance()
 	// Conditions an earlier adoption may have left behind.
 	MarkModuleResolved(obj, "opmodel.dev/modules/opm_controller@v0")
-	MarkDrifted(obj, 2)
+	MarkDrifted(obj, []string{"ConfigMap ns/a", "ConfigMap ns/b"})
 	MarkReconciling(obj, "Progressing", "working")
 	conditions.MarkFalse(obj, ProviderClaimAcceptedCondition, DuplicateClaimReason, "%s", "refused")
 
@@ -272,7 +273,7 @@ func TestMarkHealthy_SetsOnlyHealthy(t *testing.T) {
 		obj := newModuleInstance()
 		MarkReady(obj, "applied")
 		ClearDrifted(obj)
-		MarkDrifted(obj, 1)
+		MarkDrifted(obj, []string{"ConfigMap ns/a"})
 		before := conditions.Get(obj, ReadyCondition).DeepCopy()
 
 		MarkHealthy(obj, s, RolledOutReason, "%d/%d objects ready", 1, 1)
@@ -338,4 +339,14 @@ func TestMarkDriftUnknown(t *testing.T) {
 
 	ClearDrifted(obj)
 	assert.False(t, conditions.Has(obj, DriftedCondition), "a verdict replaces Unknown")
+}
+
+func TestMarkDrifted_Names(t *testing.T) {
+	obj := &releasesv1alpha1.ModuleInstance{}
+	MarkDrifted(obj, []string{"A a", "B b", "C c", "D d", "E e", "F f", "G g"})
+	c := apimeta.FindStatusCondition(obj.Status.Conditions, DriftedCondition)
+	const want = "7 resource(s) drifted from desired state: A a, B b, C c, D d, E e and 2 more"
+	if c == nil || c.Message != want {
+		t.Fatalf("Drifted = %+v, want the message %q", c, want)
+	}
 }

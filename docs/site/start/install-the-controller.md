@@ -259,6 +259,22 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### Controller 1.5.0
+
+**The delete of a namespace removes more.** When a namespace is deleted and the ServiceAccount of an instance in it is already gone, the controller now removes the objects outside the namespace under the name of that ServiceAccount. It can do so only where a binding still allows that name, for example a `ClusterRoleBinding`. Before, the instance and the namespace stayed, unless the controller had sent every delete while the ServiceAccount stood. If such objects must stay, set `spec.prune` to `false` on the instance before you delete the namespace.
+
+**A new version that would start on an empty disk is refused.** An apply that would make a StatefulSet use another claim than the one that holds its data now reports `DiskRefused` and writes nothing. Before, with `spec.rollout.forceConflicts`, the app came up on a new, empty disk. Before you move an app to catalog 5, see [Deletion and pruning](/docs/operating/deletion-and-pruning/). The check reads PersistentVolumeClaims as the identity that applies: without `get` and `list` on them your apps keep working, and the check sees only what the StatefulSet in the cluster shows.
+
+**An unfinished move of a disk.** If an apply that replaces a StatefulSet with a claim template did not finish (`status.applyStartedAt` is set) and `spec.dataPolicy` is `Delete`, set it to `Keep` before you upgrade, or the next prune deletes the old claim.
+
+**A claim without its instance label is not deleted.** With `spec.dataPolicy: Delete`, a claim that lost `module-instance.opmodel.dev/name` is left in place by a prune, a delete and a forced recreate.
+
+**A full quota is `ApplyFailed`.** Before, an apply or prune refused by a quota, a LimitRange, a PodSecurity level or an admission webhook could report `ImpersonationFailed`. An alert that watches for that reason no longer sees these cases.
+
+**Some messages name more.** The message of `Drifted` names the objects, and the message of `IdentityChangeUnsettled` names module paths. A script that matches the whole text needs a check.
+
+`opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too: without the new field `status.lastAppliedModulePath` the message of `IdentityChangeUnsettled` names identities only.
+
 ### Controller 1.3.0
 
 **Upgrade the controller before the catalog.** Move the Platform to `opmodel.dev/catalogs/opm` 4.10.1 only when the controller has version 1.3.0 and every `opm` CLI in use has version 1.4.0. That catalog renders `Secret` objects with `data`. An older controller or CLI that applies such a render loses the list of keys that the `Secret` held as `stringData`, and a key that you remove later then stays in the cluster for good.

@@ -44,6 +44,8 @@ func ownedLabels() map[string]string {
 	return map[string]string{
 		labels.ManagedBy:          labels.ManagedByController,
 		labels.ModuleInstanceUUID: testOwnerUUID,
+		// Core stamps the instance's name beside its UUID.
+		labels.ModuleInstanceName: "owner",
 	}
 }
 

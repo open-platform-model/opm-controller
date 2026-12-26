@@ -20,6 +20,24 @@ type DriftedResource struct {
 	Name      string
 }
 
+// String names the resource as `Kind namespace/name`, without the namespace
+// for a cluster-scoped one.
+func (r DriftedResource) String() string {
+	if r.Namespace == "" {
+		return r.Kind + " " + r.Name
+	}
+	return r.Kind + " " + r.Namespace + "/" + r.Name
+}
+
+// Names lists the drifted resources in the order they were compared.
+func (r *DriftResult) Names() []string {
+	names := make([]string, len(r.Resources))
+	for i, resource := range r.Resources {
+		names[i] = resource.String()
+	}
+	return names
+}
+
 // DriftResult holds the outcome of drift detection across a resource set.
 type DriftResult struct {
 	// Unchangeable are the Jobs whose live copy cannot take the render.

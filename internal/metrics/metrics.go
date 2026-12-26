@@ -109,3 +109,13 @@ func RecordDuration(name, namespace string, duration time.Duration) {
 func SetInventorySize(name, namespace string, size int) {
 	InventorySize.WithLabelValues(name, namespace).Set(float64(size))
 }
+
+// Forget drops every series of an object that is gone.
+func Forget(name, namespace string) {
+	labels := prometheus.Labels{"name": name, "namespace": namespace}
+	ReconcileTotal.DeletePartialMatch(labels)
+	ReconcileDuration.DeletePartialMatch(labels)
+	ApplyResourcesTotal.DeletePartialMatch(labels)
+	PruneResourcesTotal.DeletePartialMatch(labels)
+	InventorySize.DeletePartialMatch(labels)
+}

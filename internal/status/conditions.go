@@ -81,7 +81,13 @@ const (
 	// spec.dataPolicy is not Delete, and applies nothing. It retries on the
 	// backoff: the conflict can be resolved on the claim alone. Also the
 	// reason of the Warning event of that apply.
-	ClaimConflictReason           = "ClaimConflict"
+	ClaimConflictReason = "ClaimConflict"
+	// DiskRefusedReason: Ready=False, not stalled. The new version would
+	// start a StatefulSet on another disk than the one that holds its data.
+	// Nothing is written and nothing is pruned until the disk is moved or the
+	// old claim is deleted. No setting lifts it. It retries on the backoff.
+	// Also the reason of the Warning event.
+	DiskRefusedReason             = "DiskRefused"
 	PruneFailedReason             = "PruneFailed"
 	ImpersonationFailedReason     = "ImpersonationFailed"
 	DeletionSAMissingReason       = "DeletionSAMissing"
@@ -429,11 +435,19 @@ func MarkRenderTimedOut(obj conditions.Setter, messageFormat string, messageArgs
 	conditions.MarkFalse(obj, ReadyCondition, RenderTimedOutReason, "%s", message)
 }
 
-// MarkDrifted sets Drifted=True with a message indicating the number of drifted resources.
+// driftMaxNames is the most drifted objects a message names.
+const driftMaxNames = 5
+
+// MarkDrifted sets Drifted=True with a message that names the drifted objects,
+// the first driftMaxNames of them, and counts the rest.
 // Drift is informational only — does not affect Ready condition.
-func MarkDrifted(obj conditions.Setter, count int) {
+func MarkDrifted(obj conditions.Setter, names []string) {
+	listed := strings.Join(names[:min(len(names), driftMaxNames)], ", ")
+	if more := len(names) - driftMaxNames; more > 0 {
+		listed += fmt.Sprintf(" and %d more", more)
+	}
 	conditions.MarkTrue(obj, DriftedCondition, DriftDetectedReason,
-		"%d resource(s) drifted from desired state", count)
+		"%s", bounded("%d resource(s) drifted from desired state: %s", len(names), listed))
 }
 
 // MarkDriftUnknown sets Drifted=Unknown: drift detection could not give a

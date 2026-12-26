@@ -10,6 +10,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
+	"github.com/open-platform-model/library/opm/k8s/labels"
 	"github.com/open-platform-model/library/opm/k8s/lifecycle"
 	"github.com/open-platform-model/library/opm/k8s/ownership"
 
@@ -173,7 +174,12 @@ func RunCleanup(
 					"kind", entry.Kind, "namespace", entry.Namespace, "name", entry.Name)
 				continue
 			}
-			result.leave(ctx, LeftBehind{Entry: entry, Reason: step.Outcome.Skip, Message: step.Outcome.Message})
+			message := step.Outcome.Message
+			if disowned(entry.Group, entry.Kind, step.Live) {
+				message = fmt.Sprintf("PersistentVolumeClaim %s/%s no longer carries the label %s; left in place",
+					entry.Namespace, entry.Name, labels.ModuleInstanceName)
+			}
+			result.leave(ctx, LeftBehind{Entry: entry, Reason: step.Outcome.Skip, Message: message})
 		case lifecycle.ResultFailed:
 			errs = append(errs, stepError(step))
 		}

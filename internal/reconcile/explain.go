@@ -86,7 +86,11 @@ func explainRender(ctx context.Context, reader client.Reader, err error) error {
 	if waiting {
 		return &explainedError{err: err, msg: platformWait(ready)}
 	}
-	note := demandNote(&plat, demands.Demands)
+	var claims releasesv1alpha1.TransformerRegistrationList
+	if listErr := reader.List(ctx, &claims); listErr != nil {
+		claims.Items = nil
+	}
+	note := demandNote(&plat, claims.Items, demands.Demands)
 	if ready != nil && ready.Status == metav1.ConditionFalse {
 		note += fmt.Sprintf("\nPlatform %s is not ready (%s), so an older build of it may be in use: %s",
 			plat.Name, ready.Reason, showPlatform)
@@ -125,8 +129,14 @@ func fewNames(names []string) string {
 // demands nothing defines. A catalog is advised to be enabled only when it is
 // the one catalog the Platform knows whose path the contract name starts with,
 // from spec.registry or from a provider claim: two majors of one catalog are
-// never advised together. Otherwise the line names what is missing.
-func demandNote(plat *releasesv1alpha1.Platform, demands []oerrors.UnresolvedDemand) string {
+// never advised together. A demand that a claim provides from a catalog the
+// Platform has disabled advises that one, whatever the contract's name starts
+// with. Otherwise the line names what is missing.
+func demandNote(
+	plat *releasesv1alpha1.Platform,
+	claims []releasesv1alpha1.TransformerRegistration,
+	demands []oerrors.UnresolvedDemand,
+) string {
 	known := slices.Collect(maps.Keys(plat.Spec.Registry))
 	for _, entry := range plat.Status.Registry {
 		known = append(known, entry.Catalog)
@@ -138,6 +148,10 @@ func demandNote(plat *releasesv1alpha1.Platform, demands []oerrors.UnresolvedDem
 		if d.DefinedBy != "" || len(d.Alternatives) > 0 || len(d.Colliding) > 0 {
 			continue
 		}
+		if path := disabledProvider(plat, claims, d.FQN); path != "" {
+			disabled = append(disabled, path)
+			continue
+		}
 		var matches []string
 		for _, path := range known {
 			base, _, _ := strings.Cut(path, "@")
@@ -146,7 +160,7 @@ func demandNote(plat *releasesv1alpha1.Platform, demands []oerrors.UnresolvedDem
 			}
 		}
 		if len(matches) == 1 {
-			if sub, ok := plat.Spec.Registry[matches[0]]; ok && sub.Enable != nil && !*sub.Enable {
+			if isDisabled(plat, matches[0]) {
 				disabled = append(disabled, matches[0])
 				continue
 			}
@@ -164,4 +178,28 @@ func demandNote(plat *releasesv1alpha1.Platform, demands []oerrors.UnresolvedDem
 			plat.Name, fewNames(missing), plat.Name)
 	}
 	return note.String()
+}
+
+// isDisabled reports whether the Platform subscribes to path and has it off.
+func isDisabled(plat *releasesv1alpha1.Platform, path string) bool {
+	sub, ok := plat.Spec.Registry[path]
+	return ok && sub.Enable != nil && !*sub.Enable
+}
+
+// disabledProvider is the disabled catalog of the claim that provides fqn, the
+// first one by path, and empty without one.
+func disabledProvider(
+	plat *releasesv1alpha1.Platform, claims []releasesv1alpha1.TransformerRegistration, fqn string,
+) string {
+	var paths []string
+	for i := range claims {
+		spec := &claims[i].Spec
+		if slices.Contains(spec.Provides, fqn) && isDisabled(plat, spec.Catalog) {
+			paths = append(paths, spec.Catalog)
+		}
+	}
+	if len(paths) == 0 {
+		return ""
+	}
+	return slices.Min(paths)
 }

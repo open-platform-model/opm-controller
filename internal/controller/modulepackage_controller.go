@@ -18,12 +18,16 @@ package controller
 
 import (
 	"context"
+	"slices"
 	"time"
 
+	fluxmeta "github.com/fluxcd/pkg/apis/meta"
 	fluxssa "github.com/fluxcd/pkg/ssa"
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	"github.com/open-platform-model/library/opm/kernel"
 	"golang.org/x/time/rate"
+	apimeta "k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
@@ -45,6 +49,7 @@ import (
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
 	"github.com/open-platform-model/opm-controller/internal/render"
 	opmsource "github.com/open-platform-model/opm-controller/internal/source"
+	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
 // ModulePackageReconciler reconciles a ModulePackage object.
@@ -112,6 +117,9 @@ type ModulePackageReconciler struct {
 	// warnings remembers each package's last render warnings so RenderWarning
 	// events are emitted on transition only (enhancement 0019).
 	warnings opmreconcile.WarningTracker
+
+	// waiters are the objects that wait for the platform to be built.
+	waiters platformWaiters
 }
 
 // +kubebuilder:rbac:groups=opmodel.dev,resources=modulepackages,verbs=get;list;watch;create;update;patch;delete
@@ -143,7 +151,7 @@ func (r *ModulePackageReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		Warnings:              &r.warnings,
 		ControllerVersion:     r.ControllerVersion,
 		LibraryVersion:        r.LibraryVersion,
-		PlatformHeld:          platformHeld(r.PlatformStore),
+		AwaitPlatform:         awaitPlatform(r.PlatformStore, &r.waiters, req),
 		DriftRenderInterval:   r.DriftRenderInterval,
 	}, req)
 }
@@ -154,6 +162,8 @@ func (r *ModulePackageReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 //   - OCIRepository, GitRepository, Bucket (artifact-change predicate, mapped to
 //     referencing ModulePackages) — only when those Flux source CRDs are
 //     installed; see fluxSourceCRDsInstalled.
+//   - ModulePackage CRs (second): one that turns Ready re-enqueues the
+//     packages that list it in spec.dependsOn (mapToDependents).
 //   - Platform (cluster singleton) — a create or delete, or an update that moves a
 //     field a package render consumes (platformConsumedFieldsChanged, shared with
 //     the ModuleInstance reconciler), re-enqueues all ModulePackages via
@@ -178,6 +188,11 @@ func (r *ModulePackageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			&releasesv1alpha1.Platform{},
 			handler.EnqueueRequestsFromMapFunc(r.mapPlatformToModulePackages),
 			builder.WithPredicates(platformConsumedFieldsChanged()),
+		).
+		Watches(
+			&releasesv1alpha1.ModulePackage{},
+			handler.EnqueueRequestsFromMapFunc(r.mapToDependents),
+			builder.WithPredicates(becameReady()),
 		)
 
 	// The Flux source CRDs are an optional dependency: the ModulePackage source
@@ -215,7 +230,7 @@ func (r *ModulePackageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	}
 
 	if r.PlatformStore != nil {
-		b = b.WatchesRawSource(platformBuilt(r.PlatformStore.Subscribe(), r.waitingForPlatform))
+		b = b.WatchesRawSource(platformBuilt(r.PlatformStore.Subscribe(), &r.waiters, r.waitingForPlatform))
 	}
 
 	return b.
@@ -256,13 +271,50 @@ func fluxSourceCRDsInstalled(mgr ctrl.Manager) bool {
 	return true
 }
 
-// mapSourceToModulePackages returns a handler that enqueues all ModulePackage CRs whose
-// spec.sourceRef matches the given source kind and the reconciled object's
-// name+namespace.
+// becameReady passes the update by which a package turns Ready.
+func becameReady() predicate.Predicate {
+	ready := func(obj client.Object) bool {
+		pkg, ok := obj.(*releasesv1alpha1.ModulePackage)
+		return ok && apimeta.IsStatusConditionTrue(pkg.Status.Conditions, status.ReadyCondition)
+	}
+	return predicate.Funcs{
+		CreateFunc:  func(event.CreateEvent) bool { return false },
+		DeleteFunc:  func(event.DeleteEvent) bool { return false },
+		GenericFunc: func(event.GenericEvent) bool { return false },
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			return !ready(e.ObjectOld) && ready(e.ObjectNew)
+		},
+	}
+}
+
+// mapToDependents enqueues the packages that list obj in spec.dependsOn. A
+// dependency is always in the namespace of its dependent. Whether the
+// dependent waits is not asked: its mark may not be written yet.
+func (r *ModulePackageReconciler) mapToDependents(ctx context.Context, obj client.Object) []reconcile.Request {
+	var list releasesv1alpha1.ModulePackageList
+	if err := r.List(ctx, &list, client.InNamespace(obj.GetNamespace())); err != nil {
+		logf.FromContext(ctx).Error(err, "Failed to list ModulePackages that depend on a ready one")
+		return nil
+	}
+	var reqs []reconcile.Request
+	for i := range list.Items {
+		pkg := &list.Items[i]
+		if slices.ContainsFunc(pkg.Spec.DependsOn, func(dep fluxmeta.NamespacedObjectReference) bool {
+			return dep.Name == obj.GetName() && (dep.Namespace == "" || dep.Namespace == pkg.Namespace)
+		}) {
+			reqs = append(reqs, requestFor(pkg))
+		}
+	}
+	return reqs
+}
+
+// mapSourceToModulePackages returns a handler that enqueues the ModulePackages,
+// of any namespace, whose spec.sourceRef names the source of the given kind.
 func (r *ModulePackageReconciler) mapSourceToModulePackages(kind string) handler.MapFunc {
 	return func(ctx context.Context, obj client.Object) []reconcile.Request {
 		var list releasesv1alpha1.ModulePackageList
-		if err := r.List(ctx, &list, client.InNamespace(obj.GetNamespace())); err != nil {
+		if err := r.List(ctx, &list); err != nil {
+			logf.FromContext(ctx).Error(err, "Failed to list ModulePackages of a changed source", "kind", kind)
 			return nil
 		}
 		var reqs []reconcile.Request
@@ -313,14 +365,17 @@ func (r *ModulePackageReconciler) mapPlatformToModulePackages(ctx context.Contex
 	return reqs
 }
 
-// sourceArtifactChanged triggers reconciliation only when a source object's
-// artifact revision or digest changes. Drops updates that only touch spec or
-// unrelated status fields.
+// sourceArtifactChanged triggers reconciliation when a source object's
+// artifact revision or digest changes, and when the source turns Ready. Drops
+// updates that only touch spec or unrelated status fields.
 type sourceArtifactChanged struct {
 	predicate.Funcs
 }
 
 func (sourceArtifactChanged) Update(e event.UpdateEvent) bool {
+	if !sourceReady(e.ObjectOld) && sourceReady(e.ObjectNew) {
+		return true
+	}
 	oldArt := artifactOf(e.ObjectOld)
 	newArt := artifactOf(e.ObjectNew)
 	if oldArt == nil && newArt == nil {
@@ -334,6 +389,12 @@ func (sourceArtifactChanged) Update(e event.UpdateEvent) bool {
 
 func (sourceArtifactChanged) Create(_ event.CreateEvent) bool { return true }
 func (sourceArtifactChanged) Delete(_ event.DeleteEvent) bool { return false }
+
+// sourceReady reports whether a source object has Ready=True.
+func sourceReady(obj client.Object) bool {
+	source, ok := obj.(interface{ GetConditions() []metav1.Condition })
+	return ok && apimeta.IsStatusConditionTrue(source.GetConditions(), fluxmeta.ReadyCondition)
+}
 
 // artifactOf returns the revision/digest for a supported Flux source object,
 // or nil if the object type is unknown or has no artifact.

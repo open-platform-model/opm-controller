@@ -86,7 +86,7 @@ func TestLeftBehindNote(t *testing.T) {
 }
 
 func TestIdentityChangeUnsettledNote(t *testing.T) {
-	note := IdentityChangeUnsettledNote("id-b", "id-a", "id-c")
+	note := IdentityChangeUnsettledNote(ModulePaths{}, "id-b", "id-a", "id-c")
 	for _, want := range []string{"id-a", "id-b", "id-c", "is not finished", "Restore the earlier module path", "Ready"} {
 		if !strings.Contains(note, want) {
 			t.Errorf("note lacks %q: %s", want, note)
@@ -204,5 +204,18 @@ func TestReadyMessageCountsAdoptedObjects(t *testing.T) {
 		if n := AdoptedElsewhereCount(other); n != 0 {
 			t.Fatalf("AdoptedElsewhereCount(%q) = %d, want 0", other, n)
 		}
+	}
+}
+
+func TestIdentityChangeUnsettledNote_NamesThePaths(t *testing.T) {
+	note := IdentityChangeUnsettledNote(
+		ModulePaths{Applied: "example.com/a@v0", Rendered: "example.com/c@v0"}, "id-b", "id-a", "id-c")
+	for _, want := range []string{"Restore the module path example.com/a@v0", "to example.com/c@v0"} {
+		if !strings.Contains(note, want) {
+			t.Errorf("note = %q, want %q in it", note, want)
+		}
+	}
+	if strings.Contains(note, "id-") {
+		t.Errorf("note = %q names an identity beside the paths", note)
 	}
 }

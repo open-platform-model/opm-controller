@@ -73,10 +73,8 @@ func Check(ctx context.Context, rm *fluxssa.ResourceManager, resources []*unstru
 			return fmt.Errorf("failed to apply resources: %w", err)
 		}
 	}
-	if !opts.DeleteData {
-		if err := checkClaims(ctx, rm.Client(), resources); err != nil {
-			return fmt.Errorf("failed to apply resources: %w", err)
-		}
+	if err := checkClaims(ctx, rm.Client(), resources, opts.DeleteData); err != nil {
+		return fmt.Errorf("failed to apply resources: %w", err)
 	}
 	return nil
 }

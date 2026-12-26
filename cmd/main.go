@@ -49,6 +49,7 @@ import (
 	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	"github.com/open-platform-model/opm-controller/internal/render"
 	"github.com/open-platform-model/opm-controller/internal/source"
+	"github.com/open-platform-model/opm-controller/internal/status"
 	opmversion "github.com/open-platform-model/opm-controller/internal/version"
 	// +kubebuilder:scaffold:imports
 )
@@ -343,7 +344,7 @@ func main() {
 		Scheme:          mgr.GetScheme(),
 		RestConfig:      restConfig,
 		ResourceManager: resourceManager,
-		EventRecorder:   mgr.GetEventRecorder("opm-controller"),
+		EventRecorder:   status.CutNotes(mgr.GetEventRecorder("opm-controller")),
 		Renderer: &render.KernelModuleRenderer{
 			Kernel:      k,
 			Store:       platformStore,
@@ -370,7 +371,7 @@ func main() {
 		Scheme:          mgr.GetScheme(),
 		RestConfig:      restConfig,
 		ResourceManager: resourceManager,
-		EventRecorder:   mgr.GetEventRecorder("opm-controller"),
+		EventRecorder:   status.CutNotes(mgr.GetEventRecorder("opm-controller")),
 		Fetcher:         &source.ArtifactFetcher{},
 		Renderer: &render.KernelPackageRenderer{
 			Kernel:      k,
@@ -399,7 +400,7 @@ func main() {
 	if err := (&controller.PlatformReconciler{
 		Client:        mgr.GetClient(),
 		Scheme:        mgr.GetScheme(),
-		EventRecorder: mgr.GetEventRecorder("opm-controller"),
+		EventRecorder: status.CutNotes(mgr.GetEventRecorder("opm-controller")),
 		Kernel:        k,
 		Store:         platformStore,
 		Registry:      registry,
@@ -411,7 +412,7 @@ func main() {
 	if err := (&controller.TransformerRegistrationReconciler{
 		Client:        mgr.GetClient(),
 		Scheme:        mgr.GetScheme(),
-		EventRecorder: mgr.GetEventRecorder("opm-controller"),
+		EventRecorder: status.CutNotes(mgr.GetEventRecorder("opm-controller")),
 		Catalogs:      k,
 		Store:         platformStore,
 	}).SetupWithManager(mgr); err != nil {

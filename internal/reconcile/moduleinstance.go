@@ -86,11 +86,10 @@ type ModuleInstanceParams struct {
 	// events are emitted on transition only. Nil emits every non-empty set.
 	Warnings *WarningTracker
 
-	// PlatformHeld reports whether the platform store holds a platform now.
-	// A render that found none, while the store has one by then, lost a race
-	// with the Platform reconciler and is retried soon. Nil never retries
-	// sooner than the backoff.
-	PlatformHeld func() bool
+	// AwaitPlatform is called only after a render that found no platform. It
+	// records that the object waits for the platform to be built, and reports
+	// whether the store holds one now. Nil without a store.
+	AwaitPlatform func() bool
 
 	// ControllerVersion and LibraryVersion are the running controller's
 	// version.Full() and version.Library(), parts of the render input key.
@@ -158,6 +157,10 @@ func commitNoOpStatus(
 	updateFailureCounters(&mi.Status, NoOp, phases)
 	mi.Status.NextRetryAt = nil
 	recordNoOpVersion(&mi.Status.LastAppliedVersion, renderedVersion)
+	// The source digest of a NoOp pins the module path as well.
+	if renderedVersion != nil {
+		mi.Status.LastAppliedModulePath = mi.Spec.Module.Path
+	}
 	recordInputs(&mi.Status.LastAppliedInputs, renderedInputs, metav1.Now())
 	if patchErr := patcher.Patch(ctx, mi,
 		patch.WithOwnedConditions{
@@ -235,6 +238,16 @@ func commitPanicStatus(
 	}
 }
 
+// forgetGone drops the metrics of an instance that a read shows is gone, and
+// returns the error of the read unless it says just that.
+func forgetGone(req ctrl.Request, err error) error {
+	if apierrors.IsNotFound(err) {
+		opmmetrics.Forget(req.Name, req.Namespace)
+		return nil
+	}
+	return err
+}
+
 // ReconcileModuleInstance orchestrates all phases of the reconcile loop.
 // Phases run sequentially; errors halt progression.
 // Status is always patched at the end via deferred function.
@@ -248,7 +261,7 @@ func ReconcileModuleInstance(
 	// Phase 0: Load ModuleInstance, check deletion, check suspend, create patch helper.
 	var mi releasesv1alpha1.ModuleInstance
 	if err := params.Client.Get(ctx, req.NamespacedName, &mi); err != nil {
-		return ctrl.Result{}, client.IgnoreNotFound(err)
+		return ctrl.Result{}, forgetGone(req, err)
 	}
 
 	// Instances the controller does not reconcile: CLI-owned ones and the
@@ -390,6 +403,7 @@ func ReconcileModuleInstance(
 			mi.Status.LastAppliedAt = &now
 			mi.Status.LastAppliedSourceDigest = digests.Source
 			mi.Status.LastAppliedVersion = appliedVersion(renderedVersion)
+			mi.Status.LastAppliedModulePath = mi.Spec.Module.Path
 			mi.Status.LastAppliedConfigDigest = digests.Config
 			mi.Status.LastAppliedRenderDigest = digests.Render
 			recordInputs(&mi.Status.LastAppliedInputs, renderedInputs, now)
@@ -446,6 +460,7 @@ func ReconcileModuleInstance(
 
 	// The conditions as the last attempt left them.
 	conditionsAtStart := slices.Clone(mi.Status.Conditions)
+	forgetForeignModulePath(&mi.Status, conditionsAtStart)
 	// Read before MarkReconciling resets Ready: a refusal that Ready already
 	// carries is not reported by a second event.
 	alreadyUnsettled := readyAlreadyStalledWith(mi.Status.Conditions, status.IdentityChangeUnsettledReason)
@@ -498,7 +513,7 @@ func ReconcileModuleInstance(
 		// registry may answer a minute later. Stalled render/resolution
 		// errors, an acquisition failure the library did not classify among
 		// them, keep the long recheck.
-		retryAfter = renderRetry(outcome, &mi, err, params.PlatformHeld)
+		retryAfter = renderRetry(outcome, &mi, err, params.AwaitPlatform)
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
 
@@ -553,6 +568,7 @@ func ReconcileModuleInstance(
 	// status keeps could not cover the objects of both earlier ones.
 	if identities.Refused {
 		msg := refuseIdentityChange(params.EventRecorder, &mi, alreadyUnsettled,
+			status.ModulePaths{Applied: mi.Status.LastAppliedModulePath, Rendered: mi.Spec.Module.Path},
 			mi.Status.InstanceUUID, mi.Status.PreviousInstanceUUID, renderedUUID)
 		outcome, errMsg, retryAfter = FailedStalled, msg, StalledRecheckInterval
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
@@ -754,10 +770,11 @@ func ReconcileModuleInstance(
 		apply.ApplyOptions{Force: forcesConflicts(mi.Spec.Rollout), DeleteData: mi.Spec.DataPolicy.DeletesClaims(), TakenIn: guard.pins})
 	if err != nil {
 		phases.applyFailed = true
-		mi.Status.Tasks = appliedTasks(mi.Status.Tasks, converted.tasks, judged.heldTasks(ctx, applyRM, applyList))
-		dropAbsent(ctx, recordedApplyReader(mi.Status.ApplyStartedAt, reader), params.Client.RESTMapper(),
-			&mi.Status.Inventory, previousEntries, identities.Prune)
-		outcome, errMsg = reportApplyFailure(params.EventRecorder, &mi, err, effectiveSA)
+		outcome, errMsg = endFailedApply(params.EventRecorder, &mi, err, effectiveSA, conditionsAtStart, func() {
+			mi.Status.Tasks = appliedTasks(mi.Status.Tasks, converted.tasks, judged.heldTasks(ctx, applyRM, applyList))
+			dropAbsent(ctx, recordedApplyReader(mi.Status.ApplyStartedAt, reader), params.Client.RESTMapper(),
+				&mi.Status.Inventory, previousEntries, identities.Prune)
+		})
 		retryAfter = retryIntervalFor(outcome, reconcileFailureCount(mi.Status.FailureCounters))
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
@@ -1039,11 +1056,12 @@ func instanceRequeue(healthAfter, interval time.Duration) time.Duration {
 // markApplyFailure records a failed apply on the instance and returns the
 // outcome it should be reported as.
 //
-// A forbidden error under an impersonated identity is an RBAC problem the
-// tenant's ServiceAccount cannot retry its way out of, so it stalls and names
-// impersonation; every other apply error is transient and retries.
+// A right that the impersonated identity lacks (isMissingRight) is an RBAC
+// problem the tenant's ServiceAccount cannot retry its way out of, so it
+// stalls and names impersonation; every other apply error is transient and
+// retries, a refusal by a quota or an admission check included.
 func markApplyFailure(mi *releasesv1alpha1.ModuleInstance, err error, effectiveSA string) Outcome {
-	if effectiveSA != "" && isForbidden(err) {
+	if effectiveSA != "" && isMissingRight(err) {
 		status.MarkStalled(mi, status.ImpersonationFailedReason, "%s", err)
 		return FailedStalled
 	}
@@ -1075,6 +1093,40 @@ func reportApplyFailure(
 	return markApplyFailure(mi, err, effectiveSA), err.Error()
 }
 
+// endFailedApply records the failed apply of mi and returns the outcome and
+// the message to report. record stores what of the apply reached the cluster.
+// It does not run for a disk refusal, which comes before the first write: the
+// records stay as they are.
+func endFailedApply(
+	recorder events.EventRecorder, mi *releasesv1alpha1.ModuleInstance, err error, effectiveSA string,
+	before []metav1.Condition, record func(),
+) (Outcome, string) {
+	if refusal, ok := errors.AsType[*apply.DiskRefusalError](err); ok {
+		return FailedTransient, reportDiskRefusal(recorder, mi, refusal, before)
+	}
+	record()
+	return reportApplyFailure(recorder, mi, err, effectiveSA)
+}
+
+// forgetForeignModulePath drops status.lastAppliedModulePath when the last
+// apply was not the controller's, so that no message advises to restore a path
+// that is not the one of the recorded identity. The CLI records no path. Its
+// apply shows as the acknowledgement of a CLI-managed instance in conditions,
+// and, when no controller ran then, as a last applied render that is not the
+// one of the newest success in the controller's history.
+func forgetForeignModulePath(s *releasesv1alpha1.ModuleInstanceStatus, conds []metav1.Condition) {
+	ready := apimeta.FindStatusCondition(conds, status.ReadyCondition)
+	foreign := ready != nil && ready.Reason == status.ManagedExternallyReason
+	// The newest success: a failure carries a message.
+	succeeded := func(e releasesv1alpha1.HistoryEntry) bool { return e.Message == "" }
+	if i := slices.IndexFunc(s.History, succeeded); i >= 0 {
+		foreign = foreign || s.History[i].RenderDigest != s.LastAppliedRenderDigest
+	}
+	if foreign {
+		s.LastAppliedModulePath = ""
+	}
+}
+
 // claimConflictNote returns the message to report when err says that an
 // apply kept a PersistentVolumeClaim a forced recreate would have deleted.
 func claimConflictNote(err error) (string, bool) {
@@ -1085,6 +1137,9 @@ func claimConflictNote(err error) (string, bool) {
 	refusal := ""
 	if conflict.Cause != nil {
 		refusal = conflict.Cause.Error()
+	}
+	if conflict.Disowned {
+		return status.ClaimDisownedNote(conflict.Namespace, conflict.Name), true
 	}
 	return status.ClaimConflictNote(conflict.Namespace, conflict.Name, conflict.Fields, refusal), true
 }
@@ -1196,7 +1251,7 @@ func detectDrift(
 	}
 	if driftResult.Drifted {
 		log.Info("Drift detected", "driftedResources", len(driftResult.Resources))
-		status.MarkDrifted(mi, len(driftResult.Resources))
+		status.MarkDrifted(mi, driftResult.Names())
 	} else {
 		status.ClearDrifted(mi)
 	}
@@ -1509,6 +1564,8 @@ func handleSuspend(
 ) error {
 	log := logf.FromContext(ctx)
 	log.Info("Reconciliation is suspended")
+	// Before the acknowledgement of a CLI-managed time is overwritten.
+	forgetForeignModulePath(&mi.Status, mi.Status.Conditions)
 	status.MarkSuspended(mi)
 	mi.Status.ObservedGeneration = mi.Generation
 	params.EventRecorder.Eventf(mi, nil, corev1.EventTypeNormal, status.SuspendedReason, "Suspend", "Reconciliation is suspended")
@@ -1677,7 +1734,7 @@ func pruneStaleResources(
 		apply.PruneOptions{DeleteData: mi.Spec.DataPolicy.DeletesClaims()})
 	if err != nil {
 		recorder.Eventf(mi, nil, corev1.EventTypeWarning, status.PruneFailedReason, "Prune", "%s", err)
-		if effectiveSA != "" && isForbidden(err) {
+		if effectiveSA != "" && isMissingRight(err) {
 			status.MarkStalled(mi, status.ImpersonationFailedReason, "%s", err)
 			return FailedStalled, false, 0, nil
 		}
@@ -1838,9 +1895,10 @@ func builtMeanwhile(err error, held func() bool) bool {
 // unless Ready already carried the reason when the reconcile started. It
 // returns the message.
 func refuseIdentityChange(
-	recorder events.EventRecorder, obj conditions.Setter, already bool, current, previous, rendered string,
+	recorder events.EventRecorder, obj conditions.Setter, already bool, paths status.ModulePaths,
+	current, previous, rendered string,
 ) string {
-	msg := status.IdentityChangeUnsettledNote(current, previous, rendered)
+	msg := status.IdentityChangeUnsettledNote(paths, current, previous, rendered)
 	status.MarkStalled(obj, status.IdentityChangeUnsettledReason, "%s", msg)
 	if !already {
 		recorder.Eventf(obj, nil, corev1.EventTypeWarning, status.IdentityChangeUnsettledReason, "Reconcile", "%s", msg)
@@ -1905,6 +1963,26 @@ func isForbidden(err error) bool {
 		return apierrors.IsForbidden(statusErr)
 	}
 	return false
+}
+
+// isMissingRight reports whether err is a Forbidden that says the caller
+// lacks a right. A full quota, a LimitRange, a PodSecurity level and an
+// admission webhook answer Forbidden too, and no right is missing there. The
+// status carries no field that tells them apart, so the message is read: an
+// admission check words its refusal as `... is forbidden: <cause>`, where the
+// authorizer's cause names the user. Every other Forbidden counts as a missing
+// right.
+func isMissingRight(err error) bool {
+	var statusErr *apierrors.StatusError
+	if !errors.As(err, &statusErr) || !apierrors.IsForbidden(statusErr) {
+		return false
+	}
+	msg := statusErr.ErrStatus.Message
+	if strings.HasPrefix(msg, "admission webhook ") {
+		return false
+	}
+	_, cause, admission := strings.Cut(msg, " is forbidden: ")
+	return !admission || strings.HasPrefix(cause, `User "`) || strings.HasPrefix(cause, `user "`)
 }
 
 // buildApplyClient returns the ResourceManager and client to use for apply and prune.

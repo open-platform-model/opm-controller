@@ -42,8 +42,11 @@ type ModulePackageSpec struct {
 	// inventory digests with the last applied ones. When they all match it
 	// creates the applied objects that no longer exist and writes nothing
 	// else, so a change made directly to an applied object is not detected or
-	// reverted until the rendered output changes. Also the requeue interval
-	// after transient failures. Defaults to 5 minutes.
+	// reverted until the rendered output changes. A package is reconciled
+	// sooner when its source turns ready or changes, and when a package it
+	// depends on turns ready. A source that is not ready and a download that
+	// failed are retried after a delay that starts at a few seconds and doubles,
+	// and is never longer than this interval. Defaults to 5 minutes.
 	// +optional
 	Interval metav1.Duration `json:"interval,omitempty"`
 
@@ -193,6 +196,12 @@ type ModulePackageStatus struct {
 	// not be read.
 	// +optional
 	LastAppliedVersion string `json:"lastAppliedVersion,omitempty"`
+
+	// lastAppliedModulePath is the path of the module of the last apply that
+	// succeeded, as the module declares it in metadata.modulePath. The message
+	// of the reason IdentityChangeUnsettled names it as the path to restore.
+	// +optional
+	LastAppliedModulePath string `json:"lastAppliedModulePath,omitempty"`
 
 	// lastAppliedInputs identifies the inputs of the last render that left
 	// the cluster holding its output: a digest over the module source, the

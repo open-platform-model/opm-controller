@@ -203,6 +203,15 @@ type ModuleInstanceStatus struct {
 	// +optional
 	LastAppliedVersion string `json:"lastAppliedVersion,omitempty"`
 
+	// lastAppliedModulePath is spec.module.path of the last apply that
+	// succeeded. The message of the reason IdentityChangeUnsettled names it as
+	// the path to restore.
+	//
+	// Written by the controller only, which clears it when it takes over from a
+	// CLI that may have applied another path.
+	// +optional
+	LastAppliedModulePath string `json:"lastAppliedModulePath,omitempty"`
+
 	// lastAppliedInputs identifies the inputs of the last render that left
 	// the cluster holding its output: a digest over the module source, the
 	// values, the platform package identity, the catalog skew policy, and the
