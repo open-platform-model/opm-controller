@@ -436,7 +436,8 @@ func ReconcileModulePackage(
 		return ctrl.Result{RequeueAfter: packageRequeue(healthRequeue(v, pkg.Status.LastAppliedAt, time.Now()), interval)}, nil
 	}
 
-	applyedResult, fail := applyAndPruneModulePackage(ctx, params, patcher, &pkg, converted, identities, guarded, &phases)
+	applyedResult, fail := applyAndPruneModulePackage(ctx, params, patcher, &pkg, converted, identities, guarded,
+		conditionsAtStart, &phases)
 	if fail != nil {
 		applyFail(fail)
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
@@ -860,6 +861,7 @@ func applyAndPruneModulePackage(
 	converted *convertedRender,
 	identities identityPlan,
 	guarded *packageApply,
+	conditionsAtStart []metav1.Condition,
 	phases *phaseOutcomes,
 ) (*applyPruneResult, *phaseFail) {
 	log := logf.FromContext(ctx)
@@ -921,6 +923,10 @@ func applyAndPruneModulePackage(
 	plan, err := judged.preflight(ctx, applyRM, resources, options)
 	if err != nil {
 		phases.applyRan, phases.applyFailed = true, true
+		if refusal, ok := errors.AsType[*apply.DiskRefusalError](err); ok {
+			msg := reportDiskRefusal(params.EventRecorder, pkg, refusal, conditionsAtStart)
+			return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}
+		}
 		reason, msg := applyFailure(err)
 		params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, reason, "Apply", "%s", msg)
 		status.MarkNotReady(pkg, reason, "%s", msg)

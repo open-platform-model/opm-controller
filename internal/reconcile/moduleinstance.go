@@ -769,6 +769,13 @@ func ReconcileModuleInstance(
 		apply.ApplyOptions{Force: forcesConflicts(mi.Spec.Rollout), DeleteData: mi.Spec.DataPolicy.DeletesClaims(), TakenIn: guard.pins})
 	if err != nil {
 		phases.applyFailed = true
+		// Refused before anything was written: the records stay as they are.
+		if refusal, ok := errors.AsType[*apply.DiskRefusalError](err); ok {
+			errMsg = reportDiskRefusal(params.EventRecorder, &mi, refusal, conditionsAtStart)
+			outcome = FailedTransient
+			retryAfter = retryIntervalFor(outcome, reconcileFailureCount(mi.Status.FailureCounters))
+			return ctrl.Result{RequeueAfter: retryAfter}, nil
+		}
 		mi.Status.Tasks = appliedTasks(mi.Status.Tasks, converted.tasks, judged.heldTasks(ctx, applyRM, applyList))
 		dropAbsent(ctx, recordedApplyReader(mi.Status.ApplyStartedAt, reader), params.Client.RESTMapper(),
 			&mi.Status.Inventory, previousEntries, identities.Prune)
@@ -1102,6 +1109,9 @@ func claimConflictNote(err error) (string, bool) {
 	if conflict.Cause != nil {
 		refusal = conflict.Cause.Error()
 	}
+	if conflict.Disowned {
+		return status.ClaimDisownedNote(conflict.Namespace, conflict.Name), true
+	}
 	return status.ClaimConflictNote(conflict.Namespace, conflict.Name, conflict.Fields, refusal), true
 }
 
@@ -1109,9 +1119,6 @@ func claimConflictNote(err error) (string, bool) {
 // on: a transient failure walks the bounded exponential backoff, a stalled one
 // waits for the long safety recheck that guards against misclassification.
 func retryIntervalFor(outcome Outcome, failures int64) time.Duration {
-	if conflict.Disowned {
-		return status.ClaimDisownedNote(conflict.Namespace, conflict.Name), true
-	}
 	if outcome == FailedTransient {
 		return ComputeBackoff(failures + 1)
 	}

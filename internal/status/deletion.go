@@ -170,6 +170,9 @@ func DeletionCheckBlockedNote(what string, after time.Duration) string {
 		after, what, releasesv1alpha1.AnnotationForceDeleteOrphan)
 }
 
+// EventNoteLimit is the length an event note may have.
+const EventNoteLimit = eventNoteLimit
+
 // EventNote cuts a condition message to the length an event note may have.
 func EventNote(message string) string {
 	if len(message) <= eventNoteLimit {

@@ -81,7 +81,13 @@ const (
 	// spec.dataPolicy is not Delete, and applies nothing. It retries on the
 	// backoff: the conflict can be resolved on the claim alone. Also the
 	// reason of the Warning event of that apply.
-	ClaimConflictReason           = "ClaimConflict"
+	ClaimConflictReason = "ClaimConflict"
+	// DiskRefusedReason: Ready=False, not stalled. The new version would
+	// start a StatefulSet on another disk than the one that holds its data.
+	// Nothing is written and nothing is pruned until the disk is moved or the
+	// old claim is deleted. No setting lifts it. It retries on the backoff.
+	// Also the reason of the Warning event.
+	DiskRefusedReason             = "DiskRefused"
 	PruneFailedReason             = "PruneFailed"
 	ImpersonationFailedReason     = "ImpersonationFailed"
 	DeletionSAMissingReason       = "DeletionSAMissing"
