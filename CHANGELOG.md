@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/open-platform-model/opm-controller/compare/v1.5.0...v1.6.0) (2026-12-26)
+
+
+### Features
+
+* **samples:** show catalog 4 and catalog 5 in the platform sample ([#520](https://github.com/open-platform-model/opm-controller/issues/520)) ([dd6bce0](https://github.com/open-platform-model/opm-controller/commit/dd6bce046280486d2ee10c01a4ee81f72c822cd9))
+
 ## [1.5.0](https://github.com/open-platform-model/opm-controller/compare/v1.3.0...v1.5.0) (2026-12-26)
 
 
