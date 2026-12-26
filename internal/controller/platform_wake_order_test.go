@@ -13,6 +13,7 @@ import (
 	"github.com/open-platform-model/library/opm/kernel"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -161,9 +162,8 @@ var _ = Describe("An object marked as waiting while the platform is built", func
 	}
 	remove := func(obj client.Object) {
 		ctx := context.Background()
-		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(obj), obj)).To(Succeed())
-		obj.SetFinalizers(nil)
-		Expect(k8sClient.Update(ctx, obj)).To(Succeed())
+		Expect(k8sClient.Patch(ctx, obj, client.RawPatch(types.MergePatchType,
+			[]byte(`{"metadata":{"finalizers":null}}`)))).To(Succeed())
 		Expect(k8sClient.Delete(ctx, obj)).To(Succeed())
 	}
 

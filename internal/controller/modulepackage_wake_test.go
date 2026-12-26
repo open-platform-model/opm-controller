@@ -12,6 +12,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -94,9 +95,9 @@ var _ = Describe("What wakes a waiting ModulePackage", func() {
 		Expect(k8sClient.Create(context.Background(), pkg)).To(Succeed())
 		DeferCleanup(func() {
 			ctx := context.Background()
-			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pkg), pkg)).To(Succeed())
-			pkg.Finalizers = nil
-			Expect(k8sClient.Update(ctx, pkg)).To(Succeed())
+			// A patch: the manager of the spec may still be writing.
+			Expect(k8sClient.Patch(ctx, pkg, client.RawPatch(types.MergePatchType,
+				[]byte(`{"metadata":{"finalizers":null}}`)))).To(Succeed())
 			Expect(k8sClient.Delete(ctx, pkg)).To(Succeed())
 		})
 		return pkg
