@@ -104,6 +104,7 @@ func classedClaimResource(name, storageClass string) *kernel.Compiled {
 			%q: %q
 			%q: %q
 			%q: %q
+			%q: %q
 		}
 	}
 	spec: {
@@ -115,6 +116,8 @@ func classedClaimResource(name, storageClass string) *kernel.Compiled {
 		labels.ManagedBy, labels.ManagedByController,
 		labels.ModuleInstanceNamespace, namespace,
 		labels.ModuleInstanceUUID, stubInstanceUUID,
+		// Core stamps the instance's name on every object it renders.
+		labels.ModuleInstanceName, "own",
 		class))
 	if v.Err() != nil {
 		panic(fmt.Sprintf("compiling stub PersistentVolumeClaim: %v", v.Err()))

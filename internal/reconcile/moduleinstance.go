@@ -1109,6 +1109,9 @@ func claimConflictNote(err error) (string, bool) {
 // on: a transient failure walks the bounded exponential backoff, a stalled one
 // waits for the long safety recheck that guards against misclassification.
 func retryIntervalFor(outcome Outcome, failures int64) time.Duration {
+	if conflict.Disowned {
+		return status.ClaimDisownedNote(conflict.Namespace, conflict.Name), true
+	}
 	if outcome == FailedTransient {
 		return ComputeBackoff(failures + 1)
 	}
