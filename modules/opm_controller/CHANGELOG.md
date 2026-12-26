@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v1.3.0...opm_controller-v1.5.0) (2026-12-26)
+
+
+### Features
+
+* **apply:** refuse a new version that would start on an empty disk ([#510](https://github.com/open-platform-model/opm-controller/issues/510)) ([ff961e3](https://github.com/open-platform-model/opm-controller/commit/ff961e3cf171a360d446c55e5972adeb6aa36b96))
+* **deps:** deploy controller v1.5.0 from the controller module ([#513](https://github.com/open-platform-model/opm-controller/issues/513)) ([978da53](https://github.com/open-platform-model/opm-controller/commit/978da53d60cdf8e99640a8846aba81b2a2bdc7f0))
+
 ## [1.3.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v1.2.0...opm_controller-v1.3.0) (2026-12-25)
 
 
