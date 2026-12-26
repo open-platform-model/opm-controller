@@ -260,8 +260,8 @@ var _ = Describe("TransformerRegistration: the build of the last acceptance", fu
 			DeferCleanup(func() { Expect(k8sClient.Delete(ctx, second)).To(Succeed()) })
 
 			judged := judgeAgainstHeld()
-			Expect(readyOf(judged).Reason).To(Equal(status.ContractSubscribedReason))
-			Expect(readyOf(judged).Message).To(ContainSubstring(catalog))
+			Expect(readyOf(judged).Reason).To(Equal(status.ContractClaimedReason))
+			Expect(readyOf(judged).Message).To(ContainSubstring(second.Name))
 		})
 	})
 

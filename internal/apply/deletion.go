@@ -11,7 +11,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
+	"github.com/open-platform-model/library/opm/k8s/disks"
 	k8sinventory "github.com/open-platform-model/library/opm/k8s/inventory"
+	"github.com/open-platform-model/library/opm/k8s/labels"
 	"github.com/open-platform-model/library/opm/k8s/lifecycle"
 	"github.com/open-platform-model/library/opm/k8s/ownership"
 
@@ -94,6 +96,7 @@ func runDeletion(ctx context.Context, c client.Client, plan lifecycle.DeletionPl
 		case lifecycle.ActionRead:
 			ev.Live, ev.Err = readEntry(ctx, c, act.Entry)
 			run.Steps[act.Step].Live = ev.Live
+			ev.Live = asJudged(act.Entry, ev.Live)
 		case lifecycle.ActionDelete:
 			var opts []client.DeleteOption
 			if act.Propagation != "" {
@@ -108,6 +111,27 @@ func runDeletion(ctx context.Context, c client.Client, plan lifecycle.DeletionPl
 			// The state has already moved past the step; nothing to perform.
 		}
 	}
+}
+
+// disowned reports whether live is a PersistentVolumeClaim that its user
+// released from the instance (disks.Released, the rule the CLI shares). Such a
+// claim is never deleted, whatever spec.dataPolicy says.
+func disowned(group, kind string, live *unstructured.Unstructured) bool {
+	return live != nil && isCoreClaim(group, kind) && disks.Released(live.GetLabels())
+}
+
+// asJudged is live as the delete verdict is to see it. The verdict is the
+// library's and knows no claim that was let go, so a disowned claim is shown
+// to it as an object no OPM runtime manages, which it leaves in place.
+func asJudged(entry k8sinventory.Entry, live *unstructured.Unstructured) *unstructured.Unstructured {
+	if !disowned(entry.Group, entry.Kind, live) {
+		return live
+	}
+	judged := live.DeepCopy()
+	l := judged.GetLabels()
+	delete(l, labels.ManagedBy)
+	judged.SetLabels(l)
+	return judged
 }
 
 // record copies the outcomes one call of Advance appended, from state before

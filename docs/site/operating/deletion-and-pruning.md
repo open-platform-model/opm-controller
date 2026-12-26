@@ -135,6 +135,26 @@ Nothing is applied because the rest of the render belongs to the new claim: a wo
 
 Without `forceConflicts` nothing changes: the apply fails with the reason `ApplyFailed` and the claim stays.
 
+#### A stateful app is not started on an empty disk
+
+An apply that would make a StatefulSet use another claim than the one that holds its data is refused before anything is written. This happens when a new version of a module changes how the disk is made, for example from a claim that the module renders to a claim template, or back. The object reports `Ready=False` with the reason `DiskRefused`, one `Warning` event has the same reason, and nothing is applied, deleted or pruned. No setting lifts it: not `spec.rollout.forceConflicts` and not `spec.dataPolicy`. The delete of the instance is not affected.
+
+The message names the app, the volume, the claim that holds the data and the claim that the new version would use. There are three ways out:
+
+- Move the disk to the new claim: see the page "Move to catalog 5".
+- When you copied the data to the new claim yourself, take the label `module-instance.opmodel.dev/name` from the old claim. The old claim then stays in the cluster.
+- When the data is not needed, delete the old claim. The message ends with the command.
+
+The controller tries again on its backoff, at most five minutes apart. To go back to the version that used the old claim, set that version again. A StatefulSet of the version applied last that somebody deleted is created again when the claim it mounts exists, also with another claim left beside it.
+
+The controller reads the claims as the identity that applies. A ServiceAccount with no right on claims keeps working: the check then sees only what the StatefulSet in the cluster shows, and a refusal names the missing right. The role of the controller itself holds no right on claims. An administrator who gave the controller the rights to apply instances without a ServiceAccount can add `get` and `list` on `persistentvolumeclaims`; without it the check goes on with what the StatefulSet shows.
+
+#### A claim you released is never deleted
+
+A claim of the inventory that lost the label `module-instance.opmodel.dev/name` is no longer the instance's. The controller does not prune it, does not delete it with the instance and does not recreate it, whatever `spec.dataPolicy` says. A prune or a delete names it in a `LeftBehind` event. A forced recreate that would need to delete it reports `ClaimConflict` and applies nothing.
+
+A released claim that the module still renders gets its label back with the next apply, and is then the instance's again. To keep such a claim, take the label when the module no longer renders it, or set `spec.dataPolicy` to `Keep`.
+
 Four things are not covered:
 
 - **Claims that a StatefulSet creates.** A StatefulSet creates one claim per replica from its `volumeClaimTemplates`. They are in no inventory, so the controller never deletes them, with or without `spec.dataPolicy: Delete`. Kubernetes keeps them when the StatefulSet is deleted, unless the StatefulSet sets `persistentVolumeClaimRetentionPolicy`.

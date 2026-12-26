@@ -103,10 +103,23 @@ func AdoptedElsewhereCount(readyMessage string) int {
 	return n
 }
 
+// ModulePaths are the module paths a refused identity change names: the one of
+// the last apply that succeeded and the one of the refused render. Either can
+// be empty.
+type ModulePaths struct {
+	Applied, Rendered string
+}
+
 // IdentityChangeUnsettledNote is the message of the IdentityChangeUnsettled
-// reason, on the Ready condition and on the event: which change is not
-// finished, which identity the render now carries, and the way out.
-func IdentityChangeUnsettledNote(current, previous, rendered string) string {
+// reason. It names the module paths when both are known and differ, and the
+// identities otherwise.
+func IdentityChangeUnsettledNote(paths ModulePaths, current, previous, rendered string) string {
+	if paths.Applied != "" && paths.Rendered != "" && paths.Applied != paths.Rendered {
+		return fmt.Sprintf("An earlier change of the module path, away from %s, is not finished, "+
+			"and the module path changed again, to %s. Nothing was applied or pruned. "+
+			"Restore the module path %s, wait until the object is Ready, then change the module path again.",
+			paths.Applied, paths.Rendered, paths.Applied)
+	}
 	return fmt.Sprintf("An earlier change of the instance identity, from %s to %s, is not finished, "+
 		"and the module path changed again: the render now carries identity %s. Nothing was applied or pruned. "+
 		"Restore the earlier module path, wait until the object is Ready, then change the module path again.",

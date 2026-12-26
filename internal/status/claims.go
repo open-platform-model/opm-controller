@@ -20,6 +20,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/open-platform-model/library/opm/k8s/labels"
+
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 )
 
@@ -110,4 +112,13 @@ func ClaimConflictNote(namespace, name string, fields []string, refusal string) 
 	fmt.Fprintf(&b, " (%s). Nothing was applied.", line)
 	b.WriteString(claimConflictAdvice)
 	return b.String()
+}
+
+// ClaimDisownedNote words the ClaimConflict of a claim that a forced recreate
+// would delete although it lost the instance's label: it is not deleted,
+// whatever spec.dataPolicy says.
+func ClaimDisownedNote(namespace, name string) string {
+	return fmt.Sprintf("PersistentVolumeClaim %s/%s: the update needs the claim deleted and created again, "+
+		"and it no longer carries the label %s, so it is not deleted. Nothing was applied. "+
+		"Delete the claim yourself when its data is not needed.", namespace, name, labels.ModuleInstanceName)
 }

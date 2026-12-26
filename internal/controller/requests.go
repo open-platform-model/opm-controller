@@ -2,6 +2,9 @@ package controller
 
 import (
 	"context"
+	"maps"
+	"slices"
+	"sync"
 
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -38,11 +41,42 @@ func reconcileRequested() predicate.Predicate {
 	}
 }
 
+// platformWaiters holds the objects whose render found no platform since the
+// store was last filled. It is kept in the process: the PlatformNotReady mark
+// on an object can be written, or reach the cache, after the list of marked
+// objects was read, so the mark alone does not wake every waiting object.
+type platformWaiters struct {
+	mu      sync.Mutex
+	waiting map[reconcile.Request]struct{}
+}
+
+func (w *platformWaiters) add(request reconcile.Request) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.waiting == nil {
+		w.waiting = map[reconcile.Request]struct{}{}
+	}
+	w.waiting[request] = struct{}{}
+}
+
+// take returns the waiting objects and forgets them.
+func (w *platformWaiters) take() []reconcile.Request {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	requests := slices.Collect(maps.Keys(w.waiting))
+	w.waiting = nil
+	return requests
+}
+
 // platformBuilt is the source of the requests for the objects that waited
 // for the platform, fired each time the empty store is filled. The Platform
 // watch does not announce that after a restart: the Platform's generation,
 // identity and controller version are what they were.
-func platformBuilt(filled <-chan struct{}, waiting func(context.Context) []reconcile.Request) source.Source {
+//
+// It wakes the objects in waiters and those marked PlatformNotReady.
+func platformBuilt(
+	filled <-chan struct{}, waiters *platformWaiters, marked func(context.Context) []reconcile.Request,
+) source.Source {
 	return source.Func(func(ctx context.Context, queue workqueue.TypedRateLimitingInterface[reconcile.Request]) error {
 		go func() {
 			for {
@@ -50,7 +84,7 @@ func platformBuilt(filled <-chan struct{}, waiting func(context.Context) []recon
 				case <-ctx.Done():
 					return
 				case <-filled:
-					for _, request := range waiting(ctx) {
+					for _, request := range append(waiters.take(), marked(ctx)...) {
 						queue.Add(request)
 					}
 				}
@@ -60,13 +94,19 @@ func platformBuilt(filled <-chan struct{}, waiting func(context.Context) []recon
 	})
 }
 
-// platformHeld reports, for a reconcile, whether the store holds a platform
-// now. Nil without a store.
-func platformHeld(store *platformstore.Store) func() bool {
+// awaitPlatform returns what the reconcile of request calls after a render
+// that found no platform: it records that the object waits, and reports
+// whether the store holds a platform now. Nil without a store.
+//
+// The object is recorded before the store is asked. A store filled after the
+// answer therefore finds it among the waiters, and one filled before is
+// reported to the reconcile, which retries soon.
+func awaitPlatform(store *platformstore.Store, waiters *platformWaiters, request reconcile.Request) func() bool {
 	if store == nil {
 		return nil
 	}
 	return func() bool {
+		waiters.add(request)
 		_, held := store.Generated()
 		return held
 	}

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/fluxcd/pkg/runtime/conditions"
 	fluxssa "github.com/fluxcd/pkg/ssa"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -46,15 +47,23 @@ type applyContext struct {
 	plan *apply.Plan
 }
 
-// preflight asks, before the first write of the apply, about every object of
-// resources: the API server as a dry run, and then what the apply itself
-// refuses before it writes (apply.Check).
+// preflight asks, before the first write of the apply, whether a StatefulSet
+// of resources would start on another disk than the one that holds its data
+// (apply.CheckDisks), then about every object of resources: the API server as
+// a dry run, and what the apply itself refuses before it writes (apply.Check).
+//
+// The disks come first. The API server's refusal of a changed claim template
+// would hide them, and deleting the StatefulSet, which that refusal suggests,
+// is what starts an app on an empty disk.
 func (a *applyContext) preflight(
 	ctx context.Context,
 	rm *fluxssa.ResourceManager,
 	resources []*unstructured.Unstructured,
 	opts apply.ApplyOptions,
 ) (*apply.Plan, error) {
+	if err := apply.CheckDisks(ctx, a.reader, resources, a.render, a.sameRender); err != nil {
+		return nil, err
+	}
 	plan, err := apply.Preflight(ctx, a.reader, a.client, apply.PreflightInput{
 		Resources:     resources,
 		Render:        a.render,
@@ -131,6 +140,21 @@ func recordedApplyReader(startedAt *metav1.Time, reader client.Reader) client.Re
 		return nil
 	}
 	return reader
+}
+
+// reportDiskRefusal marks obj as refused because a new version would leave its
+// data behind, and returns the message. The Warning event is written when
+// Ready did not carry the reason when the reconcile started.
+func reportDiskRefusal(
+	recorder events.EventRecorder, obj conditions.Setter, refusal *apply.DiskRefusalError, before []metav1.Condition,
+) string {
+	msg := refusal.Within(releasesv1alpha1.MaxConditionMessage)
+	if !readyAlreadyStalledWith(before, status.DiskRefusedReason) {
+		recorder.Eventf(obj, nil, corev1.EventTypeWarning, status.DiskRefusedReason, "Apply",
+			"%s", refusal.Within(status.EventNoteLimit))
+	}
+	status.MarkNotReady(obj, status.DiskRefusedReason, "%s", msg)
+	return msg
 }
 
 // applyFailure is the reason and message of a failed apply.

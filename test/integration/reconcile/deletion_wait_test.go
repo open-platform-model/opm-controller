@@ -497,7 +497,7 @@ var _ = Describe("Deletion cleanup waits for its deleted objects", func() {
 				expectConfigMapGone(prefix + "-config")
 
 				who.deleteServiceAccount()
-				Expect(s.mustReconcile().RequeueAfter).To(Equal(30 * time.Minute))
+				Expect(s.mustReconcile().RequeueAfter).To(Equal(time.Minute))
 				Expect(s.ready().Reason).To(Equal(status.DeletionSAMissingReason))
 				Expect(s.object().GetFinalizers()).To(ContainElement(opmreconcile.FinalizerName))
 				Expect(s.rec.withReason(status.DeletionUnconfirmedReason)).To(BeEmpty())
