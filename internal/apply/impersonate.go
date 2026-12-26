@@ -68,6 +68,17 @@ func NewImpersonatedClient(
 		return nil, fmt.Errorf("checking serviceAccount %s/%s: %w", namespace, saName, err)
 	}
 
+	return ImpersonateServiceAccount(cfg, scheme, namespace, saName)
+}
+
+// ImpersonateServiceAccount builds the impersonating client without asking
+// whether the ServiceAccount exists. RBAC binds a ServiceAccount by name, so
+// its bindings outlive it. Only the deletion cleanup of an instance in a
+// namespace that is being deleted may use it for a ServiceAccount that is
+// gone.
+func ImpersonateServiceAccount(
+	cfg *rest.Config, scheme *runtime.Scheme, namespace, saName string,
+) (client.Client, error) {
 	impCfg := rest.CopyConfig(cfg)
 	impCfg.Impersonate = buildImpersonationConfig(namespace, saName)
 

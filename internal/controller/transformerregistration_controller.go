@@ -300,9 +300,27 @@ func (r *TransformerRegistrationReconciler) accept(
 		Version: claim.Spec.Version,
 	}
 	status.MarkReadyWithReason(claim, status.AcceptedReason,
-		"Claim accepted for catalog %s at %s", claim.Spec.Catalog, claim.Spec.Version)
+		"Claim accepted for catalog %s at %s%s", claim.Spec.Catalog, claim.Spec.Version,
+		r.disabledNote(ctx, claim.Spec.Catalog))
 	gateActivation(claim, provider)
 	return r.patchStatus(ctx, patcher, claim)
+}
+
+// disabledNote says that the Platform switches the claimed catalog off: a
+// disabled subscription wins over a claim, so nothing the claim provides is in
+// the platform, whatever the claim's verdict. Empty otherwise, and when the
+// Platform cannot be read.
+func (r *TransformerRegistrationReconciler) disabledNote(ctx context.Context, catalogPath string) string {
+	var plat releasesv1alpha1.Platform
+	if err := r.Get(ctx, types.NamespacedName{Name: platformSingletonName}, &plat); err != nil {
+		return ""
+	}
+	sub, ok := plat.Spec.Registry[catalogPath]
+	if !ok || sub.Enable == nil || *sub.Enable {
+		return ""
+	}
+	return fmt.Sprintf(". Platform %s has this catalog disabled, so nothing it provides is available: "+
+		"set spec.registry[%q].enable to true", plat.Name, catalogPath)
 }
 
 // gateActivation flips an accepted claim to active once the ModuleInstance it

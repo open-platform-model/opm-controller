@@ -12,6 +12,9 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/open-platform-model/library/opm/k8s/disks"
+	"github.com/open-platform-model/library/opm/k8s/labels"
 )
 
 const claimKind = "PersistentVolumeClaim"
@@ -31,10 +34,17 @@ type ClaimConflictError struct {
 	// Cause is the API server's refusal. Nil when the claim was kept by the
 	// resource manager's delete guard, which sees no refusal.
 	Cause error
+
+	// Disowned says that the claim lost the instance's label, so it is not
+	// deleted also where the apply may delete data.
+	Disowned bool
 }
 
 func (e *ClaimConflictError) Error() string {
 	claim := fmt.Sprintf("%s %s/%s", claimKind, e.Namespace, e.Name)
+	if e.Disowned {
+		return claim + " was not deleted: it no longer carries the label " + labels.ModuleInstanceName
+	}
 	if e.Cause == nil {
 		return claim + " was not deleted: the apply may not delete data"
 	}
@@ -67,7 +77,10 @@ func isClaimObject(obj client.Object) bool {
 //
 // A claim that is not in the cluster has no data to protect. A dry-run error
 // that would not lead to a recreate is left to the staged apply to report.
-func checkClaims(ctx context.Context, c client.Client, resources []*unstructured.Unstructured) error {
+// With deleteData only a disowned claim is kept.
+func checkClaims(
+	ctx context.Context, c client.Client, resources []*unstructured.Unstructured, deleteData bool,
+) error {
 	for _, obj := range resources {
 		gvk := obj.GroupVersionKind()
 		if !isCoreClaim(gvk.Group, gvk.Kind) {
@@ -82,6 +95,10 @@ func checkClaims(ctx context.Context, c client.Client, resources []*unstructured
 			return fmt.Errorf("failed to read %s %s/%s before a forced apply: %w",
 				claimKind, obj.GetNamespace(), obj.GetName(), err)
 		}
+		lost := disowned(gvk.Group, gvk.Kind, live)
+		if deleteData && !lost {
+			continue
+		}
 		err := c.Apply(ctx, client.ApplyConfigurationFromUnstructured(obj.DeepCopy()),
 			client.DryRunAll, client.ForceOwnership, client.FieldOwner(FieldManager))
 		if err != nil && ssaerrors.IsImmutableError(err) {
@@ -90,6 +107,7 @@ func checkClaims(ctx context.Context, c client.Client, resources []*unstructured
 				Name:      obj.GetName(),
 				Fields:    refusedFields(err),
 				Cause:     err,
+				Disowned:  lost && deleteData,
 			}
 		}
 	}
@@ -165,8 +183,13 @@ func (g deleteGuard) Delete(ctx context.Context, obj client.Object, opts ...clie
 	if pin, taken := takenInPin(ctx, obj); taken {
 		return &TakenInConflictError{Object: pin.Object}
 	}
-	if isClaimObject(obj) && !claimDeletionAllowed(ctx) {
-		return &ClaimConflictError{Namespace: obj.GetNamespace(), Name: obj.GetName()}
+	if isClaimObject(obj) {
+		if !claimDeletionAllowed(ctx) {
+			return &ClaimConflictError{Namespace: obj.GetNamespace(), Name: obj.GetName()}
+		}
+		if disks.Released(obj.GetLabels()) {
+			return &ClaimConflictError{Namespace: obj.GetNamespace(), Name: obj.GetName(), Disowned: true}
+		}
 	}
 	// An object without a UID is deleted without a precondition: one on an
 	// empty UID never matches.

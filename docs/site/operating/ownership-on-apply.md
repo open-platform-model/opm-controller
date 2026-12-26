@@ -71,7 +71,7 @@ The controller does not delete and create again an object that exists and is not
 
 ## What an apply does before it writes
 
-Before its first write the controller sends every object to the API server as a dry run. When the API server refuses one, nothing is written: the object reports `Ready=False` with a message that names every refused object. An object that cannot be judged alone does not stop the apply, for example a custom resource whose definition is in the same apply, or an object in a namespace that the apply creates.
+Before its first write the controller checks that no StatefulSet would start on another disk than the one that holds its data: see [Deletion and pruning](/docs/operating/deletion-and-pruning/). Then it sends every object to the API server as a dry run. When the API server refuses one, nothing is written: the object reports `Ready=False` with a message that names every refused object. An object that cannot be judged alone does not stop the apply, for example a custom resource whose definition is in the same apply, or an object in a namespace that the apply creates.
 
 No answer stops the apply too, with one exception. An app that brings a webhook (a webhook configuration, an `APIService`, or a definition with a conversion webhook) must be able to repair it. For such an app a server error does not stop the apply: the controller applies one object after the other, and what the broken webhook judges fails as before.
 
@@ -146,6 +146,8 @@ A ModuleInstance that was deleted without pruning and created again with another
 ## What a ServiceAccount needs
 
 The read is made as the identity that applies. A ServiceAccount the controller impersonates therefore needs `get` on every kind it applies, beside `patch` and `create`. Without it the object reports `Stalled=True` with the reason `ImpersonationFailed` and nothing is written. A ModulePackage reports a missing ServiceAccount, or a kind it may not read, also when nothing changed in its source.
+
+To check the disks of a StatefulSet the controller also reads PersistentVolumeClaims as the same identity. `get` and `list` on them are not required: without them the apply goes on, and the check sees only what the StatefulSet in the cluster shows.
 
 ## A render without an instance identity
 

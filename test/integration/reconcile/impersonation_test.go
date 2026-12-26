@@ -686,7 +686,7 @@ var _ = Describe("ServiceAccount Impersonation", func() {
 			// First reconcile post-delete: must stall with DeletionSAMissing.
 			result, err := opmreconcile.ReconcileModuleInstance(ctx, params, ctrl.Request{NamespacedName: nn})
 			Expect(err).NotTo(HaveOccurred())
-			Expect(result.RequeueAfter).To(Equal(30 * time.Minute))
+			Expect(result.RequeueAfter).To(Equal(time.Minute))
 
 			var stalledMR releasesv1alpha1.ModuleInstance
 			Expect(k8sClient.Get(ctx, nn, &stalledMR)).To(Succeed())

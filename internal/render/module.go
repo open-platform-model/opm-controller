@@ -54,6 +54,11 @@ type RenderResult struct {
 	// reconciler records it on status.lastAppliedVersion.
 	ModuleVersion string
 
+	// ModulePath is the path the rendered instance's source module declares in
+	// metadata.modulePath, read as ModuleVersion is. Set for a ModulePackage,
+	// whose spec names no module.
+	ModulePath string
+
 	// PlatformIdentity is the identity of the generated platform package this
 	// render built against, in its string form (enhancement 0015):
 	// the Platform CR generation plus a digest of the active claims' catalog

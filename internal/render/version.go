@@ -7,9 +7,12 @@ import (
 	"github.com/open-platform-model/library/opm/schema"
 )
 
-// moduleVersionPath is version under a module's metadata. It is a concrete
-// field, so it is parsed rather than built with cue.Def.
-var moduleVersionPath = cue.ParsePath("version")
+// The version and the path under a module's metadata. They are concrete
+// fields, so they are parsed rather than built with cue.Def.
+var (
+	moduleVersionPath = cue.ParsePath("version")
+	modulePathPath    = cue.ParsePath("modulePath")
+)
 
 // declaredModuleVersion returns the version the instance's source module
 // declares in #module.metadata.version, as the module spells it (bare
@@ -21,10 +24,19 @@ var moduleVersionPath = cue.ParsePath("version")
 // already refuse a module whose metadata is not concrete, and an unreadable
 // value must never fail a render, so every failure collapses to "".
 func declaredModuleVersion(inst *module.Instance) string {
+	return declaredModuleField(inst, moduleVersionPath)
+}
+
+// declaredModulePath is declaredModuleVersion for metadata.modulePath.
+func declaredModulePath(inst *module.Instance) string {
+	return declaredModuleField(inst, modulePathPath)
+}
+
+func declaredModuleField(inst *module.Instance, field cue.Path) string {
 	if inst == nil {
 		return ""
 	}
-	v := inst.Package.LookupPath(schema.Module).LookupPath(schema.Metadata).LookupPath(moduleVersionPath)
+	v := inst.Package.LookupPath(schema.Module).LookupPath(schema.Metadata).LookupPath(field)
 	s, err := v.String()
 	if err != nil {
 		return ""

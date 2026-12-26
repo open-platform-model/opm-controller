@@ -161,8 +161,8 @@ func TestHandleDeletion_SAMissing_NoAnnotation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("handleDeletion returned error: %v", err)
 	}
-	if result.RequeueAfter != StalledRecheckInterval {
-		t.Fatalf("RequeueAfter = %v, want %v", result.RequeueAfter, StalledRecheckInterval)
+	if result.RequeueAfter != StalledDeletionRecheck {
+		t.Fatalf("RequeueAfter = %v, want %v", result.RequeueAfter, StalledDeletionRecheck)
 	}
 
 	var updated releasesv1alpha1.ModuleInstance
@@ -279,8 +279,8 @@ func TestHandleDeletion_SAMissing_AnnotationNotTrue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("handleDeletion returned error: %v", err)
 	}
-	if result.RequeueAfter != StalledRecheckInterval {
-		t.Fatalf("RequeueAfter = %v, want %v (must stall with non-literal annotation)", result.RequeueAfter, StalledRecheckInterval)
+	if result.RequeueAfter != StalledDeletionRecheck {
+		t.Fatalf("RequeueAfter = %v, want %v (must stall with non-literal annotation)", result.RequeueAfter, StalledDeletionRecheck)
 	}
 
 	var updated releasesv1alpha1.ModuleInstance
@@ -388,8 +388,8 @@ func TestHandleDeletion_SAPresent_PruneForbidden(t *testing.T) {
 	if err != nil {
 		t.Fatalf("handleDeletion returned error: %v", err)
 	}
-	if result.RequeueAfter != StalledRecheckInterval {
-		t.Fatalf("RequeueAfter = %v, want %v", result.RequeueAfter, StalledRecheckInterval)
+	if result.RequeueAfter != StalledDeletionRecheck {
+		t.Fatalf("RequeueAfter = %v, want %v", result.RequeueAfter, StalledDeletionRecheck)
 	}
 
 	var updated releasesv1alpha1.ModuleInstance
@@ -469,8 +469,8 @@ func TestHandleModulePackageDeletion_SAMissing_NoAnnotation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("handleModulePackageDeletion returned error: %v", err)
 	}
-	if result.RequeueAfter != StalledRecheckInterval {
-		t.Fatalf("RequeueAfter = %v, want %v", result.RequeueAfter, StalledRecheckInterval)
+	if result.RequeueAfter != StalledDeletionRecheck {
+		t.Fatalf("RequeueAfter = %v, want %v", result.RequeueAfter, StalledDeletionRecheck)
 	}
 
 	var updated releasesv1alpha1.ModulePackage

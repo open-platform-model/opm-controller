@@ -178,7 +178,7 @@ func otherInstances(ctx context.Context, reader client.Reader, self client.Objec
 		}
 		instances = append(instances, registration.Instance{
 			Name:     mi.Namespace + "/" + mi.Name,
-			Requires: mi.Status.RequiredContracts,
+			Requires: providerclaim.Demand(mi),
 		})
 	}
 	return instances, nil

@@ -347,3 +347,10 @@ The `DeletionUnconfirmed` message MUST state the number of objects that were not
 #### Scenario: Message of a released deletion
 - **WHEN** a deletion is released without having read every object
 - **THEN** the `DeletionUnconfirmed` message states the number of objects that were not read, says why (the ServiceAccount is missing or cannot be impersonated) and says that the objects may still exist
+
+### Requirement: Every event note fits an event
+The controller MUST cut the note of every event of a ModuleInstance, a ModulePackage, a Platform and a TransformerRegistration to the length the API server accepts, so that a long message writes an event too.
+
+#### Scenario: A very long error
+- **WHEN** an apply fails with a message longer than an event note may be
+- **THEN** a Warning event is written with the message cut and ending in `...`

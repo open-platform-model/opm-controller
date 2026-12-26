@@ -15,6 +15,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+
+	"github.com/open-platform-model/library/opm/k8s/labels"
 )
 
 func unstructuredOf(group, kind, name string) *unstructured.Unstructured {
@@ -22,6 +24,14 @@ func unstructuredOf(group, kind, name string) *unstructured.Unstructured {
 	obj.SetGroupVersionKind(schema.GroupVersionKind{Group: group, Version: "v1", Kind: kind})
 	obj.SetNamespace("default")
 	obj.SetName(name)
+	return obj
+}
+
+// ownedClaim is a claim that carries the instance's name label, as every claim
+// of a module instance does: without it the claim is released and kept.
+func ownedClaim(name string) *unstructured.Unstructured {
+	obj := unstructuredOf("", "PersistentVolumeClaim", name)
+	obj.SetLabels(map[string]string{labels.ModuleInstanceName: "owner"})
 	return obj
 }
 
@@ -37,7 +47,7 @@ func TestClaimGuardDelete(t *testing.T) {
 	}{
 		{"unstructured claim", unstructuredOf("", "PersistentVolumeClaim", "data"), false, true},
 		{"typed claim", typedClaim, false, true},
-		{"claim under a context that allows it", unstructuredOf("", "PersistentVolumeClaim", "data"), true, false},
+		{"claim under a context that allows it", ownedClaim("data"), true, false},
 		{"same kind in another group", unstructuredOf("example.com", "PersistentVolumeClaim", "data"), false, false},
 		{"config map", unstructuredOf("", "ConfigMap", "settings"), false, false},
 	}
@@ -115,7 +125,7 @@ func TestDeleteGuardUIDPrecondition(t *testing.T) {
 		wantUID string
 	}{
 		{"config map", withUID(unstructuredOf("", "ConfigMap", "settings"), "u-1"), context.Background(), "u-1"},
-		{"claim under a context that allows it", withUID(unstructuredOf("", "PersistentVolumeClaim", "data"), "u-2"),
+		{"claim under a context that allows it", withUID(ownedClaim("data"), "u-2"),
 			allowClaimDeletion(context.Background()), "u-2"},
 		{"object without a UID", unstructuredOf("", "ConfigMap", "settings"), context.Background(), ""},
 	}

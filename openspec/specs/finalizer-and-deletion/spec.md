@@ -714,12 +714,19 @@ In a terminating namespace, the cleanup of a ModuleInstance or ModulePackage wit
 In a terminating namespace the controller SHALL prune the entries outside it under the rules of a live one. When they cannot be removed because the ServiceAccount is missing or refused, the finalizer SHALL stay, and the `Ready` message SHALL name those objects, at most ten and a count of the rest, and the ways out.
 
 #### Scenario: A cluster-scoped object can be removed
-- **WHEN** the identity may delete the object outside the namespace
-- **THEN** it is deleted and the finalizer is released once it is gone
+- **WHEN** an instance in a terminating namespace records a ClusterRole that its identity may delete
+- **THEN** the ClusterRole is deleted and the finalizer is released once it is gone
 
 #### Scenario: A cluster-scoped object cannot be removed
-- **WHEN** the ServiceAccount is gone and the inventory holds a cluster-scoped object
-- **THEN** the finalizer stays and the message names the object and `spec.prune=false`
+- **WHEN** the ServiceAccount is gone and no binding allows its name to delete the ClusterRole
+- **THEN** the finalizer stays and the message names the ClusterRole and the ways out
+
+### Requirement: The rights of a gone ServiceAccount are used in a terminating namespace
+In a terminating namespace, when the ServiceAccount is gone and the force-delete-orphan annotation is not set, the controller SHALL try the cleanup under the name of that ServiceAccount, without requiring that it exists, so that what RBAC still allows that name is removed. It SHALL NOT use its own identity for these entries.
+
+#### Scenario: The ServiceAccount is gone and its rights stand
+- **WHEN** the ServiceAccount is gone and a ClusterRoleBinding still allows its name to get and delete the ClusterRole
+- **THEN** the ClusterRole is deleted and the finalizer is released
 
 ### Requirement: The controller role may read a namespace and delete a claim
 The controller's ClusterRole SHALL grant `get` on `namespaces`, and no other verb on them, and `delete` on `transformerregistrations`, in every form the role ships in.
@@ -727,3 +734,21 @@ The controller's ClusterRole SHALL grant `get` on `namespaces`, and no other ver
 #### Scenario: The role ships with both rights
 - **WHEN** the manifests and the module data are generated
 - **THEN** both hold the two rights
+
+### Requirement: A stalled deletion is looked at again after a minute
+A deletion stalled with `DeletionSAMissing` or `ImpersonationFailed` MUST be reconciled again after one minute, so that a change that nothing watches, such as the delete of its namespace, takes effect soon.
+
+#### Scenario: The namespace is deleted after the stall
+- **WHEN** a deletion is stalled and the delete of its namespace begins
+- **THEN** the next recheck, at most a minute later, judges it as a deletion in a terminating namespace
+
+### Requirement: A try as a gone ServiceAccount says what it left
+In a terminating namespace the controller SHALL try the cleanup under the name of a gone ServiceAccount only while no earlier reconcile of the deletion recorded a wait. After a refusal the `Ready` message MUST name only the objects that are left and the refused request.
+
+#### Scenario: A recorded wait
+- **WHEN** a deletion waits with `DeletionInProgress` in a terminating namespace and its ServiceAccount is deleted
+- **THEN** the finalizer is removed without a read or a delete, with a `DeletionUnconfirmed` event
+
+#### Scenario: Rights for some of the objects
+- **WHEN** the name of the gone ServiceAccount may delete one of two ClusterRoles
+- **THEN** that one is deleted and the message names the other and the missing right
