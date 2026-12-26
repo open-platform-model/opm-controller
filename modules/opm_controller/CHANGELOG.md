@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v1.5.0...opm_controller-v1.6.0) (2026-12-26)
+
+
+### Features
+
+* **deps:** deploy controller v1.6.0 from the controller module ([#522](https://github.com/open-platform-model/opm-controller/issues/522)) ([424e9eb](https://github.com/open-platform-model/opm-controller/commit/424e9eb39f00603691241fc09ae478f556f80efc))
+
 ## [1.5.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v1.3.0...opm_controller-v1.5.0) (2026-12-26)
 
 
