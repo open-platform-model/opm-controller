@@ -1,5 +1,39 @@
 # Changelog
 
+## [1.1.0-beta](https://github.com/open-platform-model/opm-controller/compare/v1.0.0...v1.1.0-beta) (2026-12-26)
+
+
+### Features
+
+* **apply:** ask the API server about every object before writing ([#500](https://github.com/open-platform-model/opm-controller/issues/500)) ([386fab7](https://github.com/open-platform-model/opm-controller/commit/386fab73025fe8b11530c9dfb77d63e60b46f225))
+* **apply:** refuse a new version that would start on an empty disk ([#509](https://github.com/open-platform-model/opm-controller/issues/509)) ([329c851](https://github.com/open-platform-model/opm-controller/commit/329c851138e54b522c57ede27393575dd0f3a686))
+* **controller:** keep a provider while instances use it ([#469](https://github.com/open-platform-model/opm-controller/issues/469)) ([8ce707b](https://github.com/open-platform-model/opm-controller/commit/8ce707bcdb3f2b51cfc4ac54e477e7d804175628))
+* **controller:** let a deleted namespace go ([#470](https://github.com/open-platform-model/opm-controller/issues/470)) ([c2dc711](https://github.com/open-platform-model/opm-controller/commit/c2dc711e757a1dcf48ae58e83a358dc9ca20a1fb))
+* **controller:** retry sooner and on request ([#471](https://github.com/open-platform-model/opm-controller/issues/471)) ([e835706](https://github.com/open-platform-model/opm-controller/commit/e83570689a2b4772643ce4f7f1b885f5f7dd9b39))
+* **controller:** say what is wrong and what to do ([#480](https://github.com/open-platform-model/opm-controller/issues/480)) ([d039201](https://github.com/open-platform-model/opm-controller/commit/d0392014e3d77056f931872749c18aba38741268))
+* **render:** name the registry login that is missing ([#485](https://github.com/open-platform-model/opm-controller/issues/485)) ([932f53d](https://github.com/open-platform-model/opm-controller/commit/932f53db476df0db63765a6171d7c0e1635365c7))
+* **render:** show render errors in the user's words ([#483](https://github.com/open-platform-model/opm-controller/issues/483)) ([7ad13bb](https://github.com/open-platform-model/opm-controller/commit/7ad13bb02178c19285ce9c22ce81afb515d9e344))
+* **samples:** show catalog 4 and catalog 5 in the platform sample ([#518](https://github.com/open-platform-model/opm-controller/issues/518)) ([1c5120f](https://github.com/open-platform-model/opm-controller/commit/1c5120f53124ee4c7df268c31efad4c16641e989))
+
+
+### Bug Fixes
+
+* **controller:** check a provider upgrade before anything is applied ([#454](https://github.com/open-platform-model/opm-controller/issues/454)) ([1352864](https://github.com/open-platform-model/opm-controller/commit/1352864ba92aec7b9cabbeae5ff5c1e89e68d132))
+* **controller:** give one instance one owner ([#494](https://github.com/open-platform-model/opm-controller/issues/494)) ([f3c1827](https://github.com/open-platform-model/opm-controller/commit/f3c1827b90292c9311f5476ae9f179457c1167ab))
+* **controller:** keep other apps moving and report what is not ready ([#495](https://github.com/open-platform-model/opm-controller/issues/495)) ([757d741](https://github.com/open-platform-model/opm-controller/commit/757d7413f45c9f09b7e848c93ed59015738ff2cd))
+* **controller:** record an apply before its first write ([#493](https://github.com/open-platform-model/opm-controller/issues/493)) ([9cba8ee](https://github.com/open-platform-model/opm-controller/commit/9cba8ee20a4d96dbdf51af20837fd5aa19285563))
+* **controller:** use only the accepted catalog build of a claim ([#445](https://github.com/open-platform-model/opm-controller/issues/445)) ([0f95c8c](https://github.com/open-platform-model/opm-controller/commit/0f95c8caf5c9efafbb709a4cd95f1664af18e18c))
+* **deps:** bump library to v1.0.1 and opm catalog to v4.9.2 ([#431](https://github.com/open-platform-model/opm-controller/issues/431)) ([d1ae9fe](https://github.com/open-platform-model/opm-controller/commit/d1ae9fe896c48f9d1d16db63e76cb7c37a564963))
+* **deps:** bump library to v1.0.2 ([#447](https://github.com/open-platform-model/opm-controller/issues/447)) ([301569e](https://github.com/open-platform-model/opm-controller/commit/301569ede1bab60e067eaa0f492e1676a635e341))
+* **deps:** bump library to v1.1.0 and opm CLI to v1.0.5 ([#453](https://github.com/open-platform-model/opm-controller/issues/453)) ([59377f6](https://github.com/open-platform-model/opm-controller/commit/59377f695348d3fbcc0411e12ea6d2e06153e029))
+* **deps:** bump library to v1.2.0 and opm CLI to v1.1.0 ([#462](https://github.com/open-platform-model/opm-controller/issues/462)) ([7bf1145](https://github.com/open-platform-model/opm-controller/commit/7bf1145f0b34e01a629964f4268ca852084f2d28))
+* **deps:** bump library to v1.3.0 ([#481](https://github.com/open-platform-model/opm-controller/issues/481)) ([a44f522](https://github.com/open-platform-model/opm-controller/commit/a44f5227f31423584dd06b0afca60d1c7ca42a8a))
+* **deps:** bump library to v1.3.1 ([#484](https://github.com/open-platform-model/opm-controller/issues/484)) ([025f202](https://github.com/open-platform-model/opm-controller/commit/025f202e0211907ccecb30bb22f77d8e37cd2ae6))
+* **deps:** bump library to v1.6.0 ([#519](https://github.com/open-platform-model/opm-controller/issues/519)) ([0a5a80e](https://github.com/open-platform-model/opm-controller/commit/0a5a80eaea384108859d6322dc2d8bc5deef01bf))
+* **deps:** require go 1.27.5 and check for known vulnerabilities ([#438](https://github.com/open-platform-model/opm-controller/issues/438)) ([7874029](https://github.com/open-platform-model/opm-controller/commit/7874029c9666871b2deda60523e46f87a76cfaf2))
+* **leader:** give up the leader lease when the controller stops ([#404](https://github.com/open-platform-model/opm-controller/issues/404)) ([81d0502](https://github.com/open-platform-model/opm-controller/commit/81d0502e6adf97e44219ab05673ef8e59492a538))
+* **reconcile:** update the managed-by label after a cli takeover ([#415](https://github.com/open-platform-model/opm-controller/issues/415)) ([f307734](https://github.com/open-platform-model/opm-controller/commit/f3077349f819fd47e7c65f618c39fb3a7581636f))
+
 ## [1.0.0](https://github.com/open-platform-model/opm-controller/compare/v1.0.0-beta.14...v1.0.0) (2026-12-21)
 
 
