@@ -77,6 +77,8 @@ The controller is the OPM module `opmodel.dev/modules/opm_controller`; each modu
      type: kubernetes
      registry:
        opmodel.dev/catalogs/opm@v4:
+         version: "4.11.0"
+       opmodel.dev/catalogs/opm@v5:
          version: "{{opm:catalog-opm.version}}"
    ```
 
@@ -84,7 +86,7 @@ The controller is the OPM module `opmodel.dev/modules/opm_controller`; each modu
    kubectl apply -f platform.yaml
    ```
 
-   `{{opm:catalog-opm.version}}` is the newest build of the opm catalog. Any published build from `4.9.0` on works, and the [opm catalog](/catalogs/opm/4/) page lists them. The controller builds on core 1, and an older build of the catalog is on core 2. With an older build the Platform reports `READY` `False` with reason `CoreMajorMismatch`, and its message names the catalog and both core majors. A running controller keeps the last good platform in use. After a restart of the controller, no platform is held until the Platform builds again. An instance then reports `PlatformNotReady` at its next render. It renders when its inputs change. With unchanged inputs, it renders on the first reconcile after `--drift-render-interval` (default `30m`) has passed since its last render. A healthy instance is reconciled every `--instance-reconcile-interval` (default `10m`, plus up to 10 percent at random). So the wait is at most the two intervals together. With `--instance-reconcile-interval=0`, the instance renders only when something else starts a reconcile of it. See [controller conditions](/docs/diagnostics/controller-conditions/).
+   Catalog 4 and catalog 5 work side by side. A module names the one that it uses, and you can leave out the entry that no module of yours needs. `4.11.0` is a build of catalog 4: any published one from `4.9.0` on works, and the [opm catalog](/catalogs/opm/4/) page lists them. `{{opm:catalog-opm.version}}` is the newest build of catalog 5. `opm controller install` adds only catalog 4. Before you move an application from 4 to 5, read [Move to catalog 5](/docs/authoring/move-to-catalog-5/). The controller builds on core 1, and an older build of the catalog is on core 2. With an older build the Platform reports `READY` `False` with reason `CoreMajorMismatch`, and its message names the catalog and both core majors. A running controller keeps the last good platform in use. After a restart of the controller, no platform is held until the Platform builds again. An instance then reports `PlatformNotReady` at its next render. It renders when its inputs change. With unchanged inputs, it renders on the first reconcile after `--drift-render-interval` (default `30m`) has passed since its last render. A healthy instance is reconciled every `--instance-reconcile-interval` (default `10m`, plus up to 10 percent at random). So the wait is at most the two intervals together. With `--instance-reconcile-interval=0`, the instance renders only when something else starts a reconcile of it. See [controller conditions](/docs/diagnostics/controller-conditions/).
 
    `cluster` is the only valid name. See [Platforms and catalogs](/docs/concepts/platforms-and-catalogs/).
 
