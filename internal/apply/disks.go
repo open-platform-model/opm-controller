@@ -36,7 +36,7 @@ func (e *DiskRefusalError) Within(limit int) string {
 		"Nothing was changed. See the docs page \"Move to catalog 5\".")
 	more := func(n int) string { return fmt.Sprintf("\nand %d more volume(s)", n) }
 	for i, m := range e.Moves {
-		line := fmt.Sprintf("\nvolume %s of StatefulSet %s/%s: data on claim %s, new claim %s",
+		line := fmt.Sprintf("\nvolume %s of StatefulSet %s/%s: by what OPM can see, claim %s holds the data; new claim %s",
 			m.Volume, m.Namespace, m.StatefulSet, m.Today, m.New)
 		if m.NewExists {
 			line += " (it exists, and nobody checked what is on it)"
