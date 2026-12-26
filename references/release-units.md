@@ -76,6 +76,7 @@ From `v1.0.0` the controller is a stable line that releases from the branch `v1`
 
 - A `feat` proposes the next minor, `fix` and the other releasing types the next patch, and `!` in the PR title the next major.
 - The cli refuses to apply against a controller whose MAJOR.MINOR is newer than its own. A user who upgrades the controller to a new minor also needs a cli of that minor.
+- From `1.6.0` on the library, the controller with its install module, and the cli have the same MAJOR.MINOR; the last number can differ. A new minor of one is a new minor of all three, in that order. When the commits give another number, set `release-as` for both packages, also when nothing else changes.
 
 ## Beta line
 
