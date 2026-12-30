@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/open-platform-model/library/opm/k8s/fieldowner"
 	"github.com/open-platform-model/library/opm/k8s/labels"
 	"github.com/open-platform-model/library/opm/k8s/ownership"
 
@@ -82,6 +85,62 @@ func invalidMarks(obj ownership.Object, annotations map[string]string) []Invalid
 		return nil
 	}
 	return []InvalidMark{{Object: obj, Value: value}}
+}
+
+// withoutLostMark returns rendered as an apply sends it: without its keep
+// annotation when that says "false" and the apply would take off a mark that a
+// user set by hand, or when live could not be read (unread), so that nobody
+// knows whether there is one. No annotation means the same as "false". The
+// library says who set a mark. rendered itself is never changed, so the digest
+// of the render and the inventory stay.
+func withoutLostMark(live, rendered *unstructured.Unstructured, unread bool) *unstructured.Unstructured {
+	if !rendersNoMark(rendered) {
+		return rendered
+	}
+	input := fieldowner.Input{Live: live, Rendered: rendered, Managers: fieldManagers()}
+	if !unread && !fieldowner.KeepSetByHand(input) {
+		return rendered
+	}
+	return withoutKeep(rendered)
+}
+
+// AsApplied returns resource as an apply would send it now, to compare it with
+// the cluster: withoutLostMark, and also without a "false" that the live object
+// lacks, which is what an apply that could not read the object leaves. c reads
+// the live object with managed fields. Nothing is read when the render does
+// not say "false".
+func AsApplied(ctx context.Context, c client.Reader, resource *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+	if !rendersNoMark(resource) {
+		return resource, nil
+	}
+	live := &unstructured.Unstructured{}
+	live.SetGroupVersionKind(resource.GroupVersionKind())
+	switch err := c.Get(ctx, client.ObjectKeyFromObject(resource), live); {
+	case apierrors.IsNotFound(err), meta.IsNoMatchError(err):
+		return resource, nil
+	case err != nil:
+		return nil, err
+	}
+	if _, set := live.GetAnnotations()[labels.AnnotationKeep]; !set {
+		return withoutKeep(resource), nil
+	}
+	return withoutLostMark(live, resource, false), nil
+}
+
+// rendersNoMark reports whether obj carries the keep annotation with the value
+// that marks nothing.
+func rendersNoMark(obj *unstructured.Unstructured) bool {
+	annotations := obj.GetAnnotations()
+	_, set := annotations[labels.AnnotationKeep]
+	return set && !ownership.MarkedKeep(annotations)
+}
+
+func withoutKeep(obj *unstructured.Unstructured) *unstructured.Unstructured {
+	out := obj.DeepCopy()
+	annotations := out.GetAnnotations()
+	delete(annotations, labels.AnnotationKeep)
+	out.SetAnnotations(annotations)
+	return out
 }
 
 // renderedMarksKey marks a context with the annotations of the rendered

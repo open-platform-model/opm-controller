@@ -19,6 +19,9 @@ Else it would report `Drifted` for as long as the mark stays. It also ignores a 
 ### Limit: a mark set between the check and the write
 The check reads the object, and the apply writes it a moment later. A mark that is set in between is overwritten. The next apply does not bring it back. To close this gap, each write would have to carry the version that was read, and every other change of the object would then fail the apply.
 
+### Limit: a mark that the module had set already
+When the module marks an object `true` and a user sets the same value with `kubectl annotate`, nothing changes on the object, so the API server does not record the user. Nothing in the cluster tells this apart from a mark of the module alone, and a later `false` takes it off. The page says so, and how to hold the mark: take it off and set it again.
+
 ## Reconcile phases
 
 Plan (drift check) and Apply. Source, Render, Prune and Status: none.
@@ -26,8 +29,11 @@ Plan (drift check) and Apply. Source, Render, Prune and Status: none.
 ## Interface
 
 ```go
-// internal/apply, not exported
+// internal/apply
 func withoutLostMark(live, rendered *unstructured.Unstructured, unread bool) *unstructured.Unstructured
+
+// AsApplied returns resource as an apply would send it now, for the drift check and the record of finished tasks.
+func AsApplied(ctx context.Context, c client.Reader, resource *unstructured.Unstructured) (*unstructured.Unstructured, error)
 ```
 
 `DetectDrift` and `Preflight` keep their signatures. `Plan.Apply` holds the copies.
