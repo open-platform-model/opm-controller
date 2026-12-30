@@ -55,6 +55,11 @@ func (failingMapper) RESTMapping(schema.GroupKind, ...string) (*apimeta.RESTMapp
 	return nil, errors.New("discovery failed")
 }
 
+func isNamespace(obj client.Object) bool {
+	_, ok := obj.(*corev1.Namespace)
+	return ok
+}
+
 // namespaceForbidden answers a read of a Namespace with Forbidden, as the API
 // server does for a controller installed without that right.
 type namespaceForbidden struct{ client.Reader }
@@ -62,7 +67,7 @@ type namespaceForbidden struct{ client.Reader }
 func (r namespaceForbidden) Get(
 	ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption,
 ) error {
-	if _, ok := obj.(*corev1.Namespace); ok {
+	if _, isMeta := obj.(*metav1.PartialObjectMetadata); isMeta || isNamespace(obj) {
 		return apierrors.NewForbidden(schema.GroupResource{Resource: "namespaces"}, key.Name, nil)
 	}
 	return r.Reader.Get(ctx, key, obj, opts...)
@@ -415,14 +420,15 @@ var _ = Describe("Deleting an instance in a terminating namespace", func() {
 		Expect(ready()).To(BeNil(), "nothing is judged without the namespace")
 	})
 
-	It("behaves as before when it may not read the namespace", func() {
+	It("holds the deletion when it may not read the namespace", func() {
 		params.APIReader = namespaceForbidden{k8sClient}
 		seed("gone-sa", configMapEntry())
 		teardown()
 
-		reconcile()
+		_, err := opmreconcile.ReconcileModuleInstance(ctx, params, ctrl.Request{NamespacedName: nn})
 
-		Expect(ready().Reason).To(Equal(status.DeletionSAMissingReason))
+		Expect(apierrors.IsForbidden(err)).To(BeTrue(), "got %v", err)
+		Expect(ready()).To(BeNil(), "nothing is judged without the namespace")
 	})
 })
 

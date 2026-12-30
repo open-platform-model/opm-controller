@@ -33,6 +33,7 @@ SemVer: MINOR. Without the annotation and the parameter nothing is deleted that 
 
 - `prune-stale-resources`, `finalizer-and-deletion`, `modulepackage-reconcile-loop`, `module-instance-ownership`: they ask the value that counts instead of `spec.prune`.
 - `suspend-resume`: a change of the new annotation wakes the instances of a namespace too.
+- `reconcile-loop-assembly`, `render-input-key`: a reconcile that skips its render writes a changed `status.prune` too.
 - `events-emission`: `InvalidNamespaceMark` is sent for the new annotation too.
 
 ## Enhancement

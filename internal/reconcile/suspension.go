@@ -74,12 +74,15 @@ func SuspensionOf(ctx context.Context, cached, live client.Reader, namespace str
 
 // namespaceAnnotations returns the annotations of the namespace. The read
 // takes the metadata only, so that it uses the copy the watch on namespaces
-// keeps.
+// keeps. cached is nil for a caller that must not act on a copy.
 func namespaceAnnotations(ctx context.Context, cached, live client.Reader, name string) (map[string]string, error) {
 	namespace := &metav1.PartialObjectMetadata{}
 	namespace.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Namespace"))
-	err := cached.Get(ctx, types.NamespacedName{Name: name}, namespace)
-	if apierrors.IsNotFound(err) {
+	var err error
+	if cached != nil {
+		err = cached.Get(ctx, types.NamespacedName{Name: name}, namespace)
+	}
+	if cached == nil || apierrors.IsNotFound(err) {
 		err = live.Get(ctx, types.NamespacedName{Name: name}, namespace)
 	}
 	if err != nil {

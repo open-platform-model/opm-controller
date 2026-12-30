@@ -38,13 +38,25 @@ var ownerClaims sync.Mutex
 // peer is another ModuleInstance or ModulePackage that owns an identity.
 type peer struct {
 	kind, namespace, name string
-	// goingAway is true while the peer is being deleted with prune: it does
-	// not keep what it lists.
-	goingAway bool
+	// deleting is true while the controller deletes the peer. prune is its
+	// spec.prune: whether it keeps what it lists is asked with keepsObjects.
+	deleting bool
+	prune    *bool
 	// cliOwned is a ModuleInstance the cli manages: the controller neither
 	// applies nor deletes its objects.
 	cliOwned bool
 	entries  []releasesv1alpha1.InventoryEntry
+}
+
+// keepsObjects reports whether the peer keeps what it lists. Only one that is
+// being deleted with its objects does not, by the annotation of its own
+// namespace.
+func (p peer) keepsObjects(ctx context.Context, rule pruneRule) (bool, error) {
+	if !p.deleting {
+		return true, nil
+	}
+	decision, err := rule.beforeDelete(ctx, p.namespace, p.prune)
+	return !decision.Value, err
 }
 
 func (p peer) String() string { return p.kind + " " + p.namespace + "/" + p.name }
@@ -100,24 +112,24 @@ func otherObjects(ctx context.Context, reader client.Reader, self types.UID) ([]
 		peers   []peer
 		records []record
 	)
-	add := func(r record, obj client.Object, prune, cliOwned bool) {
+	add := func(r record, obj client.Object, prune *bool, cliOwned bool) {
 		if r.uid == self {
 			return
 		}
 		peers = append(peers, peer{
 			kind: r.kind, namespace: obj.GetNamespace(), name: obj.GetName(),
-			goingAway: !obj.GetDeletionTimestamp().IsZero() && prune && !cliOwned,
-			cliOwned:  cliOwned, entries: r.entries,
+			deleting: !obj.GetDeletionTimestamp().IsZero() && !cliOwned, prune: prune,
+			cliOwned: cliOwned, entries: r.entries,
 		})
 		records = append(records, r)
 	}
 	for i := range instances.Items {
 		mi := &instances.Items[i]
-		add(instanceRecord(mi), mi, mi.Spec.Prune != nil && *mi.Spec.Prune, mi.Spec.Owner == releasesv1alpha1.OwnerCLI)
+		add(instanceRecord(mi), mi, mi.Spec.Prune, mi.Spec.Owner == releasesv1alpha1.OwnerCLI)
 	}
 	for i := range packages.Items {
 		pkg := &packages.Items[i]
-		add(packageRecord(pkg), pkg, pkg.Spec.Prune != nil && *pkg.Spec.Prune, false)
+		add(packageRecord(pkg), pkg, pkg.Spec.Prune, false)
 	}
 	return peers, records, nil
 }
@@ -226,9 +238,11 @@ func sharedNote(ctx context.Context, reader client.Reader, self record) string {
 // withoutShared returns entries without those another instance or package
 // lists, unless the object's adopt annotation names this instance (read with
 // live, the identity that deletes; without it the object counts as shared), and reports on obj what it left out. A prune and a deletion cleanup
-// judge what is left.
+// judge what is left. Another one that is being deleted with its objects, by
+// rule, does not count.
 func withoutShared(
 	ctx context.Context,
+	rule pruneRule,
 	reader client.Reader,
 	recorder events.EventRecorder,
 	obj client.Object,
@@ -247,13 +261,18 @@ func withoutShared(
 	kept := entries
 	var others []peer
 	for _, p := range peers {
-		if p.goingAway {
+		rest := staleEntries(kept, p.entries)
+		if len(rest) == len(kept) {
 			continue
 		}
-		rest := staleEntries(kept, p.entries)
-		if len(rest) < len(kept) {
-			others = append(others, p)
+		keeps, err := p.keepsObjects(ctx, rule)
+		if err != nil {
+			return nil, err
 		}
+		if !keeps {
+			continue
+		}
+		others = append(others, p)
 		kept = rest
 	}
 	kept = withAdopted(ctx, live, identities, entries, kept)

@@ -37,3 +37,30 @@ As in requirement "The cleanup finalizer follows the library's hold verdict": Th
 - **GIVEN** a ModuleInstance being deleted whose annotation `opm.dev/force-delete-orphan` is set to a value other than the literal `"true"`
 - **WHEN** the hold verdict is asked
 - **THEN** force-orphan is not true
+
+### Requirement: A terminating namespace releases what lies inside it
+In a terminating namespace, the cleanup of a ModuleInstance or ModulePackage whose objects are deleted SHALL send no read and no delete for an entry of that namespace, and with nothing outside it to remove SHALL release the finalizer, whatever the ServiceAccount. A Namespace that cannot be read SHALL hold the deletion, as the capability `prune-decision` says.
+
+#### Scenario: The ServiceAccount went first
+- **WHEN** an instance in a terminating namespace has only objects of that namespace and its ServiceAccount is gone
+- **THEN** the finalizer is released and no delete is sent
+
+#### Scenario: The right to read the namespace is missing
+- **WHEN** the read of the Namespace is refused
+- **THEN** nothing is deleted, the finalizer stays, and the reconcile is retried
+
+#### Scenario: The read of the namespace fails for another cause
+- **WHEN** the read fails with a server error and the deletion has no record of a wait
+- **THEN** the reconcile is retried and nothing is judged
+
+#### Scenario: A cluster-scoped entry with a namespace
+- **WHEN** the inventory records a cluster-scoped object with the terminating namespace
+- **THEN** it counts as outside the namespace
+
+#### Scenario: A kind that is no longer served
+- **WHEN** the inventory names a kind that the API server does not serve
+- **THEN** nothing is there to remove and the entry holds nothing
+
+#### Scenario: The scope cannot be looked up
+- **WHEN** the lookup of a kind's scope fails for another cause
+- **THEN** the reconcile is retried and nothing is judged

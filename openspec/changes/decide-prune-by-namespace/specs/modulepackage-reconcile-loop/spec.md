@@ -22,3 +22,14 @@ The controller MUST reconcile the packages of a namespace when the meaning of it
 #### Scenario: A package with its own suspend stays suspended
 - **WHEN** the annotation is removed and the package has `spec.suspend: true`
 - **THEN** the package stays suspended, and its message no longer names the namespace
+
+### Requirement: A reconcile that skips its render is not an attempt and patches only a changed Healthy condition
+A reconcile that skips its render because its inputs are unchanged (`render-input-key`) is not an attempt. It judges health (`instance-health`) and MUST NOT patch anything but a changed `status.prune` (`prune-decision`) and the `Healthy` condition, which it patches only when the judgement changed it; it never writes the transient `Reconciling` condition the attempt set before the skip. It requeues after `spec.interval`, or sooner when health asks for it.
+
+#### Scenario: A skipped interval patches nothing
+- **WHEN** the interval requeue finds the package's inputs unchanged within the drift render interval, and the package is `Healthy=True` with reason `RolledOut` and still rolled out
+- **THEN** no status patch is sent and the reconcile requeues after `spec.interval`
+
+#### Scenario: A skipped interval records a changed health judgement
+- **WHEN** the interval requeue skips the render and an inventory Deployment has lost its available replicas since the package was `RolledOut`
+- **THEN** the only status change is `Healthy=False` with reason `NotRolledOut`, `Reconciling` is not written, and the reconcile requeues after the shorter of the health requeue and `spec.interval`

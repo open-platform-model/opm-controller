@@ -210,9 +210,10 @@ func listMessages(head string, all []string) string {
 }
 
 // UnprunedNote is the note of a LeftBehind event for the objects that left the
-// render while spec.prune is off. No object is read for it, so one that is
-// gone already, such as a finished Job, is named too.
-func UnprunedNote(entries []releasesv1alpha1.InventoryEntry) string {
-	return fmt.Sprintf("%d object(s) are no longer rendered and may still be in the cluster: spec.prune is off, "+
-		"and they are no longer tracked: %s", len(entries), EntryNames(entries))
+// render while nothing is deleted; because names the setting behind that. No
+// object is read for it, so one that is gone already, such as a finished Job,
+// is named too.
+func UnprunedNote(entries []releasesv1alpha1.InventoryEntry, because string) string {
+	return fmt.Sprintf("%d object(s) are no longer rendered and may still be in the cluster: %s, "+
+		"and they are no longer tracked: %s", len(entries), because, EntryNames(entries))
 }
