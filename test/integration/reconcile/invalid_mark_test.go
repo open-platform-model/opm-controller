@@ -94,7 +94,7 @@ var _ = Describe("The InvalidMark event", func() {
 
 			It("goes by the value that the render sets", func() {
 				s, name := subject("render")
-				names := []string{name("to-true"), name("to-false"), name("to-wrong"), name("hand")}
+				names := []string{name("to-true"), name("over-false"), name("to-wrong"), name("hand")}
 				added := name("added")
 				DeferCleanup(func() { removeConfigMaps(append(names, added)...) })
 				s.apply(renderOf(names, nil))
@@ -114,12 +114,13 @@ var _ = Describe("The InvalidMark event", func() {
 				Expect(liveConfigMapNamed(names[0]).Annotations).To(HaveKeyWithValue(keepMark, "true"))
 				Expect(invalid(s)).To(HaveLen(1), "one event for all objects")
 				note := invalid(s)[0].note
-				Expect(note).To(ContainSubstring("on 3 object(s)"))
+				Expect(note).To(ContainSubstring("on 4 object(s)"))
 				Expect(note).To(ContainSubstring("ConfigMap/" + namespace + "/" + names[2] + ` has "wrong"`))
 				Expect(note).To(ContainSubstring("ConfigMap/" + namespace + "/" + names[3] + ` has "typo"`))
 				Expect(note).To(ContainSubstring("ConfigMap/" + namespace + "/" + added + ` has "ture"`))
 				Expect(note).NotTo(ContainSubstring(names[0]), "the render corrected it")
-				Expect(note).NotTo(ContainSubstring(names[1]), "the render corrected it")
+				Expect(note).To(ContainSubstring("ConfigMap/"+namespace+"/"+names[1]+` has "ture"`),
+					"a value set by hand stays over the false of the render")
 			})
 
 			It("is one for twelve objects, with a very long value among them", func() {
