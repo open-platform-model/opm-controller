@@ -164,4 +164,96 @@ var _ = Describe("Prune and PersistentVolumeClaims", func() {
 		Expect(result.Kept).To(BeEmpty())
 		Expect(claimDeleteRequested("claims-unreadable-pvc")).To(BeFalse())
 	})
+
+	Describe("a claim that is marked with opmodel.dev/keep", func() {
+		const earlierUUID = "00000000-0000-0000-0000-0000000000ee"
+		mark := func(name, value string) {
+			GinkgoHelper()
+			pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"}}
+			patch := fmt.Sprintf(`{"metadata":{"annotations":{"opmodel.dev/keep":%q}}}`, value)
+			Expect(k8sClient.Patch(ctx, pvc, client.RawPatch(types.MergePatchType, []byte(patch)))).To(Succeed())
+		}
+		// expectLeftAsMarked asserts that the claim is the one object left
+		// behind, for its mark, and that nothing was sent to delete it.
+		expectLeftAsMarked := func(result *apply.PruneResult, name string) {
+			GinkgoHelper()
+			Expect(result.Left).To(HaveLen(1))
+			Expect(result.Left[0].Entry).To(Equal(claimEntry(name)))
+			Expect(result.Left[0].Reason).To(BeEquivalentTo("marked-keep"))
+			Expect(result.Left[0].Message).To(Equal(
+				"PersistentVolumeClaim/default/" + name + " is marked with opmodel.dev/keep; left in place"))
+			Expect(claimDeleteRequested(name)).To(BeFalse())
+		}
+
+		It("is left behind and not kept, beside an unmarked one that is kept", func() {
+			createClaim("claims-marked-pvc", ownedLabels())
+			mark("claims-marked-pvc", "true")
+			createClaim("claims-unmarked-pvc", ownedLabels())
+
+			result, err := apply.Prune(ctx, k8sClient, []string{testOwnerUUID}, []releasesv1alpha1.InventoryEntry{
+				claimEntry("claims-marked-pvc"), claimEntry("claims-unmarked-pvc"),
+			}, apply.PruneOptions{})
+			Expect(err).NotTo(HaveOccurred())
+			expectLeftAsMarked(result, "claims-marked-pvc")
+			Expect(result.Kept).To(Equal([]releasesv1alpha1.InventoryEntry{claimEntry("claims-unmarked-pvc")}))
+		})
+
+		It("is left behind when data may be deleted, while an unmarked one is deleted", func() {
+			createClaim("claims-marked-data-pvc", ownedLabels())
+			mark("claims-marked-data-pvc", "true")
+			createClaim("claims-unmarked-data-pvc", ownedLabels())
+
+			result, err := apply.Prune(ctx, k8sClient, []string{testOwnerUUID}, []releasesv1alpha1.InventoryEntry{
+				claimEntry("claims-marked-data-pvc"), claimEntry("claims-unmarked-data-pvc"),
+			}, apply.PruneOptions{DeleteData: true})
+			Expect(err).NotTo(HaveOccurred())
+			expectLeftAsMarked(result, "claims-marked-data-pvc")
+			Expect(result.Kept).To(BeEmpty())
+			Expect(claimDeleteRequested("claims-unmarked-data-pvc")).To(BeTrue())
+		})
+
+		DescribeTable("is the instance's own when it carries the earlier identity",
+			func(name string, opts apply.PruneOptions) {
+				createClaim(name, map[string]string{
+					labels.ManagedBy:          labels.ManagedByController,
+					labels.ModuleInstanceUUID: earlierUUID,
+				})
+				mark(name, "true")
+
+				result, err := apply.Prune(ctx, k8sClient, []string{testOwnerUUID, earlierUUID},
+					[]releasesv1alpha1.InventoryEntry{claimEntry(name)}, opts)
+				Expect(err).NotTo(HaveOccurred())
+				expectLeftAsMarked(result, name)
+				Expect(result.Kept).To(BeEmpty())
+			},
+			Entry("while data is kept", "claims-marked-earlier-pvc", apply.PruneOptions{}),
+			Entry("when data may be deleted", "claims-marked-earlier-data-pvc", apply.PruneOptions{DeleteData: true}),
+		)
+
+		It("stays another instance's when that one owns it", func() {
+			createClaim("claims-marked-foreign-pvc", map[string]string{
+				labels.ManagedBy:          labels.ManagedByController,
+				labels.ModuleInstanceUUID: "00000000-0000-0000-0000-0000000000bb",
+			})
+			mark("claims-marked-foreign-pvc", "true")
+
+			result, err := apply.Prune(ctx, k8sClient, []string{testOwnerUUID, earlierUUID},
+				[]releasesv1alpha1.InventoryEntry{claimEntry("claims-marked-foreign-pvc")}, apply.PruneOptions{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.Kept).To(BeEmpty())
+			Expect(result.Left).To(HaveLen(1))
+			Expect(result.Left[0].Reason).To(BeEquivalentTo("owner-mismatch"))
+		})
+
+		It("is kept as data when the value is false", func() {
+			createClaim("claims-marked-false-pvc", ownedLabels())
+			mark("claims-marked-false-pvc", "false")
+
+			result, err := apply.Prune(ctx, k8sClient, []string{testOwnerUUID},
+				[]releasesv1alpha1.InventoryEntry{claimEntry("claims-marked-false-pvc")}, apply.PruneOptions{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.Left).To(BeEmpty())
+			Expect(result.Kept).To(Equal([]releasesv1alpha1.InventoryEntry{claimEntry("claims-marked-false-pvc")}))
+		})
+	})
 })
