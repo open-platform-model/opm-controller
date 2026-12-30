@@ -77,15 +77,17 @@ type ModulePackageSpec struct {
 	Prune *bool `json:"prune,omitempty"`
 
 	// DataPolicy says what the controller does with the PersistentVolumeClaims it
-	// would otherwise delete under spec.prune. With Keep, or when the field is
+	// would otherwise delete. With Keep, or when the field is
 	// absent, the controller does not delete a PersistentVolumeClaim when it
 	// prunes or when the ModulePackage is deleted: a claim that a new render
 	// no longer produces stays in the cluster and is no longer tracked, and
 	// deleting the ModulePackage leaves its claims in place. With
 	// Delete, claims are pruned and deleted like any other object, and the data
 	// on their volumes goes with them under the reclaim policy of the volume.
-	// For pruning and deletion the field has no effect unless spec.prune is
-	// true: Delete without spec.prune is accepted and prunes nothing. Claims
+	// For pruning and deletion the field has no effect while status.prune says
+	// that nothing is deleted. That answer can be yes without spec.prune: the
+	// annotation opmodel.dev/prune on the namespace and the launch parameter
+	// --default-prune can give it, and Delete then deletes the claims. Claims
 	// that a StatefulSet creates from its volumeClaimTemplates are never
 	// tracked and never deleted by the controller, whatever this field says.
 	//
