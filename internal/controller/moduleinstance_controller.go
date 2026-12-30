@@ -185,6 +185,10 @@ func (r *ModuleInstanceReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 //     an apply stalled on the missing ServiceAccount recovers when it
 //     returns, not at the stalled recheck. The informer needs list and watch
 //     on serviceaccounts.
+//   - Namespace (metadata only) — a change of what its suspend annotation
+//     means re-enqueues its controller-managed instances
+//     (mapNamespaceToModuleInstances). The reconcile reads the same copy. The
+//     informer needs list and watch on namespaces.
 //
 // Workers becomes the controller's MaxConcurrentReconciles, so phases outside
 // the render (apply, prune, deletion, suspend) do not queue behind renders. The
@@ -220,6 +224,12 @@ func (r *ModuleInstanceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			&corev1.ServiceAccount{},
 			handler.EnqueueRequestsFromMapFunc(r.mapServiceAccountToModuleInstances),
 			builder.WithPredicates(serviceAccountCreated()),
+			builder.OnlyMetadata,
+		).
+		Watches(
+			&corev1.Namespace{},
+			handler.EnqueueRequestsFromMapFunc(r.mapNamespaceToModuleInstances),
+			builder.WithPredicates(namespaceMarksChanged()),
 			builder.OnlyMetadata,
 		).
 		WithOptions(controller.Options{
@@ -477,7 +487,8 @@ func moduleInstancePlatform(obj client.Object) []string {
 // generated, rather than waiting for the transient backoff. CLI-owned and
 // suspended instances are not enqueued: neither renders, and resuming one or
 // handing it to the controller is a spec change that reconciles it through its
-// own watch. A Platform not named for the singleton maps to nothing.
+// own watch. Those of a suspended namespace are left out too, and the watch on
+// namespaces wakes them. A Platform not named for the singleton maps to nothing.
 func (r *ModuleInstanceReconciler) mapPlatformToModuleInstances(ctx context.Context, obj client.Object) []reconcile.Request {
 	var list releasesv1alpha1.ModuleInstanceList
 	if err := r.List(ctx, &list, client.MatchingFields{moduleInstancePlatformIndex: obj.GetName()}); err != nil {
@@ -491,5 +502,5 @@ func (r *ModuleInstanceReconciler) mapPlatformToModuleInstances(ctx context.Cont
 			NamespacedName: types.NamespacedName{Name: mi.Name, Namespace: mi.Namespace},
 		})
 	}
-	return reqs
+	return withoutSuspendedNamespaces(ctx, r.Client, r.APIReader, reqs)
 }
