@@ -10,8 +10,8 @@ Where two objects own one identity, both MUST go on as before, the `Ready` messa
 
 #### Scenario: The other one is being deleted from a protected namespace
 - **GIVEN** two instances in the namespaces `shop` and `lab` that list the same ConfigMap, both with `spec.prune: true`, and `opmodel.dev/prune: "false"` on `shop`
-- **WHEN** both are deleted
-- **THEN** the ConfigMap stays, because the instance in `shop` keeps it
+- **WHEN** both are being deleted, and the one in `lab` is cleaned up while the record in `shop` still exists
+- **THEN** the ConfigMap stays, because the instance in `shop` keeps its objects
 
 #### Scenario: The namespace of the other one cannot be read
 - **WHEN** both are being deleted and the namespace of the other one cannot be read
