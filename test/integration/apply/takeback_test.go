@@ -596,29 +596,17 @@ var _ = Describe("A list entry in the way of an apply", func() {
 			expectUntouched(before)
 		})
 
-		It("over a missing right for another object, also in a render that holds a Role", func() {
+		It("over a missing right for another object", func() {
 			const name = "tb-right"
 			before := edited(name)
 			tenant := tenantWithoutServices(name)
-			role := objectFrom(`{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"Role",
-				"metadata":{"name":"tb-right-app","namespace":"default"},
-				"rules":[{"apiGroups":[""],"resources":["configmaps"],"verbs":["get"]}]}`)
-			render := func(port int) []*unstructured.Unstructured {
-				return []*unstructured.Unstructured{webWorkload(name, port), role, webService(name, 80, 0)}
-			}
 
-			taken, err := applying{client: tenant}.run(render(9090)...)
+			taken, err := applying{client: tenant}.run(webWorkload(name, 9090), webService(name, 80, 0))
 
 			Expect(err).To(MatchError(ContainSubstring(`cannot patch resource "services"`)))
 			Expect(err.Error()).To(ContainSubstring("Service default/" + name))
 			Expect(taken).To(BeEmpty())
 			expectUntouched(before)
-			Expect(apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKeyFromObject(role), &rbacv1.Role{}))).To(BeTrue(),
-				"the Role must not have been written")
-
-			By("the same right where no object needs a takeover: the apply itself may grant it")
-			_, err = apply.Preflight(ctx, tenant, tenant, apply.PreflightInput{Resources: render(8080), Render: render(8080)})
-			Expect(err).NotTo(HaveOccurred())
 		})
 	})
 
@@ -782,6 +770,119 @@ var _ = Describe("A list entry in the way of an apply", func() {
 		Expect(after.Generation).To(Equal(before.Generation), "no value of the object changed")
 		Expect(after.Spec).To(Equal(before.Spec))
 		expectNoConfigMap(name)
+	})
+
+	for _, force := range []bool{false, true} {
+		It(fmt.Sprintf("goes when the render grants the right that another object lacks, force %t", force), func() {
+			name := fmt.Sprintf("tb-grant-%t", force)
+			install(webWorkload(name, 80))
+			tenant := tenantWithoutServices(name)
+			changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
+			before := liveWorkload(name)
+			at := metav1.ObjectMeta{Name: name}
+			// It may write ClusterRoles, also one that grants what it lacks.
+			for _, obj := range []client.Object{
+				&rbacv1.ClusterRole{ObjectMeta: at, Rules: []rbacv1.PolicyRule{
+					{APIGroups: []string{rbacv1.GroupName}, Resources: []string{"clusterroles"}, Verbs: []string{"*"}},
+				}},
+				&rbacv1.ClusterRoleBinding{
+					ObjectMeta: at,
+					RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: name},
+					Subjects:   []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: name, Namespace: "default"}},
+				},
+			} {
+				Expect(k8sClient.Create(ctx, obj)).To(Succeed())
+				DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, obj))).To(Succeed()) })
+			}
+			clusterRoles := &rbacv1.ClusterRole{ObjectMeta: at}
+			Eventually(func() error {
+				return tenant.Get(ctx, client.ObjectKeyFromObject(clusterRoles), clusterRoles)
+			}).WithTimeout(10 * time.Second).WithPolling(50 * time.Millisecond).Should(Succeed())
+			grant := objectFrom(`{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"ClusterRole",
+				"metadata":{"name":%q},"rules":[
+				{"apiGroups":["rbac.authorization.k8s.io"],"resources":["clusterroles"],"verbs":["*"]},
+				{"apiGroups":[""],"resources":["services"],"verbs":["*"]}]}`, name)
+
+			By("the first try writes the ClusterRole, a later one has the right")
+			taken, err := applying{client: tenant, force: force}.run(webWorkload(name, 9090), grant, webService(name, 80, 0))
+			Expect(takenFields(taken)).To(ConsistOf(
+				"Deployment default/" + name + ": " + containerPortField(8080) + " from " + kubectlEdit))
+			if err != nil {
+				Expect(err).To(MatchError(ContainSubstring(`resource "services"`)))
+				Eventually(func() error {
+					_, err := applying{client: tenant, force: force}.run(webWorkload(name, 9090), grant, webService(name, 80, 0))
+					return err
+				}).WithTimeout(20 * time.Second).WithPolling(500 * time.Millisecond).Should(Succeed())
+			}
+
+			Expect(portsOf(name)).To(ConsistOf("http=9090"))
+			Expect(liveWorkload(name).UID).To(Equal(before.UID))
+			Expect(liveService(name).Spec.Ports).To(HaveLen(1))
+		})
+	}
+
+	It("stops the apply when a policy denies the object after the takeover, also in a render that holds a Role", func() {
+		const name = "tb-denied-after"
+		install(webWorkload(name, 80))
+		changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
+		requests.answer = func(obj client.Object) error {
+			if obj.GetObjectKind().GroupVersionKind().Kind != "Deployment" || len(requests.takeovers) == 0 {
+				return nil
+			}
+			return apierrors.NewForbidden(schema.GroupResource{Group: "apps", Resource: "deployments"}, name,
+				errors.New("the policy says no"))
+		}
+		role := objectFrom(`{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"Role",
+			"metadata":{"name":%q,"namespace":"default"},"rules":[]}`, name)
+
+		taken, err := applying{client: requests}.run(webWorkload(name, 9090), role)
+
+		Expect(errors.As(err, new(*apply.RefusedError))).To(BeTrue(), "error: %v", err)
+		Expect(err.Error()).To(ContainSubstring("the policy says no"))
+		Expect(taken).To(HaveLen(1))
+		Expect(requests.writes).To(BeZero())
+	})
+
+	It("is named by the error when the answer to the takeover is lost", func() {
+		const name = "tb-lost"
+		install(webWorkload(name, 80))
+		changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
+		inner, err := client.NewWithWatch(cfg, client.Options{})
+		Expect(err).NotTo(HaveOccurred())
+		lossy := interceptor.NewClient(inner, interceptor.Funcs{Patch: func(
+			ctx context.Context, c client.WithWatch, obj client.Object, p client.Patch, opts ...client.PatchOption,
+		) error {
+			if err := c.Patch(ctx, obj, p, opts...); err != nil || !isTakeover(obj, p) {
+				return err
+			}
+			return errors.New("client connection lost")
+		}})
+
+		_, err = applying{client: lossy}.run(webWorkload(name, 9090))
+
+		Expect(errors.As(err, new(*apply.UnansweredError))).To(BeTrue(), "error: %v", err)
+		Expect(err.Error()).To(ContainSubstring("Deployment default/" + name))
+		Expect(err.Error()).To(ContainSubstring(containerPortField(8080) + " from " + kubectlEdit))
+
+		By("the next try goes through")
+		_, err = applying{client: k8sClient}.run(webWorkload(name, 9090))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(portsOf(name)).To(ConsistOf("http=9090"))
+	})
+
+	It("fails only its Service when another program holds it in a render that brings a webhook", func() {
+		const name = "tb-ui-webhook"
+		install(webWorkload(name, 80), webService(name, 80, 30185))
+		changePortBy(otherProgram, webService(name, 80, 30185), 8081)
+		webhook := objectFrom(`{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingWebhookConfiguration",
+			"metadata":{"name":"tb-ui-webhook"}}`)
+
+		_, err := applying{client: k8sClient, besides: []*unstructured.Unstructured{webhook}}.run(
+			webWorkload(name, 9090), webService(name, 9090, 30185))
+
+		Expect(err).To(MatchError(ContainSubstring("(some-ui holds " + servicePortField(8081))))
+		Expect(portsOf(name)).To(ConsistOf("http=9090"), "the rest of the app is applied")
+		Expect(servicePortsOf(name)).To(ConsistOf("http=8081"))
 	})
 
 	It("is taken to the end when the controller stops, logged, and no other is begun", func() {

@@ -25,8 +25,8 @@
 ### A missing right
 
 **Context**: a render with RBAC objects passes a dry run that is Forbidden, because the apply itself may grant the right.
-**Decision**: such an object counts as refused when another object needs a takeover.
-**Rationale**: before, the refusal of the other object stopped the apply. Without this rule the app could end half changed.
+**Decision**: that stays so when another object needs a takeover. After its own takeover an object that is Forbidden MUST stop the apply.
+**Rationale**: to stop would leave the app stuck for good, because the ClusterRole that grants the right is never written, and with `forceConflicts` such an apply goes through today. The takeover itself needs the right to write the object, so a refusal after it is a policy and no right that the apply could bring.
 
 ### One event
 

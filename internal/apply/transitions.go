@@ -82,6 +82,10 @@ type Plan struct {
 	// position in Apply. TakeBack makes them.
 	open []*fieldowner.Takeover
 
+	// heldBy ends the error of an object whose apply another program's entry
+	// can still refuse, by position in Apply.
+	heldBy []string
+
 	// judge asks the API server about one object again. It counts every
 	// refusal, also one that Force would answer.
 	judge func(ctx context.Context, reader client.Reader, c client.Client, obj *unstructured.Unstructured) preflight
@@ -149,8 +153,11 @@ type preflight struct {
 	// open is the takeover after which the API server accepts the object; err
 	// is its refusal until then.
 	open *fieldowner.Takeover
-	// denied says that a missing right was let pass, with the answer in err.
+	// denied says that a 403 was let pass, with the answer in err.
 	denied bool
+	// heldBy names what another program holds in the way of an object that was
+	// let pass, to end the error of its apply.
+	heldBy string
 }
 
 // Preflight judges every object of in.Resources before the first write. reader
@@ -168,9 +175,8 @@ type preflight struct {
 // A refusal for a list entry that kubectl or the CLI holds, and that the render
 // does not have, refuses nothing by itself: the object is left open in the
 // plan, for Plan.TakeBack. That comes before Force is considered. When another
-// object is refused, or lacks a right that the apply was to bring, the open
-// objects count as refused, so that nothing is taken over for an apply that
-// stops. A refusal for an entry of another program names that program.
+// object is refused, the open objects count as refused, so that nothing is
+// taken over for an apply that stops. A refusal for an entry of another program names that program.
 //
 // A dry run without an answer refuses the apply too (*UnansweredError), with
 // one exception: a render that holds a webhook configuration, an APIService
@@ -197,9 +203,7 @@ func Preflight(ctx context.Context, reader client.Reader, c client.Client, in Pr
 		<-done
 	}
 
-	open := slices.ContainsFunc(results, func(r preflight) bool { return r.open != nil })
-	denied := open && slices.ContainsFunc(results, func(r preflight) bool { return r.denied })
-	stops := denied || slices.ContainsFunc(results, func(r preflight) bool { return r.message != "" })
+	stops := slices.ContainsFunc(results, func(r preflight) bool { return r.message != "" })
 
 	plan := &Plan{judge: func(ctx context.Context, reader client.Reader, c client.Client, obj *unstructured.Unstructured) preflight {
 		again := in
@@ -210,7 +214,7 @@ func Preflight(ctx context.Context, reader client.Reader, c client.Client, in Pr
 	unanswered := &UnansweredError{}
 	for i, r := range results {
 		switch {
-		case (r.open != nil && stops) || (r.denied && open):
+		case r.open != nil && stops:
 			refused.Messages = append(refused.Messages, describeObject(in.Resources[i])+": "+r.err.Error())
 			refused.errs = append(refused.errs, r.err)
 		case r.unanswered != "":
@@ -225,6 +229,7 @@ func Preflight(ctx context.Context, reader client.Reader, c client.Client, in Pr
 			plan.Apply = append(plan.Apply, in.Resources[i])
 			plan.live = append(plan.live, r.live)
 			plan.open = append(plan.open, r.open)
+			plan.heldBy = append(plan.heldBy, r.heldBy)
 			if r.replace {
 				plan.Replace = append(plan.Replace, r.live)
 			}
@@ -298,11 +303,11 @@ func judgeBeforeApply(
 			result.denied, result.err = true, err
 		}
 		return result
+	case around.webhook && serverError(err):
+		result.accepted, result.heldBy = true, heldByNote(heldBy)
+		return result
 	case len(heldBy) > 0 && !apierrors.IsInvalid(err):
 		// A verdict, whatever the class of the status says.
-	case around.webhook && serverError(err):
-		result.accepted = true
-		return result
 	case !refuses(err):
 		return noVerdict(obj, err)
 	case result.live != nil && isJob(obj) && isImmutableField(err):
@@ -555,13 +560,14 @@ func (p *Plan) Run(
 	total := &ApplyResult{}
 	var failed []error
 	for _, obj := range order {
-		if err := p.prepare(ctx, reader, c, slices.Index(p.Apply, obj), &done); err != nil {
+		i := slices.Index(p.Apply, obj)
+		if err := p.prepare(ctx, reader, c, i, &done); err != nil {
 			failed = append(failed, err)
 			continue
 		}
 		result, err := Apply(ctx, rm, []*unstructured.Unstructured{obj}, opts)
 		if err != nil {
-			failed = append(failed, err)
+			failed = append(failed, fmt.Errorf("%w%s", err, p.heldBy[i]))
 			continue
 		}
 		total.Created += result.Created

@@ -37,12 +37,27 @@ type TakenBack struct {
 }
 
 // String names the object, and each field with the program that held it.
-func (t TakenBack) String() string {
-	fields := make([]string, len(t.Fields))
-	for i, f := range t.Fields {
-		fields[i] = f.Field + " from " + f.Manager
+func (t TakenBack) String() string { return t.Object + ": " + fieldList(t.Fields) }
+
+// Short is String in at most limit characters: it ends after a whole field
+// with the number of the others.
+func (t TakenBack) Short(limit int) string {
+	text := t.String()
+	for n := len(t.Fields) - 1; len(text) > limit && n >= 0; n-- {
+		text = fmt.Sprintf("%s: %s and %d more field(s)", t.Object, fieldList(t.Fields[:n]), len(t.Fields)-n)
+		if n == 0 {
+			text = fmt.Sprintf("%s: %d field(s)", t.Object, len(t.Fields))
+		}
 	}
-	return t.Object + ": " + strings.Join(fields, ", ")
+	return text
+}
+
+func fieldList(fields []fieldowner.TakenField) string {
+	texts := make([]string, len(fields))
+	for i, f := range fields {
+		texts[i] = f.Field + " from " + f.Manager
+	}
+	return strings.Join(texts, ", ")
 }
 
 // errStillTaken is the error of a plan that runs without its takeovers.
@@ -127,10 +142,14 @@ func (p *Plan) TakeBack(ctx context.Context, reader client.Reader, c client.Clie
 		switch {
 		case result.unanswered != "":
 			return taken, unansweredBy(result)
+		case result.denied:
+			// The takeover wrote this object, so what denies it now is no right
+			// that the apply could bring.
+			return taken, &RefusedError{Messages: []string{describeObject(obj) + ": " + result.err.Error()}, errs: []error{result.err}}
 		case result.message != "":
 			return taken, &RefusedError{Messages: []string{result.message}, errs: []error{result.err}}
 		}
-		p.open[i], p.live[i] = nil, result.live
+		p.open[i], p.live[i], p.heldBy[i] = nil, result.live, result.heldBy
 		p.inTurns = p.inTurns || result.accepted
 	}
 	return taken, nil
@@ -158,7 +177,9 @@ func (p *Plan) takeBackOne(ctx context.Context, reader client.Reader, c client.C
 				}
 			}
 		case !apierrors.IsConflict(err) && !apierrors.IsNotFound(err):
-			err = fmt.Errorf("taking a list entry back: %w", err)
+			// Without an answer it may be stored all the same, and then the
+			// next apply finds nothing to take. So the error names the fields.
+			err = fmt.Errorf("taking back %s: %w", fieldList(move.Fields), err)
 			if refuses(err) {
 				return fields, preflight{message: describeObject(obj) + ": " + err.Error(), err: err}
 			}

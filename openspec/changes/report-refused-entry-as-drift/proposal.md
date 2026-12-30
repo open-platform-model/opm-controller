@@ -29,6 +29,7 @@ None.
 ### Modified Capabilities
 
 - `drift-detection`: such a refusal is drift and no failure.
+- `failure-counters`: it does not count.
 
 ## Impact
 
