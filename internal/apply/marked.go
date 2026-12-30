@@ -48,6 +48,15 @@ func (e *MarkedKeptError) Error() string {
 
 func (e *MarkedKeptError) Unwrap() error { return e.Cause }
 
+// InvalidMark is an object whose opmodel.dev/keep annotation has a value that
+// is not allowed.
+type InvalidMark struct {
+	Object ownership.Object
+
+	// Value is the value as written in the cluster or in the render.
+	Value string
+}
+
 // markedKept returns the error for obj when the annotations of one of the
 // given versions of it, live or rendered, mark it to stay, and nil otherwise.
 // The library reads the mark. A value that is not allowed is named.
