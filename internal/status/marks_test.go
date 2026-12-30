@@ -56,7 +56,7 @@ func TestInvalidMarkNote(t *testing.T) {
 	})
 
 	t.Run("twelve objects", func(t *testing.T) {
-		var marks []WrongMark
+		marks := make([]WrongMark, 0, 12)
 		for i := range 12 {
 			marks = append(marks, WrongMark{Object: fmt.Sprintf("ConfigMap/shop/object-%02d", i), Value: "ture"})
 		}
@@ -95,7 +95,7 @@ func TestInvalidMarkNote(t *testing.T) {
 	})
 
 	t.Run("long names and values stay inside the event note limit", func(t *testing.T) {
-		var marks []WrongMark
+		marks := make([]WrongMark, 0, 12)
 		for i := range 12 {
 			marks = append(marks, WrongMark{
 				Object: fmt.Sprintf("ConfigMap/shop/%02d-%s", i, strings.Repeat("n", 250)),

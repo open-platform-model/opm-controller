@@ -188,7 +188,9 @@ var _ = Describe("The InvalidMark event", func() {
 				Expect(s.rec.withReason(status.LeftBehindReason)).To(HaveLen(1))
 			})
 
-			for _, policy := range []releasesv1alpha1.DataPolicy{releasesv1alpha1.DataPolicyKeep, releasesv1alpha1.DataPolicyDelete} {
+			for _, policy := range []releasesv1alpha1.DataPolicy{
+				releasesv1alpha1.DataPolicyKeep, releasesv1alpha1.DataPolicyDelete,
+			} {
 				It("names a claim at a delete with dataPolicy "+string(policy), func() {
 					s, name := subject("claim-" + strings.ToLower(string(policy)))
 					claim := name("data")

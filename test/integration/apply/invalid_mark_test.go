@@ -100,15 +100,21 @@ var _ = Describe("The plan of an apply and a keep mark with a wrong value", func
 		Expect(err).NotTo(HaveOccurred())
 		var requests atomic.Int32
 		counting := interceptor.NewClient(realClient, interceptor.Funcs{
-			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			Get: func(
+				ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption,
+			) error {
 				requests.Add(1)
 				return c.Get(ctx, key, obj, opts...)
 			},
-			List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			List: func(
+				ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption,
+			) error {
 				requests.Add(1)
 				return c.List(ctx, list, opts...)
 			},
-			Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, p client.Patch, opts ...client.PatchOption) error {
+			Patch: func(
+				ctx context.Context, c client.WithWatch, obj client.Object, p client.Patch, opts ...client.PatchOption,
+			) error {
 				requests.Add(1)
 				return c.Patch(ctx, obj, p, opts...)
 			},
@@ -185,7 +191,7 @@ var _ = Describe("The plan of an apply and a keep mark with a wrong value", func
 
 var _ = Describe("The result of a prune and a keep mark with a wrong value", func() {
 	It("names the own object that the mark held, and not another instance's", func() {
-		var stale []releasesv1alpha1.InventoryEntry
+		stale := make([]releasesv1alpha1.InventoryEntry, 0, 4)
 		for _, o := range []struct{ name, uuid, mark string }{
 			{"im-prune-own", testOwnerUUID, "ture"},
 			{"im-prune-theirs", "00000000-0000-0000-0000-0000000000bb", "ture"},
