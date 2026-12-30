@@ -71,7 +71,8 @@ func isClaimObject(obj client.Object) bool {
 
 // checkClaims finds the first live PersistentVolumeClaim in resources that a
 // forced apply would delete and recreate, and returns a *ClaimConflictError
-// for it. It asks the API server with the dry-run the staged apply itself
+// for it, or a *MarkedKeptError when the claim is marked to stay. It asks the
+// API server with the dry-run the staged apply itself
 // makes, and judges the answer as the staged apply does, so it refuses
 // exactly the claims that would be deleted. It changes nothing.
 //
@@ -102,6 +103,9 @@ func checkClaims(
 		err := c.Apply(ctx, client.ApplyConfigurationFromUnstructured(obj.DeepCopy()),
 			client.DryRunAll, client.ForceOwnership, client.FieldOwner(FieldManager))
 		if err != nil && ssaerrors.IsImmutableError(err) {
+			if kept := markedKept(objectOf(obj), err, live.GetAnnotations(), obj.GetAnnotations()); kept != nil {
+				return kept
+			}
 			return &ClaimConflictError{
 				Namespace: obj.GetNamespace(),
 				Name:      obj.GetName(),
@@ -166,6 +170,10 @@ func claimDeletionAllowed(ctx context.Context) bool {
 // It refuses to delete an object the apply takes in (ApplyOptions.TakenIn):
 // a user handed that object over so that it need not be deleted.
 //
+// It refuses to delete an object that is marked with opmodel.dev/keep, in the
+// cluster or in the render of the apply, so one that could not be judged
+// before the first write, or was marked since, is kept.
+//
 // It sends every other delete with a precondition on the UID of the object it
 // is handed, which is the live object the resource manager read, so the
 // delete removes that object and not one created under the same name since.
@@ -182,6 +190,9 @@ var ErrCollectionDelete = errors.New("a delete of a collection of objects is not
 func (g deleteGuard) Delete(ctx context.Context, obj client.Object, opts ...client.DeleteOption) error {
 	if pin, taken := takenInPin(ctx, obj); taken {
 		return &TakenInConflictError{Object: pin.Object}
+	}
+	if kept := markedForDelete(ctx, obj); kept != nil {
+		return kept
 	}
 	if isClaimObject(obj) {
 		if !claimDeletionAllowed(ctx) {

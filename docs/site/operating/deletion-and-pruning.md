@@ -133,6 +133,8 @@ Nothing is applied because the rest of the render belongs to the new claim: a wo
 - Move the data, delete the claim yourself, and let the controller create the new one.
 - Set `spec.dataPolicy: Delete`. The controller then deletes the claim and creates it again, and the data on the volume goes under the reclaim policy of the volume. For this path the field does not need `spec.prune`.
 
+A claim that is marked with `opmodel.dev/keep` is kept also with `Delete`, and the reason is then `ApplyFailed`. See [Mark an object so that it stays](#mark-an-object-so-that-it-stays).
+
 Without `forceConflicts` nothing changes: the apply fails with the reason `ApplyFailed` and the claim stays.
 
 #### A stateful app is not started on an empty disk
@@ -224,7 +226,23 @@ The mark does not stop everything:
 - **A finished Job whose task changed.** The controller replaces it, so that the new task runs.
 - **An older controller.** Before this feature, the controller deletes a marked object without a word.
 
-<!-- Check against: library/opm/k8s/ownership/keep.go, library/opm/k8s/ownership/delete.go, opm-controller/internal/apply/prune.go, opm-controller/internal/status/ownership.go -->
+#### A marked object and `forceConflicts`
+
+With `spec.rollout.forceConflicts: true` the controller deletes and creates again an object whose update the API server refuses. It does not do that to a marked object. The mark counts on the object in the cluster and in the new version, also when only one of them has it. Nothing of the new version is applied, the app keeps running as it was, and the object reports `Ready=False` with the reason `ApplyFailed`:
+
+```text
+1 object(s) refused, nothing was applied: ConfigMap club/settings: it is marked with opmodel.dev/keep, so it is not deleted and created again: ConfigMap "settings" is invalid: data: Forbidden: field is immutable when `immutable` is set
+```
+
+The controller tries again on its backoff. There are three ways out:
+
+- Take the change back, so that the API server accepts the update.
+- Take the mark off, in the cluster and in the module: the controller then deletes the object and creates it again.
+- Delete the object yourself. The controller creates it again at the next attempt.
+
+If the API server gives no answer about the object before the first write, for example because a webhook of the same app is not up yet, the controller notices the mark only when it is about to delete the object. It does not delete it, and the apply fails, but other objects of the new version can be applied already.
+
+<!-- Check against: library/opm/k8s/ownership/keep.go, library/opm/k8s/ownership/delete.go, opm-controller/internal/apply/prune.go, opm-controller/internal/apply/marked.go, opm-controller/internal/apply/transitions.go, opm-controller/internal/status/ownership.go -->
 
 ### When the module path of an instance changes
 

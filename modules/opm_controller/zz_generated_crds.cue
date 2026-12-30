@@ -200,7 +200,10 @@ package opm_controller
 	whose update the API server refuses, such as an object with a changed
 	immutable field. A PersistentVolumeClaim is recreated this way only
 	when spec.dataPolicy is Delete; otherwise the claim is kept and the
-	apply reports the reason ClaimConflict. The field does not change
+	apply reports the reason ClaimConflict. An object with the annotation
+	opmodel.dev/keep, set to "true" in the cluster or in the new version, is
+	not deleted. Nothing of the render is applied then, and the apply
+	reports the reason ApplyFailed. The field does not change
 	field ownership: the controller always takes ownership of the fields it
 	applies.
 	"""
@@ -792,7 +795,10 @@ package opm_controller
 	whose update the API server refuses, such as an object with a changed
 	immutable field. A PersistentVolumeClaim is recreated this way only
 	when spec.dataPolicy is Delete; otherwise the claim is kept and the
-	apply reports the reason ClaimConflict. The field does not change
+	apply reports the reason ClaimConflict. An object with the annotation
+	opmodel.dev/keep, set to "true" in the cluster or in the new version, is
+	not deleted. Nothing of the render is applied then, and the apply
+	reports the reason ApplyFailed. The field does not change
 	field ownership: the controller always takes ownership of the fields it
 	applies.
 	"""

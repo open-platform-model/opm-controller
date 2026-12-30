@@ -54,7 +54,8 @@ type PreflightInput struct {
 	Render []*unstructured.Unstructured
 
 	// Force is ApplyOptions.Force: an existing object refused only because a
-	// field cannot change is recreated by the apply, except a Job.
+	// field cannot change is recreated by the apply, except a Job and an
+	// object that is marked to stay.
 	Force bool
 
 	// Own reports whether an existing Job is this instance's to delete: it is
@@ -158,6 +159,10 @@ type preflight struct {
 // A batch/v1 Job that the API server refuses to update because a field cannot
 // change is left alone when the task did not change, replaced when it changed,
 // is finished and is the instance's own, and refuses the apply otherwise.
+//
+// Under in.Force, an object of another kind that the apply would delete and
+// create again refuses the apply when it is marked with opmodel.dev/keep, in
+// the cluster or in the render (*MarkedKeptError within the *RefusedError).
 func Preflight(ctx context.Context, reader client.Reader, c client.Client, in PreflightInput) (*Plan, error) {
 	around := surroundingsOf(in.Resources)
 	around.webhook = bringsWebhook(in.Render)
@@ -261,6 +266,9 @@ func judgeBeforeApply(
 	case result.live != nil && isJob(obj) && isImmutableField(err):
 		return judgeChangedJob(ctx, c, in, around, obj, result.live, err)
 	case result.live != nil && !isJob(obj) && in.Force && ssaerrors.IsImmutableError(err):
+		if kept := markedKept(objectOf(obj), err, result.live.GetAnnotations(), obj.GetAnnotations()); kept != nil {
+			result.message, result.err = kept.Error(), kept
+		}
 		return result
 	}
 	result.message = describeObject(obj) + ": " + err.Error()
