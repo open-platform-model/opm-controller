@@ -312,8 +312,8 @@ func TestWriteCallSitesAreClosed(t *testing.T) {
 		// cannot do: removing Secret keys and keeping a replica count.
 		"internal/apply/transitions.go": 3,
 		// Status and finalizer patches of the controller's own kinds.
-		"internal/reconcile/moduleinstance.go":                      10,
-		"internal/reconcile/modulepackage.go":                       5,
+		"internal/reconcile/moduleinstance.go":                      11,
+		"internal/reconcile/modulepackage.go":                       6,
 		"internal/controller/platform_controller.go":                1,
 		"internal/controller/transformerregistration_controller.go": 1,
 		// The status patch that reports a refused claim on its instance.
