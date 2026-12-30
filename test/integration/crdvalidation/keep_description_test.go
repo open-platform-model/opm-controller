@@ -51,5 +51,14 @@ func TestDeletionFieldsNameTheKeepMark(t *testing.T) {
 			assert.Regexp(t, stays, sentence)
 			assert.Contains(t, sentence, "Delete", "the mark counts more than the policy Delete")
 		})
+		t.Run(plural+" spec.rollout.forceConflicts", func(t *testing.T) {
+			require.Contains(t, spec.Properties["rollout"].Properties, "forceConflicts")
+			description := spec.Properties["rollout"].Properties["forceConflicts"].Description
+			sentence := sentenceNaming(description, "opmodel.dev/keep")
+			require.NotEmpty(t, sentence, "the description does not name the annotation")
+			assert.Regexp(t, stays, sentence)
+			assert.Regexp(t, regexp.MustCompile(`(?i)nothing[^.]*\bappl`), strings.Join(strings.Fields(description), " "),
+				"the description says that nothing of the render is applied then")
+		})
 	}
 }

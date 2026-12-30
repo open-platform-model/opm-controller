@@ -30,18 +30,16 @@ import (
 // it: the text is what counts.
 const keepMark = "opmodel.dev/keep"
 
-// withKeep sets the mark on the rendered object of the given name, as a
-// module that sets it does.
-func withKeep(result *render.RenderResult, name, value string) *render.RenderResult {
+// editRendered changes the rendered object of the given name.
+func editRendered(result *render.RenderResult, name string, edit func(obj map[string]any)) *render.RenderResult {
 	GinkgoHelper()
 	for _, compiled := range result.Resources {
 		var obj map[string]any
 		Expect(json.Unmarshal(compiled.JSON, &obj)).To(Succeed())
-		meta := obj["metadata"].(map[string]any)
-		if meta["name"] != name {
+		if obj["metadata"].(map[string]any)["name"] != name {
 			continue
 		}
-		meta["annotations"] = map[string]any{keepMark: value}
+		edit(obj)
 		raw, err := json.Marshal(obj)
 		Expect(err).NotTo(HaveOccurred())
 		compiled.JSON = raw
@@ -49,6 +47,15 @@ func withKeep(result *render.RenderResult, name, value string) *render.RenderRes
 	}
 	Fail("the render holds no object named " + name)
 	return nil
+}
+
+// withKeep sets the mark on the rendered object of the given name, as a
+// module that sets it does.
+func withKeep(result *render.RenderResult, name, value string) *render.RenderResult {
+	GinkgoHelper()
+	return editRendered(result, name, func(obj map[string]any) {
+		obj["metadata"].(map[string]any)["annotations"] = map[string]any{keepMark: value}
+	})
 }
 
 // withSecret adds a Secret of the instance to a render.

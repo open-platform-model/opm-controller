@@ -205,6 +205,24 @@ var _ = Describe("What a server-side apply cannot do on its own", func() {
 			Expect(apimeta.IsStatusConditionTrue(get(nn).Status.Conditions, status.ReadyCondition)).To(BeTrue())
 		})
 
+		It("is replaced when it has finished, also when the new version marks it under forceConflicts", func() {
+			const name = "trans-job-force"
+			remove(&batchv1.Job{ObjectMeta: named(name)})
+			nn, once := instance("trans-job-force-mi")
+			mi := get(nn)
+			mi.Spec.Rollout = &releasesv1alpha1.RolloutSpec{ForceConflicts: true}
+			Expect(k8sClient.Update(ctx, mi)).To(Succeed())
+			once(job(name, "busybox:1"))
+			first := live(name).UID
+			finish(name)
+
+			once(stubObject("batch/v1", "Job", name, ns, `metadata: annotations: "opmodel.dev/keep": "true"
+				spec: template: spec: {restartPolicy: "Never", containers: [{name: "run", image: "busybox:2"}]}`))
+			Expect(live(name).UID).NotTo(Equal(first))
+			Expect(live(name).Annotations).To(HaveKeyWithValue("opmodel.dev/keep", "true"))
+			Expect(apimeta.IsStatusConditionTrue(get(nn).Status.Conditions, status.ReadyCondition)).To(BeTrue())
+		})
+
 		It("is left alone when its record is unchanged and the live copy differs", func() {
 			const name = "trans-job-same"
 			remove(&batchv1.Job{ObjectMeta: named(name)})
