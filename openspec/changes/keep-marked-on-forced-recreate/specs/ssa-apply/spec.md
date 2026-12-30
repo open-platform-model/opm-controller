@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A forced recreate leaves a marked object in place
-An apply with `force` MUST NOT delete an object to create it again when the live object or the rendered one is marked with `opmodel.dev/keep`: the annotation is there and is not `false`. When the API server refuses the update of such an object, the apply MUST be refused before its first write, so no object is applied, created or deleted. This holds for every kind except a batch/v1 Job, for a ModuleInstance and a ModulePackage, and whatever `spec.dataPolicy` says.
+An apply with `force` MUST NOT delete an object to create it again when the live object or the rendered one is marked with `opmodel.dev/keep`: the annotation is there and is not `false`. When the check before the first write learns that the API server refuses the update of such an object, the apply MUST be refused there, so no object is applied, created or deleted. This holds for every kind except a batch/v1 Job, for a ModuleInstance and a ModulePackage, and whatever `spec.dataPolicy` says.
 
 #### Scenario: The object in the cluster is marked
 - **GIVEN** an own live ConfigMap that is immutable and that a user marked `true`, and a render that changes its data and changes a second ConfigMap

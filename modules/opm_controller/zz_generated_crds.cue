@@ -202,9 +202,9 @@ package opm_controller
 	when spec.dataPolicy is Delete; otherwise the claim is kept and the
 	apply reports the reason ClaimConflict. An object with the annotation
 	opmodel.dev/keep, set to "true" in the cluster or in the new version, is
-	not deleted. Nothing of the render is applied then, and the apply
-	reports the reason ApplyFailed. The field does not change
-	field ownership: the controller always takes ownership of the fields it
+	not deleted. The apply then fails with the reason ApplyFailed, in most
+	cases before it writes anything. The field does not change field
+	ownership: the controller always takes ownership of the fields it
 	applies.
 	"""
 											type: "boolean"
@@ -797,9 +797,9 @@ package opm_controller
 	when spec.dataPolicy is Delete; otherwise the claim is kept and the
 	apply reports the reason ClaimConflict. An object with the annotation
 	opmodel.dev/keep, set to "true" in the cluster or in the new version, is
-	not deleted. Nothing of the render is applied then, and the apply
-	reports the reason ApplyFailed. The field does not change
-	field ownership: the controller always takes ownership of the fields it
+	not deleted. The apply then fails with the reason ApplyFailed, in most
+	cases before it writes anything. The field does not change field
+	ownership: the controller always takes ownership of the fields it
 	applies.
 	"""
 											type: "boolean"

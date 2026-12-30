@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: The description of spec.rollout.forceConflicts names the mark
-The description of `spec.rollout.forceConflicts` MUST say that an object marked with `opmodel.dev/keep` is not deleted and created again, and that nothing of the render is applied then.
+The description of `spec.rollout.forceConflicts` MUST say that an object marked with `opmodel.dev/keep` is not deleted and created again, and that the apply fails then.
 
 #### Scenario: The description is read
 - **WHEN** the description of `spec.rollout.forceConflicts` is read in `kubectl explain` or the resource reference
