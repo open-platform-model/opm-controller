@@ -102,7 +102,7 @@ When the controller is stopped during the takeovers of an apply, it MUST finish 
 ## MODIFIED Requirements
 
 ### Requirement: A refused object writes nothing
-Before the first write of an apply the controller MUST send every object as a server-side dry run. When the API server refuses one and no takeover of a list entry answers that, the reconcile MUST write no object, MUST NOT record the apply and MUST name every refused object. Only a changed ownership may stay. An object that cannot be judged alone MUST NOT stop the apply: a kind the apply defines, a namespace it creates, a webhook without dry run, a missing right where it holds RBAC objects and no object needs a takeover.
+Before its first write an apply MUST send every object as a server-side dry run. When the API server refuses one and no takeover answers that, the reconcile MUST write no object, MUST NOT record the apply and MUST name every refused object. An object that cannot be judged alone MUST NOT stop the apply: a kind the apply defines, a namespace it creates, a webhook without dry run, a missing right where it holds RBAC objects and no object needs a takeover.
 
 #### Scenario: One bad object
 - **WHEN** one object of a render is invalid
