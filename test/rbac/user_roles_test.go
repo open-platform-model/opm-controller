@@ -1,4 +1,4 @@
-// Package rbac tests the roles the controller ships for users.
+// Package rbac tests the roles the controller ships, for users and for itself.
 package rbac
 
 import (
