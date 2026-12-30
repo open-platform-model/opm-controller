@@ -31,7 +31,7 @@
 ### One event
 
 **Decision**: one event for the whole apply, written as soon as something was taken, also when the apply then fails. Each takeover is logged at once.
-**Rationale**: Kubernetes merges events of one reason on one object for some minutes and keeps the first text, so a second event would be lost. After a failed apply nothing is left to take, so no later event would name it.
+**Rationale**: within one apply the ModuleInstance stays the same version, and Kubernetes merges events of one reason on it and keeps the first text. So of one event for each object only the first would be seen. After a failed apply nothing is left to take, so no later event would name it.
 
 ### The controller stops in between
 
