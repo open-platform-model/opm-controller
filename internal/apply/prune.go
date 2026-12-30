@@ -184,13 +184,17 @@ func RunCleanup(
 					entry.Namespace, entry.Name, labels.ModuleInstanceName)
 			}
 			result.leave(ctx, LeftBehind{Entry: entry, Reason: step.Outcome.Skip, Message: message})
+			if step.Outcome.Skip == ownership.SkipMarkedKeep && step.Live != nil {
+				result.InvalidMarks = append(result.InvalidMarks, invalidMarks(objectOf(step.Live), step.Live.GetAnnotations())...)
+			}
 		case lifecycle.ResultFailed:
 			errs = append(errs, stepError(step))
 		}
 	}
 
-	kept, left, _ := ClassifyKeptClaims(ctx, c, identities, claims)
+	kept, left, invalid := ClassifyKeptClaims(ctx, c, identities, claims)
 	result.Kept = kept
+	result.InvalidMarks = append(result.InvalidMarks, invalid...)
 	for _, l := range left {
 		result.leave(ctx, l)
 	}

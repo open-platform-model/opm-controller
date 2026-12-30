@@ -261,6 +261,14 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### Controller 1.7.0
+
+**You can mark an object so that it stays.** The controller does not delete an object with the annotation `opmodel.dev/keep` set to `true`: not with its instance, not when a new version no longer has it, and not with `spec.rollout.forceConflicts`. Nothing changes for an object without the annotation. See [Deletion and pruning](/docs/operating/deletion-and-pruning/).
+
+- Upgrade the controller before you set the first mark. An older controller deletes a marked object without a word. The same holds when you go back to an older controller: the marks stay on the objects, and nothing reads them.
+- Upgrade `opm` to 1.7.0 too. An older `opm` deletes the marked objects of an instance that the CLI manages.
+- `opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too. Only descriptions changed.
+
 ### Controller 1.6.0
 
 **Nothing changes for an existing cluster.** The `Platform`, the modules and the instances stay as they are. The number is 1.6.0 because the CLI and the controller share their middle number. So upgrade `opm` to 1.6.0 too: an `opm` 1.5 stops before an apply to a cluster with controller 1.6.0.

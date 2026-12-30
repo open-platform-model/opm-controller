@@ -309,6 +309,9 @@ func SplitKeptClaims(
 //   - A claim that cannot be read is kept without an error: nothing is going
 //     to be deleted, so the failed read must not fail a prune or hold a
 //     finalizer.
+//
+// invalid names the claims that only their mark held and whose mark has a value
+// that is not allowed.
 func ClassifyKeptClaims(
 	ctx context.Context,
 	c client.Reader,
@@ -331,6 +334,9 @@ func ClassifyKeptClaims(
 		verdict := judgeDelete(obj, live, identities)
 		if !verdict.Proceed() {
 			left = append(left, LeftBehind{Entry: entry, Reason: verdict.Skip, Message: verdict.Message})
+			if verdict.Skip == ownership.SkipMarkedKeep {
+				invalid = append(invalid, invalidMarks(obj, live.GetAnnotations())...)
+			}
 			continue
 		}
 		log.Info("Keeping PersistentVolumeClaim and the data on it",

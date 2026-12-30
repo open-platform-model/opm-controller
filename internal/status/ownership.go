@@ -181,9 +181,14 @@ func LeftBehindNote(left []LeftObject) string {
 // It carries at most leftBehindMaxMessages of them, and fewer when they would
 // take the text past the event note limit; the rest is a count.
 func listMessages(head string, all []string) string {
+	return listMessagesWithin(eventNoteLimit, head, all)
+}
+
+// listMessagesWithin is listMessages with another limit than the event's.
+func listMessagesWithin(limit int, head string, all []string) string {
 	// Room for the messages: the limit less the head and the longest
 	// possible tail.
-	budget := eventNoteLimit - len(head) - len(fmt.Sprintf("; and %d more.", len(all)))
+	budget := limit - len(head) - len(fmt.Sprintf("; and %d more.", len(all)))
 
 	var messages []string
 	used := 0

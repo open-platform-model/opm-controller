@@ -218,13 +218,19 @@ Normal  LeftBehind  Left 1 object(s) in the cluster: Cluster/club/guestbook-db i
 
 After that, nothing tracks the object. The controller does not delete it later, also not when you take the mark off. When you install the same module again, with the same name in the same namespace, the controller takes the object back.
 
+Only `true` and `false` are allowed, in small letters, and `false` is the same as no mark. An object with any other value is kept, and nothing stops because of it. At each apply, prune and delete that meets such a value, the controller names the object and the value in a `Warning` event:
+
+```text
+Warning  InvalidMark  The annotation opmodel.dev/keep has a value that is not allowed on 1 object(s): Cluster/club/guestbook-db has "ture". Allowed are "true" and "false". Each object is kept until it is corrected.
+```
+
 The mark does not stop everything:
 
 - **What belongs to a deleted object.** Kubernetes removes a PersistentVolumeClaim together with the object that owns it. To keep the disks of a database that an operator runs, mark the object that the operator reads, not the claim.
 - **What the marked object needs.** A Secret with its password is deleted, unless you mark the Secret too.
 - **`kubectl delete`, and the delete of the namespace.**
-- **A finished Job whose task changed.** The controller replaces it, so that the new task runs.
-- **An older controller.** Before this feature, the controller deletes a marked object without a word.
+- **A finished Job whose task changed.** The controller replaces it, so that the new task runs. The new Job is another object: a mark that you set by hand on the old one is gone.
+- **An older controller.** A controller older than 1.7.0 deletes a marked object without a word.
 
 #### A marked object and `forceConflicts`
 

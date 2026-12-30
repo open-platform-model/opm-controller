@@ -14,13 +14,16 @@ These are the moments in which the value matters and the objects are read anyway
 Kubernetes merges events of one object with the same reason, type and action into a series and keeps the first text. One event for each object would show only the first object.
 
 ### The value that counts at an apply is the one after it
-When the render sets the annotation, the apply writes that value, so the rendered one is judged. Else the live one stays and is judged. A render that corrects the value of the cluster gives no event.
+The dry run of the check returns the object as the apply will leave it, so its annotation is judged. That is right also when the render takes its own wrong value away, which a comparison of the live and the rendered object cannot see. Where the dry run gives no answer and the apply goes on, the rendered value counts, else the live one. A Job that is left as it is has its live value, and a replaced one only the rendered value.
 
 ### The apply reports it before the write ends
 The event is sent also when the write fails afterwards, because the wrong value is there in any case. An apply that is refused before the first write sends none: it did not touch the object, and the refusal of a forced recreate names the value itself.
 
 ### At a prune and a delete only objects that the mark held
 A foreign object with a wrong value is left for another reason, and its value is the business of its owner.
+
+### A failed prune reports nothing
+`LeftBehind` waits for the run that succeeds, and this event does the same: the retry judges the same objects again.
 
 ## Reconcile phases
 

@@ -24,11 +24,16 @@ The controller MUST emit one `Warning` event with reason `InvalidMark` on a Modu
 - **THEN** the claim stays, and the `InvalidMark` event names it
 
 ### Requirement: The value after the apply decides about the InvalidMark event
-At an apply the controller MUST judge the value that the object has afterwards: the rendered one when the render sets the annotation, else the live one.
+At an apply the controller MUST judge the value that the object has afterwards, as the check before the first write shows it. A value that the apply corrects or takes away gives no event.
 
 #### Scenario: The render corrects the value
 - **GIVEN** an object with the value `ture` in the cluster and a render that sets `true`
 - **WHEN** the render is applied
+- **THEN** no `InvalidMark` event is emitted
+
+#### Scenario: The render takes its own wrong value away
+- **GIVEN** an object whose value `ture` came from an earlier render, and a new render without the annotation
+- **WHEN** the new render is applied
 - **THEN** no `InvalidMark` event is emitted
 
 #### Scenario: The render brings the wrong value

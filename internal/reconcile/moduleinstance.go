@@ -1747,6 +1747,7 @@ func pruneStaleResources(
 	}
 	reportKeptClaims(recorder, mi, "Prune", pruneResult.Kept)
 	reportLeftBehind(ctx, owners, recorder, mi, "Prune", pruneResult.Left)
+	reportInvalidMarks(recorder, mi, "Prune", pruneResult.InvalidMarks)
 	log.Info("Pruned stale resources",
 		"deleted", pruneResult.Deleted, "skipped", pruneResult.Skipped, "keptClaims", len(pruneResult.Kept))
 	return pruneOutcome(pruneResult), true, pruneResult.Deleted, nil
@@ -1834,6 +1835,26 @@ func reportLeftBehind(
 	}
 	recorder.Eventf(obj, nil, status.LeftBehindEventType(objects), status.LeftBehindReason, action,
 		"%s", status.LeftBehindNote(objects))
+}
+
+// reportInvalidMarks emits the one InvalidMark event of an apply, a prune or a
+// deletion cleanup (action Apply, Prune or Delete) that met keep marks with a
+// value that is not allowed. It emits nothing without one. The value stops
+// nothing, so no condition moves.
+func reportInvalidMarks(recorder events.EventRecorder, obj runtime.Object, action string, marks []apply.InvalidMark) {
+	if len(marks) == 0 {
+		return
+	}
+	named := make([]status.WrongMark, len(marks))
+	for i, mark := range marks {
+		name := mark.Object.Kind + "/" + mark.Object.Name
+		if mark.Object.Namespace != "" {
+			name = mark.Object.Kind + "/" + mark.Object.Namespace + "/" + mark.Object.Name
+		}
+		named[i] = status.WrongMark{Object: name, Value: mark.Value}
+	}
+	recorder.Eventf(obj, nil, corev1.EventTypeWarning, status.InvalidMarkReason, action,
+		"%s", status.InvalidMarkNote(named))
 }
 
 // reportUnpruned emits one LeftBehind event that names the objects that left
