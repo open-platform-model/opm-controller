@@ -188,6 +188,23 @@ var _ = Describe("What a server-side apply cannot do on its own", func() {
 			Expect(apimeta.IsStatusConditionTrue(get(nn).Status.Conditions, status.ReadyCondition)).To(BeTrue())
 		})
 
+		It("is replaced when it has finished, also when it is marked with opmodel.dev/keep", func() {
+			const name = "trans-job-marked"
+			remove(&batchv1.Job{ObjectMeta: named(name)})
+			nn, once := instance("trans-job-marked-mi")
+			once(job(name, "busybox:1"))
+			marked := live(name)
+			first := marked.UID
+			Expect(k8sClient.Patch(ctx, marked, client.RawPatch(types.MergePatchType,
+				[]byte(`{"metadata":{"annotations":{"opmodel.dev/keep":"true"}}}`)))).To(Succeed())
+			finish(name)
+
+			once(job(name, "busybox:2"))
+			Expect(live(name).UID).NotTo(Equal(first))
+			Expect(live(name).Spec.Template.Spec.Containers[0].Image).To(Equal("busybox:2"))
+			Expect(apimeta.IsStatusConditionTrue(get(nn).Status.Conditions, status.ReadyCondition)).To(BeTrue())
+		})
+
 		It("is left alone when its record is unchanged and the live copy differs", func() {
 			const name = "trans-job-same"
 			remove(&batchv1.Job{ObjectMeta: named(name)})

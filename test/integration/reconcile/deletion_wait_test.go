@@ -29,6 +29,7 @@ import (
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -56,6 +57,11 @@ type waitSubject struct {
 	// setInventory appends an entry to status.inventory.
 	addInventory func(releasesv1alpha1.InventoryEntry)
 	setWait      func(opmreconcile.DeletionWait)
+	// setRestConfig sets what the client of a ServiceAccount is built from.
+	setRestConfig func(*rest.Config)
+	// restart gives the reconcile what a new controller process has: a new
+	// client and a new resource manager, and nothing remembered.
+	restart func()
 }
 
 func (s *waitSubject) requestDelete() {
@@ -153,6 +159,20 @@ func newInstanceSubject(name, serviceAccount string) *waitSubject {
 		Expect(k8sClient.Status().Update(ctx, mi)).To(Succeed())
 	}
 	s.setWait = func(w opmreconcile.DeletionWait) { params.DeletionWait = w }
+	s.setRestConfig = func(c *rest.Config) { params.RestConfig = c }
+	s.restart = func() {
+		GinkgoHelper()
+		c, err := client.New(cfg, client.Options{Scheme: k8sClient.Scheme()})
+		Expect(err).NotTo(HaveOccurred())
+		params = &opmreconcile.ModuleInstanceParams{
+			Client:          c,
+			APIReader:       c,
+			RestConfig:      cfg,
+			ResourceManager: apply.NewResourceManager(c, "opm-controller"),
+			EventRecorder:   rec,
+			Renderer:        params.Renderer,
+		}
+	}
 	return s
 }
 
@@ -212,6 +232,21 @@ func newPackageSubject(name, serviceAccount string) *waitSubject {
 		Expect(k8sClient.Status().Update(ctx, pkg)).To(Succeed())
 	}
 	s.setWait = func(w opmreconcile.DeletionWait) { params.DeletionWait = w }
+	s.setRestConfig = func(c *rest.Config) { params.RestConfig = c }
+	s.restart = func() {
+		GinkgoHelper()
+		c, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+		Expect(err).NotTo(HaveOccurred())
+		params = &opmreconcile.ModulePackageParams{
+			Client:          readySource(c, sourceName),
+			APIReader:       c,
+			RestConfig:      cfg,
+			ResourceManager: apply.NewResourceManager(c, "opm-controller"),
+			EventRecorder:   rec,
+			Fetcher:         params.Fetcher,
+			Renderer:        params.Renderer,
+		}
+	}
 	return s
 }
 
