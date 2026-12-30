@@ -444,6 +444,33 @@ var _ = Describe("An apply that takes back what kubectl changed", func() {
 				Expect(after.ManagedFields).To(Equal(before.ManagedFields))
 				Expect(rec.withReason(status.FieldsTakenBackReason)).To(BeEmpty())
 			})
+
+			It("takes back the port of a Deployment that the app takes in, under force, and keeps its UID", func() {
+				name := "tbr-adopt-" + kind.short
+				remove(&appsv1.Deployment{ObjectMeta: at(name)})
+				s := kind.new(name, direct(), rec)
+				s.force()
+				app := map[string]string{"app": name}
+				adopted := &appsv1.Deployment{ObjectMeta: at(name), Spec: appsv1.DeploymentSpec{
+					Selector: &metav1.LabelSelector{MatchLabels: app},
+					Template: corev1.PodTemplateSpec{
+						ObjectMeta: metav1.ObjectMeta{Labels: app},
+						Spec: corev1.PodSpec{Containers: []corev1.Container{{
+							Name: "web", Image: "nginx:1",
+							Ports: []corev1.ContainerPort{{Name: "http", ContainerPort: 80}},
+						}}},
+					},
+				}}
+				adopted.Annotations = map[string]string{labels.AnnotationAdopt: identityA}
+				Expect(k8sClient.Create(ctx, adopted, client.FieldOwner("kubectl-create"))).To(Succeed())
+
+				s.reconcile(rendered(portedDeployment(name, 9090)))
+
+				s.expectReady()
+				Expect(portOfDeployment(name)).To(Equal(int32(9090)))
+				Expect(deploymentNamed(name).UID).To(Equal(adopted.UID))
+				Expect(rec.withReason(status.FieldsTakenBackReason)).To(HaveLen(1))
+			})
 		})
 	}
 })

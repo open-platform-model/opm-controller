@@ -750,27 +750,30 @@ var _ = Describe("A list entry in the way of an apply", func() {
 		})
 	})
 
-	It("stops the apply when the object is refused for another reason after the takeover", func() {
-		const name = "tb-refused-after"
-		install(webWorkload(name, 80))
-		changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
-		before := liveWorkload(name)
-		requests.answer = refuseAfterTakeover(func() bool { return len(requests.takeovers) > 0 })
+	for _, force := range []bool{false, true} {
+		It(fmt.Sprintf("stops the apply when the object is refused for another reason after the takeover, force %t", force), func() {
+			name := fmt.Sprintf("tb-refused-after-%t", force)
+			install(webWorkload(name, 80))
+			changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
+			before := liveWorkload(name)
+			requests.answer = refuseAfterTakeover(func() bool { return len(requests.takeovers) > 0 })
 
-		taken, err := applying{client: requests}.run(webWorkload(name, 9090),
-			newUnstructuredConfigMap(name, map[string]string{"key": "new"}))
+			taken, err := applying{client: requests, force: force}.run(webWorkload(name, 9090),
+				newUnstructuredConfigMap(name, map[string]string{"key": "new"}))
 
-		Expect(errors.As(err, new(*apply.RefusedError))).To(BeTrue(), "error: %v", err)
-		Expect(err.Error()).To(ContainSubstring("the policy says no"))
-		Expect(takenFields(taken)).To(ConsistOf(
-			"Deployment default/"+name+": "+containerPortField(8080)+" from "+kubectlEdit),
-			"what was taken is returned with the error")
-		Expect(requests.writes).To(BeZero())
-		after := liveWorkload(name)
-		Expect(after.Generation).To(Equal(before.Generation), "no value of the object changed")
-		Expect(after.Spec).To(Equal(before.Spec))
-		expectNoConfigMap(name)
-	})
+			Expect(errors.As(err, new(*apply.RefusedError))).To(BeTrue(), "error: %v", err)
+			Expect(err.Error()).To(ContainSubstring("the policy says no"))
+			Expect(takenFields(taken)).To(ConsistOf(
+				"Deployment default/"+name+": "+containerPortField(8080)+" from "+kubectlEdit),
+				"what was taken is returned with the error")
+			Expect(requests.writes).To(BeZero())
+			after := liveWorkload(name)
+			Expect(after.UID).To(Equal(before.UID))
+			Expect(after.Generation).To(Equal(before.Generation), "no value of the object changed")
+			Expect(after.Spec).To(Equal(before.Spec))
+			expectNoConfigMap(name)
+		})
+	}
 
 	for _, force := range []bool{false, true} {
 		It(fmt.Sprintf("goes when the render grants the right that another object lacks, force %t", force), func() {

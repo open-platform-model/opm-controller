@@ -32,6 +32,7 @@ None.
 
 - `ssa-apply`: a refusal that a takeover answers no longer stops the apply, and no longer deletes the object under force.
 - `events-emission`: the event `FieldsTakenBack`.
+- `reconcile-loop-assembly`: a takeover comes before the record of the apply.
 
 ## Impact
 

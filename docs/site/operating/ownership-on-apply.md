@@ -80,7 +80,7 @@ A port that somebody changed with `kubectl` does not stop the apply. Kubernetes 
 - It takes only what Kubernetes refuses the apply for, and only from `kubectl` or the CLI. What else was changed by hand stays.
 - It takes nothing when another object of the apply is refused, or when a right is missing. An app that brings its own roles is the exception, because the apply itself may bring the missing right.
 - An event with the reason `FieldsTakenBack` names each object, field and program. A very long one ends with the number of the others, and the log of the controller has them all.
-- When another program holds the entry, the object is refused, and the message names the program and the field. To give the entry to OPM, change it once with `kubectl edit`. The next try takes it, within about 5 minutes. With `spec.rollout.forceConflicts: true`, the controller deletes such an object and creates it again.
+- When another program holds the entry, the object is refused, and the message names the program and the field. To give the entry to OPM, use `kubectl edit` once: change the number of a port to any other, or set a variable, a volume, a mount or a probe back to what the module has. The next try takes it, within about 5 minutes. With `spec.rollout.forceConflicts: true`, the controller deletes such an object and creates it again. Only a Service with a fixed node port stays refused.
 
 Then it does what an apply cannot do by itself:
 
