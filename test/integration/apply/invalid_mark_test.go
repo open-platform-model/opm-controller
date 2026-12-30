@@ -115,6 +115,40 @@ var _ = Describe("The plan of an apply and a keep mark with a wrong value", func
 		Expect(plan.InvalidMarks).To(Equal([]apply.InvalidMark{invalidMark("ConfigMap", "im-unread", "ture")}))
 	})
 
+	// The app brings a webhook whose server is down, so the dry run gives no
+	// answer and the apply goes on.
+	DescribeTable("names the rendered value, else the live one, when the dry run gives no answer",
+		func(name, live, rendered string, want ...string) {
+			create(newUnstructuredConfigMap(name, nil))
+			markByHand(newUnstructuredConfigMap(name, nil), live)
+			realClient, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+			Expect(err).NotTo(HaveOccurred())
+			silent := interceptor.NewClient(realClient, interceptor.Funcs{
+				Patch: func(context.Context, client.WithWatch, client.Object, client.Patch, ...client.PatchOption) error {
+					return apierrors.NewInternalError(errors.New("failed calling webhook: connection refused"))
+				},
+			})
+
+			plan, err := apply.Preflight(ctx, k8sClient, silent, apply.PreflightInput{
+				Resources: []*unstructured.Unstructured{withMark(newUnstructuredConfigMap(name, nil), rendered)},
+				Render: []*unstructured.Unstructured{{Object: map[string]any{
+					"apiVersion": "admissionregistration.k8s.io/v1", "kind": "ValidatingWebhookConfiguration",
+					"metadata": map[string]any{"name": name},
+				}}},
+			})
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(plan.Apply).To(HaveLen(1))
+			Expect(plan.InvalidMarks).To(HaveLen(len(want)))
+			for i, value := range want {
+				Expect(plan.InvalidMarks[i]).To(Equal(invalidMark("ConfigMap", name, value)))
+			}
+		},
+		Entry("only in the cluster", "im-silent-live", "ture", noMark, "ture"),
+		Entry("in the render over an allowed one", "im-silent-over", "true", "True", "True"),
+		Entry("corrected by the render", "im-silent-true", "ture", "true"),
+	)
+
 	It("sends no request more for a marked object than for one without a mark", func() {
 		realClient, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
 		Expect(err).NotTo(HaveOccurred())
