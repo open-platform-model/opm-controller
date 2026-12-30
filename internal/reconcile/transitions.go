@@ -51,6 +51,8 @@ type applyContext struct {
 // of resources would start on another disk than the one that holds its data
 // (apply.CheckDisks), then about every object of resources: the API server as
 // a dry run, and what the apply itself refuses before it writes (apply.Check).
+// Then it takes over the list entries that make the API server refuse an
+// object (apply.Plan.TakeBack), which changes who owns them and no value.
 //
 // The disks come first. The API server's refusal of a changed claim template
 // would hide them, and deleting the StatefulSet, which that refusal suggests,
@@ -74,7 +76,19 @@ func (a *applyContext) preflight(
 	if err != nil {
 		return nil, err
 	}
-	if err := apply.Check(ctx, rm, plan.Apply, opts); err != nil {
+	if err := apply.Check(ctx, rm, plan.Settled(), opts); err != nil {
+		return nil, err
+	}
+	// Last, because it writes. The objects it is about are accepted by the API
+	// server afterwards, so Check has nothing to refuse there.
+	taken, err := plan.TakeBack(ctx, a.reader, a.client)
+	if len(taken) > 0 {
+		// One event also when the apply stops here: the next one has nothing
+		// left to take, so nothing would name it.
+		a.recorder.Eventf(a.obj, nil, corev1.EventTypeNormal, status.FieldsTakenBackReason, "Apply",
+			"%s", status.FieldsTakenBackNote(taken))
+	}
+	if err != nil {
 		return nil, err
 	}
 	a.plan = plan

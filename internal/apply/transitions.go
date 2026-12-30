@@ -26,7 +26,8 @@ import (
 
 // What a server-side apply cannot do on its own, and what has to be known
 // before it writes anything. Preflight reads every object of an apply list and
-// asks the API server for it as a dry run; Plan.Run then removes the
+// asks the API server for it as a dry run; Plan.TakeBack takes over the list
+// entries that make the API server refuse one; Plan.Run then removes the
 // Secret keys, keeps the replica counts and replaces the finished Jobs that the
 // apply itself could not, and applies.
 
@@ -76,6 +77,14 @@ type Plan struct {
 
 	// live are the objects that exist, by position in Apply.
 	live []*unstructured.Unstructured
+
+	// open are the takeovers that have to happen before the apply, by
+	// position in Apply. TakeBack makes them.
+	open []*fieldowner.Takeover
+
+	// judge asks the API server about one object again. It counts every
+	// refusal, also one that Force would answer.
+	judge func(ctx context.Context, reader client.Reader, c client.Client, obj *unstructured.Unstructured) preflight
 
 	// inTurns says that some object got a server error that was accepted
 	// because the render brings a webhook: Run then handles one object after
@@ -136,6 +145,12 @@ type preflight struct {
 	leave      bool
 	message    string
 	err        error
+
+	// open is the takeover after which the API server accepts the object; err
+	// is its refusal until then.
+	open *fieldowner.Takeover
+	// denied says that a missing right was let pass, with the answer in err.
+	denied bool
 }
 
 // Preflight judges every object of in.Resources before the first write. reader
@@ -149,6 +164,13 @@ type preflight struct {
 // same apply defines, an object in a namespace the same apply creates, a
 // webhook without dry-run support, a refusal for missing rights when the apply
 // itself holds RBAC objects, and any error that is no refusal.
+//
+// A refusal for a list entry that kubectl or the CLI holds, and that the render
+// does not have, refuses nothing by itself: the object is left open in the
+// plan, for Plan.TakeBack. That comes before Force is considered. When another
+// object is refused, or lacks a right that the apply was to bring, the open
+// objects count as refused, so that nothing is taken over for an apply that
+// stops. A refusal for an entry of another program names that program.
 //
 // A dry run without an answer refuses the apply too (*UnansweredError), with
 // one exception: a render that holds a webhook configuration, an APIService
@@ -175,11 +197,22 @@ func Preflight(ctx context.Context, reader client.Reader, c client.Client, in Pr
 		<-done
 	}
 
-	plan := &Plan{}
+	open := slices.ContainsFunc(results, func(r preflight) bool { return r.open != nil })
+	denied := open && slices.ContainsFunc(results, func(r preflight) bool { return r.denied })
+	stops := denied || slices.ContainsFunc(results, func(r preflight) bool { return r.message != "" })
+
+	plan := &Plan{judge: func(ctx context.Context, reader client.Reader, c client.Client, obj *unstructured.Unstructured) preflight {
+		again := in
+		again.Force = false
+		return judgeBeforeApply(ctx, reader, c, again, around, obj)
+	}}
 	refused := &RefusedError{}
 	unanswered := &UnansweredError{}
 	for i, r := range results {
 		switch {
+		case (r.open != nil && stops) || (r.denied && open):
+			refused.Messages = append(refused.Messages, describeObject(in.Resources[i])+": "+r.err.Error())
+			refused.errs = append(refused.errs, r.err)
 		case r.unanswered != "":
 			unanswered.Messages = append(unanswered.Messages, r.unanswered)
 			unanswered.errs = append(unanswered.errs, r.err)
@@ -191,6 +224,7 @@ func Preflight(ctx context.Context, reader client.Reader, c client.Client, in Pr
 			plan.inTurns = plan.inTurns || r.accepted
 			plan.Apply = append(plan.Apply, in.Resources[i])
 			plan.live = append(plan.live, r.live)
+			plan.open = append(plan.open, r.open)
 			if r.replace {
 				plan.Replace = append(plan.Replace, r.live)
 			}
@@ -250,9 +284,22 @@ func judgeBeforeApply(
 	}
 
 	err := dryRun(ctx, c, obj)
-	switch {
-	case err == nil || exempt(err, around, obj):
+	if err == nil {
 		return result
+	}
+	move, heldBy := answerRefusal(result.live, obj, err)
+	if move != nil {
+		result.open, result.err = move, err
+		return result
+	}
+	switch {
+	case exempt(err, around, obj):
+		if apierrors.IsForbidden(err) {
+			result.denied, result.err = true, err
+		}
+		return result
+	case len(heldBy) > 0 && !apierrors.IsInvalid(err):
+		// A verdict, whatever the class of the status says.
 	case around.webhook && serverError(err):
 		result.accepted = true
 		return result
@@ -263,7 +310,7 @@ func judgeBeforeApply(
 	case result.live != nil && !isJob(obj) && in.Force && ssaerrors.IsImmutableError(err):
 		return result
 	}
-	result.message = describeObject(obj) + ": " + err.Error()
+	result.message = describeObject(obj) + ": " + err.Error() + heldByNote(heldBy)
 	result.err = err
 	return result
 }
@@ -428,22 +475,6 @@ func describeObject(obj *unstructured.Unstructured) string {
 	return obj.GetKind() + " " + obj.GetName()
 }
 
-// TakenBack is what an apply took over on one object, so that the API server
-// no longer refuses it.
-type TakenBack struct {
-	// Object names the object as the messages do, such as Deployment shop/web.
-	Object string
-	Fields []fieldowner.TakenField
-}
-
-// Settled returns the objects of the plan that need no takeover.
-func (p *Plan) Settled() []*unstructured.Unstructured { return p.Apply }
-
-// TakeBack takes over what stands in the way of the other objects.
-func (p *Plan) TakeBack(_ context.Context, _ client.Reader, _ client.Client) ([]TakenBack, error) {
-	return nil, nil
-}
-
 // Created reports whether the Job of that name in the apply list exists now
 // and did not exist when the plan was made, or has another UID: the apply that
 // followed the plan created it, also when it failed later.
@@ -505,6 +536,9 @@ func (p *Plan) Run(
 	opts ApplyOptions,
 ) (Executed, *ApplyResult, error) {
 	var done Executed
+	if len(p.Settled()) < len(p.Apply) {
+		return done, nil, errStillTaken
+	}
 	if !p.inTurns {
 		for i := range p.Apply {
 			if err := p.prepare(ctx, reader, c, i, &done); err != nil {

@@ -261,6 +261,14 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### Controller 1.6.1
+
+**An app that was refused because of a changed port gets its new version.** After `kubectl edit` or `kubectl rollout undo` changed a port, the controller could not change it any more, and the instance stayed at `ApplyFailed` with `Duplicate value`. Now the next try goes through, right after the upgrade, and the pods start again. The same holds for a variable, the source of a volume, a mount and the kind of a probe. An event with the reason `FieldsTakenBack` names what was taken back. Other changes by hand stay as they were.
+
+**Check the ports that you changed with `kubectl` on purpose.** Put each of them into the values of the instance before you upgrade.
+
+**`spec.rollout.forceConflicts` deletes less.** Such an object was deleted and created again. Now it is updated. When a program other than `kubectl` or `opm` holds the port, it is still deleted and created again.
+
 ### Controller 1.6.0
 
 **Nothing changes for an existing cluster.** The `Platform`, the modules and the instances stay as they are. The number is 1.6.0 because the CLI and the controller share their middle number. So upgrade `opm` to 1.6.0 too: an `opm` 1.5 stops before an apply to a cluster with controller 1.6.0.

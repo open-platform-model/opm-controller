@@ -75,6 +75,13 @@ Before its first write the controller checks that no StatefulSet would start on 
 
 No answer stops the apply too, with one exception. An app that brings a webhook (a webhook configuration, an `APIService`, or a definition with a conversion webhook) must be able to repair it. For such an app a server error does not stop the apply: the controller applies one object after the other, and what the broken webhook judges fails as before.
 
+A port that somebody changed with `kubectl` does not stop the apply. Kubernetes keeps a list entry as long as one program holds it. So after `kubectl edit` changed port 80 to 8080 and the module sets 9090, Kubernetes finds two ports of one name and refuses. The controller then takes over the entry that is in the way, asks again and applies. The same holds for a variable, the source of a volume, a mount and the kind of a probe:
+
+- It takes only what Kubernetes refuses the apply for, and only from `kubectl` or the CLI. What else was changed by hand stays.
+- It takes nothing when another object of the apply is refused, or when a right is missing.
+- An event with the reason `FieldsTakenBack` names each object, field and program.
+- When another program holds the entry, the object is refused, and the message names the program and the field. To give the entry to OPM, change it once with `kubectl edit`. With `spec.rollout.forceConflicts: true`, the controller deletes such an object and creates it again.
+
 Then it does what an apply cannot do by itself:
 
 - It removes from a Secret the keys that the module wrote with `stringData` and no longer renders. An event with the reason `SecretKeysRemoved` names the keys.

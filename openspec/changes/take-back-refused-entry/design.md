@@ -38,6 +38,11 @@
 **Decision**: a takeover that was begun is finished with a time limit of its own, and no further one is begun.
 **Rationale**: a request that was cut off may be stored all the same, and nothing would name it.
 
+### Force after a takeover
+
+**Decision**: the dry run after a takeover ignores force. An object that is then refused for another reason stops the apply, and the next try handles it as every other refusal.
+**Rationale**: a refusal that is left right after a takeover can come from a new change by hand, and force would delete the object for it. An accepted object needs no second `Check`.
+
 ## Interfaces
 
 ```go
@@ -56,7 +61,7 @@ func (p *Plan) TakeBack(ctx context.Context, reader client.Reader, c client.Clie
 ```
 
 ```text
-CheckDisks -> Preflight -> Check(Settled) -> TakeBack -> event -> Check(all) -> record -> Run
+CheckDisks -> Preflight -> Check(Settled) -> TakeBack -> event -> record -> Run
 ```
 
 Reconcile phases: Apply only.
