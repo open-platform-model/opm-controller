@@ -428,6 +428,22 @@ func describeObject(obj *unstructured.Unstructured) string {
 	return obj.GetKind() + " " + obj.GetName()
 }
 
+// TakenBack is what an apply took over on one object, so that the API server
+// no longer refuses it.
+type TakenBack struct {
+	// Object names the object as the messages do, such as Deployment shop/web.
+	Object string
+	Fields []fieldowner.TakenField
+}
+
+// Settled returns the objects of the plan that need no takeover.
+func (p *Plan) Settled() []*unstructured.Unstructured { return p.Apply }
+
+// TakeBack takes over what stands in the way of the other objects.
+func (p *Plan) TakeBack(_ context.Context, _ client.Reader, _ client.Client) ([]TakenBack, error) {
+	return nil, nil
+}
+
 // Created reports whether the Job of that name in the apply list exists now
 // and did not exist when the plan was made, or has another UID: the apply that
 // followed the plan created it, also when it failed later.

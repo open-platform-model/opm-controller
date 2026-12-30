@@ -1,0 +1,68 @@
+## Context
+
+`apply.Preflight` sends every object as a server-side dry run before the first write. A refusal stops the apply, or, under force, passes as "will be recreated", because Flux counts every invalid object as one with a field that cannot change. What only `apply.Check` refuses (a claim, a taken-in object under force) is asked after it.
+
+## Goals / Non-Goals
+
+**Goals:** the refusal of a list entry in the way no longer stops the apply and no longer deletes the object; no half applied app.
+
+**Non-Goals:** undoing changes by hand that the API server does not refuse.
+
+## Research & Decisions
+
+### Who decides what is taken
+
+**Context**: the rules hold for the CLI and the controller alike.
+**Explored**: Flux can take over everything that a named program wrote. That removes changes by hand that are not in the way, and the version of Flux on `v1` lacks it.
+**Decision**: `fieldowner.TakeOverRefused` of the library, with `opm-controller` as `Owner`, both OPM programs as `Managers` and `Kubectl` as `From`. It MUST be asked for every error of a dry run: a node port that is there twice comes as an internal error.
+**Rationale**: only the entry in the way goes, and the controller holds no copy of the rule.
+
+### When the ownership moves
+
+**Decision**: after everything that can refuse the apply, and before the apply is recorded in the status.
+**Rationale**: inside the preflight a claim could still refuse the apply after the write. After the record, a refusal would leave an unfinished apply behind.
+
+### A missing right
+
+**Context**: a render with RBAC objects passes a dry run that is Forbidden, because the apply itself may grant the right.
+**Decision**: such an object counts as refused when another object needs a takeover.
+**Rationale**: before, the refusal of the other object stopped the apply. Without this rule the app could end half changed.
+
+### One event
+
+**Decision**: one event for the whole apply, written as soon as something was taken, also when the apply then fails. Each takeover is logged at once.
+**Rationale**: Kubernetes merges events of one reason on one object for some minutes and keeps the first text, so a second event would be lost. After a failed apply nothing is left to take, so no later event would name it.
+
+### The controller stops in between
+
+**Decision**: a takeover that was begun is finished with a time limit of its own, and no further one is begun.
+**Rationale**: a request that was cut off may be stored all the same, and nothing would name it.
+
+## Interfaces
+
+```go
+// TakenBack is what an apply took over on one object.
+type TakenBack struct {
+	Object string // as messages name it: Deployment shop/web
+	Fields []fieldowner.TakenField
+}
+
+// Settled are the objects of the plan that need no takeover.
+func (p *Plan) Settled() []*unstructured.Unstructured
+
+// TakeBack takes over what stands in the way of the others and asks the API
+// server about them again. It returns what it took also with an error.
+func (p *Plan) TakeBack(ctx context.Context, reader client.Reader, c client.Client) ([]TakenBack, error)
+```
+
+```text
+CheckDisks -> Preflight -> Check(Settled) -> TakeBack -> event -> Check(all) -> record -> Run
+```
+
+Reconcile phases: Apply only.
+
+## Risks / Trade-offs
+
+- [The takeover is written and the object is then refused] -> no value changed, and the event names it.
+- [`kubectl` changes the entry again between the preflight and the apply] -> the apply fails and the next try repairs it. Under force the object is recreated, as before.
+- [A later Kubernetes words the refusal in another way] -> the library returns nothing, and the refusal is handled as before.
