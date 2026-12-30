@@ -214,10 +214,9 @@ var _ = Describe("Prune and PersistentVolumeClaims", func() {
 
 		DescribeTable("is the instance's own when it carries the earlier identity",
 			func(name string, opts apply.PruneOptions) {
-				createClaim(name, map[string]string{
-					labels.ManagedBy:          labels.ManagedByController,
-					labels.ModuleInstanceUUID: earlierUUID,
-				})
+				lbls := ownedLabels()
+				lbls[labels.ModuleInstanceUUID] = earlierUUID
+				createClaim(name, lbls)
 				mark(name, "true")
 
 				result, err := apply.Prune(ctx, k8sClient, []string{testOwnerUUID, earlierUUID},
@@ -231,10 +230,9 @@ var _ = Describe("Prune and PersistentVolumeClaims", func() {
 		)
 
 		It("stays another instance's when that one owns it", func() {
-			createClaim("claims-marked-foreign-pvc", map[string]string{
-				labels.ManagedBy:          labels.ManagedByController,
-				labels.ModuleInstanceUUID: "00000000-0000-0000-0000-0000000000bb",
-			})
+			lbls := ownedLabels()
+			lbls[labels.ModuleInstanceUUID] = "00000000-0000-0000-0000-0000000000bb"
+			createClaim("claims-marked-foreign-pvc", lbls)
 			mark("claims-marked-foreign-pvc", "true")
 
 			result, err := apply.Prune(ctx, k8sClient, []string{testOwnerUUID, earlierUUID},
