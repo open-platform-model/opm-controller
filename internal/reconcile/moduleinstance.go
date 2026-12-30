@@ -298,8 +298,8 @@ func ReconcileModuleInstance(
 	patcher := patch.NewSerialPatcher(&mi, params.Client)
 
 	// Suspend check — runs before deferred status commit to preserve existing status fields.
-	if mi.Spec.Suspend {
-		return ctrl.Result{}, handleSuspend(ctx, params, patcher, &mi, reconcileStart)
+	if ends, err := endsSuspended(ctx, params, patcher, &mi, reconcileStart); ends {
+		return ctrl.Result{}, err
 	}
 
 	reportResume(ctx, params.EventRecorder, &mi)
@@ -736,10 +736,15 @@ func ReconcileModuleInstance(
 		return ctrl.Result{RequeueAfter: instanceRequeue(healthRequeue(v, mi.Status.LastAppliedAt, time.Now()), params.ReconcileInterval)}, nil
 	}
 
-	var previousEntries []releasesv1alpha1.InventoryEntry
-	if mi.Status.Inventory != nil {
-		previousEntries = mi.Status.Inventory.Entries
+	// The render may have waited for its slot for minutes. When the namespace
+	// was suspended meanwhile, or cannot be read, nothing is written and
+	// nothing of this attempt is recorded.
+	if ends, err := suspendedMeanwhile(ctx, params, &mi, reconcileStart); ends {
+		skipCommit = true
+		return ctrl.Result{}, err
 	}
+
+	previousEntries := inventoryEntries(mi.Status.Inventory)
 	staleSet := staleEntries(previousEntries, converted.entries)
 
 	// Read through the identity that applies, after a failed apply or prune.
@@ -1551,24 +1556,75 @@ func handleOwnInstance(
 	)
 }
 
+// suspensionOf says whether mi is suspended, and why.
+func (p *ModuleInstanceParams) suspensionOf(ctx context.Context, mi *releasesv1alpha1.ModuleInstance) (Suspension, error) {
+	return SuspensionOf(ctx, p.Client, managerReader(p.APIReader, p.Client), mi.Namespace, mi.Spec.Suspend)
+}
+
+// endsSuspended reports whether the reconcile ends here: because mi is
+// suspended, which it records, or because that cannot be known, with the error.
+func endsSuspended(
+	ctx context.Context,
+	params *ModuleInstanceParams,
+	patcher *patch.SerialPatcher,
+	mi *releasesv1alpha1.ModuleInstance,
+	reconcileStart time.Time,
+) (bool, error) {
+	suspension, err := params.suspensionOf(ctx, mi)
+	if err != nil || !suspension.Suspended {
+		return err != nil, err
+	}
+	return true, handleSuspend(ctx, params, patcher, mi, suspension, reconcileStart)
+}
+
+// suspendedMeanwhile is the second look at the annotation of the namespace,
+// right before the first write. It reports true when the annotation suspends
+// now, and then marks the instance as a suspended one, or when the namespace
+// cannot be read, with the error. The instance is read
+// anew for that: this attempt has changed mi in memory, and its reconcile
+// request has to stay pending.
+func suspendedMeanwhile(
+	ctx context.Context,
+	params *ModuleInstanceParams,
+	mi *releasesv1alpha1.ModuleInstance,
+	reconcileStart time.Time,
+) (bool, error) {
+	suspension, err := params.suspensionOf(ctx, mi)
+	if err != nil || !suspension.ByNamespace {
+		return err != nil, err
+	}
+	var stored releasesv1alpha1.ModuleInstance
+	if err := params.Client.Get(ctx, client.ObjectKeyFromObject(mi), &stored); err != nil {
+		return true, client.IgnoreNotFound(err)
+	}
+	if !stored.DeletionTimestamp.IsZero() {
+		// Its deletion has its own reconcile, which suspend does not hold.
+		return true, nil
+	}
+	// Released again since the look above, it is not marked: the watch
+	// reconciles it.
+	_, err = endsSuspended(ctx, params, patch.NewSerialPatcher(&stored, params.Client), &stored, reconcileStart)
+	return true, err
+}
+
 // handleSuspend records the suspended state for a controller-owned instance:
 // Ready=False/Suspended (clearing Reconciling/Stalled), the observed generation,
-// and a Suspend event. It runs before the deferred status commit so the existing
+// and the events of reportSuspension. It runs before the deferred status commit so the existing
 // status fields (inventory, lastApplied*, history) are preserved untouched.
 func handleSuspend(
 	ctx context.Context,
 	params *ModuleInstanceParams,
 	patcher *patch.SerialPatcher,
 	mi *releasesv1alpha1.ModuleInstance,
+	suspension Suspension,
 	reconcileStart time.Time,
 ) error {
-	log := logf.FromContext(ctx)
-	log.Info("Reconciliation is suspended")
+	logf.FromContext(ctx).Info("Reconciliation is suspended", "cause", suspension.Message)
 	// Before the acknowledgement of a CLI-managed time is overwritten.
 	forgetForeignModulePath(&mi.Status, mi.Status.Conditions)
-	status.MarkSuspended(mi)
+	reportSuspension(params.EventRecorder, mi, mi.Status.Conditions, suspension)
+	status.MarkSuspended(mi, suspension.Message)
 	mi.Status.ObservedGeneration = mi.Generation
-	params.EventRecorder.Eventf(mi, nil, corev1.EventTypeNormal, status.SuspendedReason, "Suspend", "Reconciliation is suspended")
 	if patchErr := patcher.Patch(ctx, mi,
 		patch.WithOwnedConditions{
 			Conditions: []string{

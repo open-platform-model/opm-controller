@@ -50,6 +50,8 @@ const (
 	suspendAnnotation      = "opmodel.dev/suspend"
 	invalidMarkEventReason = "InvalidNamespaceMark"
 	specSuspendMessage     = "Reconciliation is suspended"
+	firstVersion           = "v0.1.0"
+	nextVersion            = "v0.2.0"
 )
 
 // namespaceSuspendMessage is the Ready message of an instance that only the
@@ -166,7 +168,7 @@ func createVersionedInstance(
 	mi := &releasesv1alpha1.ModuleInstance{
 		ObjectMeta: metav1.ObjectMeta{Name: "app", Namespace: namespace},
 		Spec: releasesv1alpha1.ModuleInstanceSpec{
-			Module: releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
+			Module: releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: firstVersion},
 			Prune:  true,
 		},
 	}
@@ -184,9 +186,8 @@ func changeInstance(ctx context.Context, nn types.NamespacedName, mutate func(*r
 	Expect(k8sClient.Update(ctx, mi)).To(Succeed())
 }
 
-func toVersion(version string) func(*releasesv1alpha1.ModuleInstance) {
-	return func(mi *releasesv1alpha1.ModuleInstance) { mi.Spec.Module.Version = version }
-}
+// toNextVersion moves an instance to the version after the one it was created with.
+func toNextVersion(mi *releasesv1alpha1.ModuleInstance) { mi.Spec.Module.Version = nextVersion }
 
 func readInstance(ctx context.Context, nn types.NamespacedName) *releasesv1alpha1.ModuleInstance {
 	GinkgoHelper()
@@ -284,11 +285,11 @@ var _ = Describe("ModuleInstance in a namespace with the suspend annotation", fu
 			Expect(before.Status.Inventory).NotTo(BeNil())
 
 			annotateNamespace(ctx, ns, new("true"))
-			changeInstance(ctx, nn, toVersion("v0.2.0"))
+			changeInstance(ctx, nn, toNextVersion)
 			res := reconcileOnce(ctx, r, nn)
 
 			Expect(renderer.calls.Load()).To(Equal(int32(1)), "only the first version was rendered")
-			Expect(deployedVersion(ctx, ns)).To(Equal("v0.1.0"))
+			Expect(deployedVersion(ctx, ns)).To(Equal(firstVersion))
 			Expect(res).To(Equal(reconcile.Result{}), "a suspended instance is not requeued")
 			after := readInstance(ctx, nn)
 			expectSuspended(after)
@@ -331,12 +332,12 @@ var _ = Describe("ModuleInstance in a namespace with the suspend annotation", fu
 			r := newReconciler()
 			settle(ctx, r, nn)
 			expectSuspended(readInstance(ctx, nn))
-			changeInstance(ctx, nn, toVersion("v0.2.0"))
+			changeInstance(ctx, nn, toNextVersion)
 
 			annotateNamespace(ctx, ns, nil)
 			reconcileOnce(ctx, r, nn)
 
-			Expect(deployedVersion(ctx, ns)).To(Equal("v0.2.0"))
+			Expect(deployedVersion(ctx, ns)).To(Equal(nextVersion))
 			expectInstanceReady(readInstance(ctx, nn))
 			Expect(log.withReason(status.ResumedReason)).To(HaveLen(1))
 		})
@@ -349,7 +350,7 @@ var _ = Describe("ModuleInstance in a namespace with the suspend annotation", fu
 			ns := createMarkedNamespace(ctx, suspendMark("false"))
 			nn := createVersionedInstance(ctx, ns)
 			settle(ctx, newReconciler(), nn)
-			Expect(deployedVersion(ctx, ns)).To(Equal("v0.1.0"))
+			Expect(deployedVersion(ctx, ns)).To(Equal(firstVersion))
 			expectInstanceReady(readInstance(ctx, nn))
 			Expect(log.withReason(invalidMarkEventReason)).To(BeEmpty())
 		})
@@ -360,7 +361,7 @@ var _ = Describe("ModuleInstance in a namespace with the suspend annotation", fu
 			renderer.into = suspended
 			nn := createVersionedInstance(ctx, home)
 			settle(ctx, newReconciler(), nn)
-			Expect(deployedVersion(ctx, suspended)).To(Equal("v0.1.0"))
+			Expect(deployedVersion(ctx, suspended)).To(Equal(firstVersion))
 			expectInstanceReady(readInstance(ctx, nn))
 		})
 
@@ -547,13 +548,13 @@ var _ = Describe("ModuleInstance in a namespace with the suspend annotation", fu
 			r := newReconciler()
 			settle(ctx, r, nn)
 			before := readInstance(ctx, nn)
-			changeInstance(ctx, nn, toVersion("v0.2.0"))
+			changeInstance(ctx, nn, toNextVersion)
 			renderer.during = func() { annotateNamespace(ctx, ns, new("true")) }
 
 			reconcileOnce(ctx, r, nn)
 
 			Expect(renderer.calls.Load()).To(Equal(int32(2)))
-			Expect(deployedVersion(ctx, ns)).To(Equal("v0.1.0"))
+			Expect(deployedVersion(ctx, ns)).To(Equal(firstVersion))
 			after := readInstance(ctx, nn)
 			expectSuspended(after)
 			Expect(attemptRecord(after)).To(Equal(attemptRecord(before)))
@@ -589,7 +590,7 @@ var _ = Describe("ModuleInstance in a namespace with the suspend annotation", fu
 			r := newReconciler()
 			settle(ctx, r, nn)
 			changeInstance(ctx, nn, func(mi *releasesv1alpha1.ModuleInstance) {
-				mi.Spec.Module.Version = "v0.2.0"
+				mi.Spec.Module.Version = nextVersion
 				mi.Annotations = map[string]string{releasesv1alpha1.AnnotationReconcileRequestedAt: "one"}
 			})
 			renderer.during = func() { annotateNamespace(ctx, ns, new("true")) }
@@ -603,7 +604,7 @@ var _ = Describe("ModuleInstance in a namespace with the suspend annotation", fu
 			reconcileOnce(ctx, r, nn)
 
 			Expect(readInstance(ctx, nn).Status.LastHandledReconcileAt).To(Equal("one"))
-			Expect(deployedVersion(ctx, ns)).To(Equal("v0.2.0"))
+			Expect(deployedVersion(ctx, ns)).To(Equal(nextVersion))
 		})
 	})
 
@@ -633,13 +634,13 @@ var _ = Describe("ModuleInstance in a namespace with the suspend annotation", fu
 				ns := createMarkedNamespace(ctx, nil)
 				nn := createVersionedInstance(ctx, ns)
 				settle(ctx, newReconciler(), nn)
-				changeInstance(ctx, nn, toVersion("v0.2.0"))
+				changeInstance(ctx, nn, toNextVersion)
 
 				expectRetry(ctx, failing(newReconciler(), err), nn)
-				Expect(deployedVersion(ctx, ns)).To(Equal("v0.1.0"))
+				Expect(deployedVersion(ctx, ns)).To(Equal(firstVersion))
 
 				reconcileOnce(ctx, newReconciler(), nn)
-				Expect(deployedVersion(ctx, ns)).To(Equal("v0.2.0"), "it goes on when the read works again")
+				Expect(deployedVersion(ctx, ns)).To(Equal(nextVersion), "it goes on when the read works again")
 			},
 			Entry("on a server error", serverError),
 			Entry("without the right to read", forbidden),
@@ -679,7 +680,7 @@ var _ = Describe("ModuleInstance in a namespace with the suspend annotation", fu
 			ns := createMarkedNamespace(ctx, nil)
 			nn := createVersionedInstance(ctx, ns)
 			settle(ctx, failing(newReconciler(), notFound), nn)
-			Expect(deployedVersion(ctx, ns)).To(Equal("v0.1.0"))
+			Expect(deployedVersion(ctx, ns)).To(Equal(firstVersion))
 		})
 	})
 })
@@ -687,14 +688,14 @@ var _ = Describe("ModuleInstance in a namespace with the suspend annotation", fu
 var _ = Describe("Platform watch mapper and suspended namespaces", func() {
 	platform := &releasesv1alpha1.Platform{ObjectMeta: metav1.ObjectMeta{Name: platformSingletonName}}
 	mapped := func(wrap func(client.Client) client.Client, namespaces map[string]map[string]string) []reconcile.Request {
-		var objects []client.Object
+		objects := make([]client.Object, 0, 2*len(namespaces))
 		for name, annotations := range namespaces {
 			objects = append(objects,
 				&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name, Annotations: annotations}},
 				&releasesv1alpha1.ModuleInstance{
 					ObjectMeta: metav1.ObjectMeta{Name: "app", Namespace: name},
 					Spec: releasesv1alpha1.ModuleInstanceSpec{
-						Module: releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
+						Module: releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: firstVersion},
 					},
 				})
 		}

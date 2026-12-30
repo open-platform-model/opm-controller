@@ -151,7 +151,7 @@ func ReconcileModulePackage(
 
 	if pkg.Spec.Suspend {
 		log.Info("Reconciliation is suspended")
-		status.MarkSuspended(&pkg)
+		status.MarkSuspended(&pkg, "Reconciliation is suspended")
 		pkg.Status.ObservedGeneration = pkg.Generation
 		params.EventRecorder.Eventf(&pkg, nil, corev1.EventTypeNormal, status.SuspendedReason, "Suspend", "Reconciliation is suspended")
 		if err := patchModulePackageStatus(ctx, patcher, &pkg); err != nil {
