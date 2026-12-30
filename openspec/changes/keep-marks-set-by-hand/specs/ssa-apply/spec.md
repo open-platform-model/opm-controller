@@ -14,7 +14,7 @@ When the render sets `opmodel.dev/keep` to `false` and the library says that the
 - **THEN** the object stays with the UID it had
 
 #### Scenario: A mark that both hold
-- **GIVEN** an object that an earlier version of the module marked `true` and a user marked `true` by hand too
+- **GIVEN** an object that an earlier version of the module marked `true`, and whose managed fields name a user for the annotation too
 - **WHEN** a version that writes `false` is applied
 - **THEN** the annotation is still `true`
 
@@ -35,6 +35,11 @@ When only OPM runtimes hold the annotation `opmodel.dev/keep` of the live object
 - **GIVEN** an object that an earlier version of the module marked `true`, and no mark set by hand
 - **WHEN** a version that writes `false` is applied, and the instance is then deleted with `spec.prune: true`
 - **THEN** the object is deleted
+
+#### Scenario: A user sets the value that the module already set
+- **GIVEN** an object that the module marked `true`, and a user who then ran `kubectl annotate --overwrite` with `true`, which changes nothing, so the managed fields do not name the user
+- **WHEN** a version that writes `false`, or that no longer sets the annotation, is applied
+- **THEN** the mark is gone
 
 ### Requirement: An apply without the live object leaves a false keep mark out
 When the controller could not read the live object and the apply goes on, it MUST leave an `opmodel.dev/keep` of `false` out of what it applies. An object that does not exist MUST be created with the rendered value.

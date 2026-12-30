@@ -208,7 +208,7 @@ kubectl annotate clusters.postgresql.cnpg.io guestbook-db -n club opmodel.dev/ke
 
 From then on the controller does not delete the object: not with the ModuleInstance or ModulePackage, and not when a new version no longer has it. The mark counts more than `spec.prune: true`, and on a PersistentVolumeClaim more than `spec.dataPolicy: Delete`. It works for every kind, except for a `TransformerRegistration` in a namespace that is deleted. A module author can write the same annotation into the module. Mark the objects themselves: a mark on the ModuleInstance or ModulePackage does nothing.
 
-A mark that you set with `kubectl` stays on the object when the controller applies a new version or a changed setting. It also stays when the module itself writes `opmodel.dev/keep: "false"`: only you take it off again, with `kubectl annotate <object> opmodel.dev/keep-`. A `true` that came from the module goes when a new version says `false`.
+A mark that you set with `kubectl` stays on the object when the controller applies a new version or a changed setting. It also stays when the module itself writes `opmodel.dev/keep: "false"`: only you take it off again, with `kubectl annotate <object> opmodel.dev/keep-`. Where the module writes the annotation, add `--overwrite` to the first command. A `true` that came from the module goes when a new version says `false`.
 
 One case differs. When the module already marks the object `true` and you set `true` too, `kubectl` changes nothing, and Kubernetes does not record that you want the mark. A later version that says `false`, or no longer sets the mark, then takes it off. To hold the mark yourself, take it off and set it again. The same happens to your mark when a version of the module writes a wrong value over it: the `InvalidMark` event below names it. Do not set a mark while the controller applies a new version that says `false`: that apply can still overwrite it. Look at the object afterwards.
 
@@ -224,7 +224,7 @@ The event names at most ten objects, and Kubernetes keeps events for a short tim
 kubectl get secrets,configmaps,persistentvolumeclaims -n club -l module-instance.opmodel.dev/name=guestbook
 ```
 
-After that, nothing tracks the object. The controller does not delete it later, also not when you take the mark off. When you install the same module again, with the same name in the same namespace, the controller takes the object back.
+After that, nothing tracks the object. The controller does not delete it later, also not when you take the mark off. When you install the same module again, with the same name in the same namespace, the controller takes the object back. An instance with another name, namespace or module path that renders the same object is refused, until you hand the object over or delete it: see [Ownership on apply](/docs/operating/ownership-on-apply/#the-refusals-and-the-way-out).
 
 Only `true` and `false` are allowed, in small letters, and `false` is the same as no mark. An object with any other value is kept, and nothing stops because of it. At each apply, prune and delete that meets such a value, the controller names the object and the value in a `Warning` event:
 
