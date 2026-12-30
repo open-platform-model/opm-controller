@@ -59,7 +59,7 @@ When one object of the apply stays refused, gets no answer, or may not be writte
 - **THEN** the ownership of the Deployment is as before, and the reason is `ClaimConflict`
 
 ### Requirement: A refusal names the other program that owns the entry
-When a program other than `kubectl` and OPM owns the entry in the way, the refusal MUST stay, and its message MUST name the program and the field, also when the API server answered with an internal error. The field MUST have the form in which Kubernetes prints it in a conflict. With `spec.rollout.forceConflicts` an object that the API server refuses as invalid is deleted and created again, as for every other such refusal.
+When a program other than `kubectl` and OPM owns the entry in the way, the refusal MUST stay, and its message MUST name the program and the field. That holds also for an internal error, and also in a render that brings a webhook. The field MUST have the form in which Kubernetes prints it in a conflict. With `spec.rollout.forceConflicts` an object that the API server refuses as invalid is deleted and created again, as for every other such refusal.
 
 #### Scenario: Another program holds the port
 - **WHEN** `some-ui` owns port 8080 with the name `http`, and the render has 9090
@@ -86,7 +86,7 @@ When another writer changes an object between its read and its takeover, or chan
 - **THEN** the apply stops after the third one, writes no object and is retried
 
 ### Requirement: A refusal after a takeover stops the apply
-When the API server refuses the object after the takeover for another reason, the apply MUST stop with that reason. No value of an object has changed then, and no apply is recorded in the status.
+When the API server refuses the object after the takeover for another reason, the apply MUST stop with that reason, also with `spec.rollout.forceConflicts`. No value of an object has changed then, and no apply is recorded in the status.
 
 #### Scenario: Refused for another reason afterwards
 - **WHEN** the takeover succeeds and the API server then refuses the object for another reason

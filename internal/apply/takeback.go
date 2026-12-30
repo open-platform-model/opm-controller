@@ -1,0 +1,179 @@
+package apply
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
+	"github.com/open-platform-model/library/opm/k8s/fieldowner"
+)
+
+const (
+	// takeBackAttempts is how often TakeBack takes over one object that others
+	// write in between.
+	takeBackAttempts = 3
+
+	// takeBackGrace is how long a takeover may still take after the controller
+	// was told to stop: a request that is cut off can be stored all the same,
+	// and nothing would name what it took.
+	takeBackGrace = 10 * time.Second
+)
+
+// TakenBack is what an apply took over on one object, so that the API server
+// no longer refuses it.
+type TakenBack struct {
+	// Object names the object as the messages do, such as Deployment shop/web.
+	Object string
+	Fields []fieldowner.TakenField
+}
+
+// String names the object, and each field with the program that held it.
+func (t TakenBack) String() string {
+	fields := make([]string, len(t.Fields))
+	for i, f := range t.Fields {
+		fields[i] = f.Field + " from " + f.Manager
+	}
+	return t.Object + ": " + strings.Join(fields, ", ")
+}
+
+// errStillTaken is the error of a plan that runs without its takeovers.
+var errStillTaken = errors.New("the plan has objects that need a takeover first")
+
+// answerRefusal asks the library what the apply of obj has to take over so
+// that the API server accepts it. Every error is worth asking about: a node
+// port that is there twice comes as an internal error. When only programs
+// other than kubectl and OPM stand in the way, heldBy names what they hold.
+func answerRefusal(live, obj *unstructured.Unstructured, refusal error) (move *fieldowner.Takeover, heldBy []fieldowner.TakenField) {
+	in := fieldowner.TakeoverInput{
+		Input:   fieldowner.Input{Live: live, Rendered: obj, Managers: fieldManagers()},
+		Owner:   controllerFieldManager,
+		Refusal: refusal,
+		From:    fieldowner.Kubectl,
+	}
+	if found, ok := fieldowner.TakeOverRefused(in); ok {
+		return &found, nil
+	}
+	in.From = func(string) bool { return true }
+	found, ok := fieldowner.TakeOverRefused(in)
+	if !ok {
+		return nil, nil
+	}
+	for _, f := range found.Fields {
+		if !fieldowner.Kubectl(f.Manager) && !slices.Contains(fieldManagers(), f.Manager) {
+			heldBy = append(heldBy, f)
+		}
+	}
+	return nil, heldBy
+}
+
+// heldByNote ends the refusal of an object with what other programs hold.
+func heldByNote(heldBy []fieldowner.TakenField) string {
+	if len(heldBy) == 0 {
+		return ""
+	}
+	held := make([]string, len(heldBy))
+	for i, f := range heldBy {
+		held[i] = f.Manager + " holds " + f.Field
+	}
+	return " (" + strings.Join(held, ", ") + ", which the module does not have)"
+}
+
+// Settled returns the objects of the plan that need no takeover. What can
+// still refuse the apply is asked about them before TakeBack.
+func (p *Plan) Settled() []*unstructured.Unstructured {
+	settled := make([]*unstructured.Unstructured, 0, len(p.Apply))
+	for i, obj := range p.Apply {
+		if p.open[i] == nil {
+			settled = append(settled, obj)
+		}
+	}
+	return settled
+}
+
+// TakeBack takes over the ownership of what stands in the way of the objects
+// that Preflight found refused for it, and asks the API server about them
+// again. It changes no value. It returns what it took also with an error:
+// *RefusedError when the API server refuses an object for another reason,
+// *UnansweredError when there is no verdict, when others keep writing the
+// object, or when ctx ends. A plan without such objects sends nothing.
+func (p *Plan) TakeBack(ctx context.Context, reader client.Reader, c client.Client) ([]TakenBack, error) {
+	var taken []TakenBack
+	for i, obj := range p.Apply {
+		if p.open[i] == nil {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return taken, unansweredBy(noVerdict(obj, err))
+		}
+		fields, result := p.takeBackOne(ctx, reader, c, i)
+		if len(fields) > 0 {
+			taken = append(taken, TakenBack{Object: describeObject(obj), Fields: fields})
+		}
+		switch {
+		case result.unanswered != "":
+			return taken, unansweredBy(result)
+		case result.message != "":
+			return taken, &RefusedError{Messages: []string{result.message}, errs: []error{result.err}}
+		}
+		p.open[i], p.live[i] = nil, result.live
+		p.inTurns = p.inTurns || result.accepted
+	}
+	return taken, nil
+}
+
+func unansweredBy(result preflight) error {
+	return &UnansweredError{Messages: []string{result.unanswered}, errs: []error{result.err}}
+}
+
+// takeBackOne takes over the object at i until the API server accepts it. A
+// takeover holds only for the object that was read, so each further one starts
+// from a new read and a new dry run.
+func (p *Plan) takeBackOne(ctx context.Context, reader client.Reader, c client.Client, i int) ([]fieldowner.TakenField, preflight) {
+	obj, live, move := p.Apply[i], p.live[i], p.open[i]
+	var fields []fieldowner.TakenField
+	for attempt := 1; ; attempt++ {
+		err := sendTakeover(ctx, c, live, move)
+		switch {
+		case err == nil:
+			for _, f := range move.Fields {
+				logf.FromContext(ctx).Info("Took a list entry back", "kind", obj.GetKind(),
+					"namespace", obj.GetNamespace(), "name", obj.GetName(), "field", f.Field, "manager", f.Manager)
+				if !slices.Contains(fields, f) {
+					fields = append(fields, f)
+				}
+			}
+		case !apierrors.IsConflict(err) && !apierrors.IsNotFound(err):
+			err = fmt.Errorf("taking a list entry back: %w", err)
+			if refuses(err) {
+				return fields, preflight{message: describeObject(obj) + ": " + err.Error(), err: err}
+			}
+			return fields, noVerdict(obj, err)
+		}
+		result := p.judge(ctx, reader, c, obj)
+		if result.open == nil {
+			return fields, result
+		}
+		if attempt == takeBackAttempts {
+			return fields, noVerdict(obj, fmt.Errorf("another program kept changing it: %w", result.err))
+		}
+		live, move = result.live, result.open
+	}
+}
+
+// sendTakeover writes the ownership that move sets, on the object that was
+// read. It is finished also when ctx ends.
+func sendTakeover(ctx context.Context, c client.Client, live *unstructured.Unstructured, move *fieldowner.Takeover) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), takeBackGrace)
+	defer cancel()
+	return c.Patch(ctx, live.DeepCopy(), client.RawPatch(types.MergePatchType, move.Patch),
+		client.FieldOwner(controllerFieldManager))
+}
