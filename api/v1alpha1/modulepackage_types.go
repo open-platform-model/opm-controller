@@ -58,12 +58,23 @@ type ModulePackageSpec struct {
 	// +optional
 	DependsOn []fluxmeta.NamespacedObjectReference `json:"dependsOn,omitempty"`
 
-	// Prune enables deletion of stale resources on reconcile and of all owned
-	// resources on ModulePackage deletion. Namespaces and
-	// CustomResourceDefinitions are never deleted, and PersistentVolumeClaims
-	// are kept unless spec.dataPolicy is Delete.
+	// Prune controls deletion of stale resources on reconcile and of all owned
+	// resources on ModulePackage deletion. When true, the controller deletes
+	// them. When false, it leaves them in place.
+	//
+	// When the field is absent, the annotation opmodel.dev/prune on the
+	// namespace of the ModulePackage decides, "true" or "false". Without the
+	// annotation, the launch parameter --default-prune of the controller
+	// decides, which is false unless it is set. The annotation "false" also
+	// keeps the objects of a ModulePackage that sets this field to true, and
+	// so does a value of the annotation that is not allowed. The annotation of
+	// the namespace into which the ModulePackage installs does not count.
+	// status.prune reports what counts.
+	//
+	// Namespaces and CustomResourceDefinitions are never deleted, and
+	// PersistentVolumeClaims are kept unless spec.dataPolicy is Delete.
 	// +optional
-	Prune bool `json:"prune,omitempty"`
+	Prune *bool `json:"prune,omitempty"`
 
 	// DataPolicy says what the controller does with the PersistentVolumeClaims it
 	// would otherwise delete under spec.prune. With Keep, or when the field is
@@ -141,6 +152,12 @@ type ModulePackageStatus struct {
 	// successful render.
 	// +optional
 	ApplyStartedAt *metav1.Time `json:"applyStartedAt,omitempty"`
+
+	// prune reports whether the controller deletes the objects of this
+	// ModulePackage, and what decided it. It is a report: before the controller
+	// deletes, it reads the annotation of the namespace again.
+	// +optional
+	Prune *PruneStatus `json:"prune,omitempty"`
 
 	// conditions represent the current state of the ModulePackage resource.
 	// Ready reports whether the controller applied the last render. Healthy

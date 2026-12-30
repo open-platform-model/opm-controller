@@ -72,6 +72,11 @@ type ModuleInstanceReconciler struct {
 	// ModuleInstance has an empty spec.serviceAccountName. Resolved in the
 	// instance's own namespace. Empty disables the default.
 	DefaultServiceAccount string
+	// DefaultPrune is the manager's --default-prune: whether the objects of a
+	// ModuleInstance are deleted when neither its spec.prune nor its namespace
+	// says something.
+	DefaultPrune bool
+
 	// Kernel is the shared, long-lived library Kernel constructed once at
 	// manager startup. It is the injection seam later enhancement-0001 slices
 	// consume to drive the render path; this slice wires it but does not read
@@ -146,6 +151,7 @@ func (r *ModuleInstanceReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		RenderSlots:           r.RenderSlots,
 		RenderTimeout:         r.RenderTimeout,
 		DefaultServiceAccount: r.DefaultServiceAccount,
+		DefaultPrune:          r.DefaultPrune,
 		Warnings:              &r.warnings,
 		AwaitPlatform:         awaitPlatform(r.ClaimSources.Store, &r.waiters, req),
 		ControllerVersion:     r.ControllerVersion,

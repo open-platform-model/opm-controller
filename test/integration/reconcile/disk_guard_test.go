@@ -262,7 +262,7 @@ var _ = Describe("An apply that would start a stateful app on an empty disk", fu
 			ObjectMeta: metav1.ObjectMeta{Name: app.name, Namespace: app.ns},
 			Spec: releasesv1alpha1.ModuleInstanceSpec{
 				Module: releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
-				Prune:  true,
+				Prune:  new(true),
 			},
 		}
 		Expect(k8sClient.Create(ctx, mi)).To(Succeed())
@@ -613,7 +613,7 @@ var _ = Describe("An apply that would start a stateful app on an empty disk", fu
 			Spec: releasesv1alpha1.ModulePackageSpec{
 				SourceRef: releasesv1alpha1.SourceReference{Kind: opmsource.SourceKindOCIRepository, Name: sourceName},
 				Path:      "releases/app",
-				Prune:     true,
+				Prune:     new(true),
 				Rollout:   &releasesv1alpha1.RolloutSpec{ForceConflicts: true},
 			},
 		}

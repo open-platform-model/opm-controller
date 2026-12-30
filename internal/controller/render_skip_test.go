@@ -446,7 +446,7 @@ var _ = Describe("Render skip on unchanged inputs", func() {
 				if err := k8sClient.Get(ctx, nn, &mi); err != nil {
 					return err
 				}
-				mi.Spec.Prune = !mi.Spec.Prune
+				mi.Spec.Prune = new(mi.Spec.Prune == nil || !*mi.Spec.Prune)
 				return k8sClient.Update(ctx, &mi)
 			}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
 			edited := get(ctx, nn)
@@ -630,7 +630,7 @@ var _ = Describe("Render skip on unchanged inputs", func() {
 					SourceRef: releasesv1alpha1.SourceReference{Kind: opmsource.SourceKindOCIRepository, Name: name + "-src"},
 					Path:      "releases/app",
 					Interval:  metav1.Duration{Duration: time.Minute},
-					Prune:     true,
+					Prune:     new(true),
 				},
 			}
 			Expect(k8sClient.Create(ctx, pkg)).To(Succeed())

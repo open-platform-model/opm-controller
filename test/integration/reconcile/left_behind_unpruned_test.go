@@ -29,10 +29,10 @@ var _ = Describe("Objects that leave the render while prune is off", func() {
 			s.apply(renderOf([]string{keep, drop}, nil))
 			switch obj := s.object().(type) {
 			case *releasesv1alpha1.ModuleInstance:
-				obj.Spec.Prune = false
+				obj.Spec.Prune = new(false)
 				Expect(k8sClient.Update(ctx, obj)).To(Succeed())
 			case *releasesv1alpha1.ModulePackage:
-				obj.Spec.Prune = false
+				obj.Spec.Prune = new(false)
 				Expect(k8sClient.Update(ctx, obj)).To(Succeed())
 			}
 			s.rec.events = nil

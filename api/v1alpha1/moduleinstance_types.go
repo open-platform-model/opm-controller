@@ -71,13 +71,22 @@ type ModuleInstanceSpec struct {
 
 	// Prune controls whether the controller deletes what an instance no longer
 	// renders. When true, the controller deletes stale resources on reconcile
-	// and every applied object when the ModuleInstance is deleted. When false
-	// or absent, it leaves them in place: deleting the ModuleInstance leaves
-	// its applied objects running. Namespaces and CustomResourceDefinitions
-	// are never deleted, and PersistentVolumeClaims are kept unless
-	// spec.dataPolicy is Delete.
+	// and every applied object when the ModuleInstance is deleted. When false,
+	// it leaves them in place: deleting the ModuleInstance leaves its applied
+	// objects running.
+	//
+	// When the field is absent, the annotation opmodel.dev/prune on the
+	// namespace of the ModuleInstance decides, "true" or "false". Without the
+	// annotation, the launch parameter --default-prune of the controller
+	// decides, which is false unless it is set. The annotation "false" also
+	// keeps the objects of a ModuleInstance that sets this field to true, and
+	// so does a value of the annotation that is not allowed. status.prune
+	// reports what counts.
+	//
+	// Namespaces and CustomResourceDefinitions are never deleted, and
+	// PersistentVolumeClaims are kept unless spec.dataPolicy is Delete.
 	// +optional
-	Prune bool `json:"prune,omitempty"`
+	Prune *bool `json:"prune,omitempty"`
 
 	// DataPolicy says what the controller does with the PersistentVolumeClaims it
 	// would otherwise delete under spec.prune. With Keep, or when the field is
@@ -148,6 +157,12 @@ type ModuleInstanceStatus struct {
 	// successful render.
 	// +optional
 	ApplyStartedAt *metav1.Time `json:"applyStartedAt,omitempty"`
+
+	// prune reports whether the controller deletes the objects of this
+	// ModuleInstance, and what decided it. It is a report: before the controller
+	// deletes, it reads the annotation of the namespace again.
+	// +optional
+	Prune *PruneStatus `json:"prune,omitempty"`
 
 	// conditions represent the current state of the ModuleInstance resource.
 	// Ready reports whether the controller applied the last render. Healthy

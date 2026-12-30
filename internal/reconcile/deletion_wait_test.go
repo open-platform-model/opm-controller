@@ -327,9 +327,9 @@ func TestTurningPruneOffReleasesAWaitingDeletion(t *testing.T) {
 		}
 		switch o := obj.(type) {
 		case *releasesv1alpha1.ModuleInstance:
-			o.Spec.Prune = false
+			o.Spec.Prune = new(false)
 		case *releasesv1alpha1.ModulePackage:
-			o.Spec.Prune = false
+			o.Spec.Prune = new(false)
 		}
 		if err := run.base.Update(context.Background(), obj); err != nil {
 			t.Fatal(err)

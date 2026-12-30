@@ -327,7 +327,6 @@ var _ = Describe("the suspend annotation of a namespace (manager-driven)", func(
 
 		changeNamespace(shop, func(ns *corev1.Namespace) { ns.Labels["team"] = "shop" })
 		changeNamespace(shop, func(ns *corev1.Namespace) { ns.Annotations["example.com/note"] = "x" })
-		changeNamespace(shop, func(ns *corev1.Namespace) { ns.Annotations["opmodel.dev/prune"] = "false" })
 		mark(shop, "false")
 		expectNotReconciled(app, reads, "false means the same as no annotation")
 

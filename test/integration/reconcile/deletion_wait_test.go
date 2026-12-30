@@ -120,7 +120,7 @@ func newInstanceSubject(name, serviceAccount string) *waitSubject {
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
 		Spec: releasesv1alpha1.ModuleInstanceSpec{
 			Module:             releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
-			Prune:              true,
+			Prune:              new(true),
 			ServiceAccountName: serviceAccount,
 		},
 	})).To(Succeed())
@@ -178,7 +178,7 @@ func newPackageSubject(name, serviceAccount string) *waitSubject {
 			SourceRef:          releasesv1alpha1.SourceReference{Kind: opmsource.SourceKindOCIRepository, Name: sourceName},
 			Path:               "releases/app",
 			Interval:           metav1.Duration{Duration: time.Minute},
-			Prune:              true,
+			Prune:              new(true),
 			ServiceAccountName: serviceAccount,
 		},
 	})).To(Succeed())
@@ -470,9 +470,9 @@ var _ = Describe("Deletion cleanup waits for its deleted objects", func() {
 				obj := s.object()
 				switch o := obj.(type) {
 				case *releasesv1alpha1.ModuleInstance:
-					o.Spec.Prune = false
+					o.Spec.Prune = new(false)
 				case *releasesv1alpha1.ModulePackage:
-					o.Spec.Prune = false
+					o.Spec.Prune = new(false)
 				}
 				Expect(k8sClient.Update(ctx, obj)).To(Succeed())
 				Expect(s.mustReconcile()).To(Equal(ctrl.Result{}))
@@ -566,9 +566,9 @@ var _ = Describe("Deletion cleanup waits for its deleted objects", func() {
 				obj := s.object()
 				switch o := obj.(type) {
 				case *releasesv1alpha1.ModuleInstance:
-					o.Spec.Prune = false
+					o.Spec.Prune = new(false)
 				case *releasesv1alpha1.ModulePackage:
-					o.Spec.Prune = false
+					o.Spec.Prune = new(false)
 				}
 				Expect(k8sClient.Update(ctx, obj)).To(Succeed())
 

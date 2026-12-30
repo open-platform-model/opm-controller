@@ -47,7 +47,7 @@ func createModuleInstance(name string) {
 				Path:    "opmodel.dev/test/module",
 				Version: "v0.1.0",
 			},
-			Prune:  true,
+			Prune:  new(true),
 			Values: &releasesv1alpha1.RawValues{},
 		},
 	}
@@ -303,7 +303,7 @@ var _ = Describe("Reconcile Error Paths", func() {
 						Path:    "opmodel.dev/test/module",
 						Version: "v0.1.0",
 					},
-					Prune:  true,
+					Prune:  new(true),
 					Values: &releasesv1alpha1.RawValues{},
 				},
 			}
