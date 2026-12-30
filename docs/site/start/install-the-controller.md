@@ -261,6 +261,22 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### Controller 1.7.0
+
+**Upgrade `opm` before you let the namespace or the controller decide about deletes.** Two new settings can make the controller delete the objects of an app that does not set `spec.prune`: the annotation `opmodel.dev/prune: "true"` on a namespace, and the controller parameter `--default-prune`. `opm` 1.6 does not know them: `opm instance delete` then says that the objects stay, and the controller deletes them. So use `opm` 1.7.0 everywhere before you set one of the two. Without them, a delete does what it did before. See [Suspend or protect a namespace](/docs/operating/suspend-or-protect-a-namespace/).
+
+**Look for annotations that you have already.** From this version on, the controller reads `opmodel.dev/suspend` and `opmodel.dev/prune` on each namespace. Nothing of OPM wrote them before. To check:
+
+```sh
+kubectl get namespaces -o custom-columns='NAME:.metadata.name,SUSPEND:.metadata.annotations.opmodel\.dev/suspend,PRUNE:.metadata.annotations.opmodel\.dev/prune'
+```
+
+**The controller needs a new right.** Its role gets `list` and `watch` on namespaces. `opm controller install` grants them. If you manage the role yourself, add them first: the new controller does not run without them.
+
+**Each app gets `status.prune`.** It says whether the controller deletes objects of the app and what decided it. The text of the `LeftBehind` event for objects that a new version no longer has now names the setting that kept them. A script that matches the whole text needs a check.
+
+**Before you go back to 1.6.0,** read [Before you go back to an older controller](/docs/operating/suspend-or-protect-a-namespace/#before-you-go-back-to-an-older-controller). That version ignores the annotations.
+
 ### Controller 1.6.0
 
 **Nothing changes for an existing cluster.** The `Platform`, the modules and the instances stay as they are. The number is 1.6.0 because the CLI and the controller share their middle number. So upgrade `opm` to 1.6.0 too: an `opm` 1.5 stops before an apply to a cluster with controller 1.6.0.
