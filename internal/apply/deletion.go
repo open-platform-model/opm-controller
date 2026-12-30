@@ -122,9 +122,11 @@ func disowned(group, kind string, live *unstructured.Unstructured) bool {
 
 // asJudged is live as the delete verdict is to see it. The verdict is the
 // library's and knows no claim that was let go, so a disowned claim is shown
-// to it as an object no OPM runtime manages, which it leaves in place.
+// to it as an object no OPM runtime manages, which it leaves in place. One that
+// is marked to stay is shown as it is: the mark holds it too, and is the reason
+// to report.
 func asJudged(entry k8sinventory.Entry, live *unstructured.Unstructured) *unstructured.Unstructured {
-	if !disowned(entry.Group, entry.Kind, live) {
+	if !disowned(entry.Group, entry.Kind, live) || ownership.MarkedKeep(live.GetAnnotations()) {
 		return live
 	}
 	judged := live.DeepCopy()

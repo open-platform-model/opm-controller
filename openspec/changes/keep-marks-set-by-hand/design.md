@@ -20,7 +20,10 @@ Else it would report `Drifted` for as long as the mark stays. It also ignores a 
 The check reads the object, and the apply writes it a moment later. A mark that is set in between is overwritten. The next apply does not bring it back. To close this gap, each write would have to carry the version that was read, and every other change of the object would then fail the apply.
 
 ### Limit: a mark that the module had set already
-When the module marks an object `true` and a user sets the same value with `kubectl annotate`, nothing changes on the object, so the API server does not record the user. Nothing in the cluster tells this apart from a mark of the module alone, and a later `false` takes it off. The page says so, and how to hold the mark: take it off and set it again.
+When the module marks an object `true` and a user sets the same value with `kubectl annotate`, nothing changes on the object, so the API server does not record the user. Nothing in the cluster tells this apart from a mark of the module alone, and a later version takes it off when it writes `false` or no longer writes the annotation. The page says so, and how to hold the mark: take it off and set it again.
+
+### Limit: a wrong value of the module
+A module that writes a value that is not allowed, such as `ture`, marks the object too, so the apply writes it over a `true` that a user set. The module holds the mark from then on. `InvalidMark` names the value at that apply.
 
 ## Reconcile phases
 
