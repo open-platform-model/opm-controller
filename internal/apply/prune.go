@@ -43,6 +43,10 @@ type PruneResult struct {
 	// because PruneOptions.DeleteData is false. A kept claim is not an error
 	// and is not counted in Skipped.
 	Kept []releasesv1alpha1.InventoryEntry
+
+	// InvalidMarks names the objects that only their keep mark held and whose
+	// mark has a value that is not allowed.
+	InvalidMarks []InvalidMark
 }
 
 // PruneOptions tunes one prune run. The zero value protects data.
@@ -185,7 +189,7 @@ func RunCleanup(
 		}
 	}
 
-	kept, left := ClassifyKeptClaims(ctx, c, identities, claims)
+	kept, left, _ := ClassifyKeptClaims(ctx, c, identities, claims)
 	result.Kept = kept
 	for _, l := range left {
 		result.leave(ctx, l)

@@ -314,7 +314,7 @@ func ClassifyKeptClaims(
 	c client.Reader,
 	identities []string,
 	claims []releasesv1alpha1.InventoryEntry,
-) (kept []releasesv1alpha1.InventoryEntry, left []LeftBehind) {
+) (kept []releasesv1alpha1.InventoryEntry, left []LeftBehind, invalid []InvalidMark) {
 	log := logf.FromContext(ctx)
 	for _, entry := range claims {
 		live, err := readEntry(ctx, c, k8sinventory.Entry(entry))
@@ -337,7 +337,7 @@ func ClassifyKeptClaims(
 			"namespace", entry.Namespace, "name", entry.Name)
 		kept = append(kept, entry)
 	}
-	return kept, left
+	return kept, left, invalid
 }
 
 // Deleted returns the steps whose DELETE the API server accepted, over every

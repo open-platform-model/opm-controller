@@ -75,6 +75,10 @@ type Plan struct {
 	// Replace are the live Jobs to delete before the apply.
 	Replace []*unstructured.Unstructured
 
+	// InvalidMarks names the judged objects whose keep mark has a value that
+	// is not allowed after the apply, a Job that is left as it is included.
+	InvalidMarks []InvalidMark
+
 	// live are the objects that exist, by position in Apply.
 	live []*unstructured.Unstructured
 
