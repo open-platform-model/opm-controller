@@ -1,0 +1,50 @@
+## ADDED Requirements
+
+### Requirement: An apply does not take off a keep mark that a user set by hand
+When the render sets `opmodel.dev/keep` to `false` and the library says that the live object is marked by hand, the controller MUST leave the annotation out of what it checks and applies, so that the mark stays with its value. The controller MUST NOT change the digest of the render or the inventory for it.
+
+#### Scenario: A mark set by hand over the false of the module
+- **GIVEN** a ModuleInstance or ModulePackage whose module writes `false` on a ConfigMap, and a user who set `true` with `kubectl annotate --overwrite`
+- **WHEN** a changed setting or a new version of the module is applied
+- **THEN** the other changes are applied, and the annotation is still `true`
+
+#### Scenario: The object stays when the app goes
+- **GIVEN** that object after such an apply and a restart of the controller
+- **WHEN** the instance is deleted with `spec.prune: true`
+- **THEN** the object stays with the UID it had
+
+#### Scenario: A mark that both hold
+- **GIVEN** an object that an earlier version of the module marked `true` and a user marked `true` by hand too
+- **WHEN** a version that writes `false` is applied
+- **THEN** the annotation is still `true`
+
+#### Scenario: A wrong value set by hand
+- **GIVEN** a module that writes `false` and a user who set `ture` by hand
+- **WHEN** a changed render is applied
+- **THEN** the annotation is still `ture`, and an `InvalidMark` event names it
+
+#### Scenario: A forced recreate
+- **GIVEN** an instance with `spec.rollout.forceConflicts: true`, a module that writes `false` and a user who set `true` by hand
+- **WHEN** the API server refuses the update of the object as immutable
+- **THEN** the apply is refused, and the object stays
+
+### Requirement: A new version takes off the keep mark of an earlier version
+When only OPM runtimes hold the annotation `opmodel.dev/keep` of the live object, an apply MUST write the rendered value.
+
+#### Scenario: The module turns true to false
+- **GIVEN** an object that an earlier version of the module marked `true`, and no mark set by hand
+- **WHEN** a version that writes `false` is applied, and the instance is then deleted with `spec.prune: true`
+- **THEN** the object is deleted
+
+### Requirement: An apply without the live object leaves a false keep mark out
+When the controller could not read the live object and the apply goes on, it MUST leave an `opmodel.dev/keep` of `false` out of what it applies. An object that does not exist MUST be created with the rendered value.
+
+#### Scenario: An object that cannot be read
+- **GIVEN** an app that brings a webhook, an object of it that is marked by hand and whose read answers with a server error, and a module that writes `false`
+- **WHEN** the apply goes on
+- **THEN** the mark is still there
+
+#### Scenario: A new object
+- **GIVEN** a module that writes `false` on an object that does not exist
+- **WHEN** the render is applied
+- **THEN** the object is created with the value `false`
