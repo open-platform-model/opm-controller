@@ -523,7 +523,13 @@ func registerRenderTimeoutFlag(fs *flag.FlagSet, p *time.Duration) {
 }
 
 // registerDefaultPruneFlag registers --default-prune on fs.
-func registerDefaultPruneFlag(_ *flag.FlagSet, _ *bool) {}
+func registerDefaultPruneFlag(fs *flag.FlagSet, p *bool) {
+	fs.BoolVar(p, "default-prune", false,
+		"Whether the controller deletes the objects of a ModuleInstance or ModulePackage, when it is deleted "+
+			"and when a new version no longer holds them, if neither its spec.prune nor the annotation "+
+			"opmodel.dev/prune on its namespace says something. PersistentVolumeClaims also need "+
+			"spec.dataPolicy Delete.")
+}
 
 // validateRenderTimeout refuses a negative --render-timeout; zero disables
 // the deadline and is valid.

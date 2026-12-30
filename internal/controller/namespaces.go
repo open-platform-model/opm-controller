@@ -17,23 +17,21 @@ import (
 // +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch
 
 // namespaceMarksChanged passes the update of a Namespace only when the meaning
-// of its suspend annotation changed, or the wrong value that the objects in it
-// report. A creation and a deletion pass nothing: an object cannot be older
+// of one of its two annotations changed, or the wrong value that the objects in
+// it report. A creation and a deletion pass nothing: an object cannot be older
 // than its namespace, and each is reconciled when it is created and when the
 // controller starts.
 func namespaceMarksChanged() predicate.Predicate {
-	// meaning is what an object of the namespace does and reports. "false" and
-	// no annotation mean the same.
-	type meaning struct {
-		suspends bool
-		invalid  bool
-		written  string
-	}
+	// meaning is what an object of the namespace does and reports.
+	type meaning struct{ suspend, prune labels.NamespaceMark }
 	of := func(obj client.Object) meaning {
-		mark := labels.SuspendMark(obj.GetAnnotations())
-		m := meaning{suspends: mark.Set && mark.Value, invalid: mark.Invalid}
-		if mark.Invalid {
-			m.written = mark.Written
+		m := meaning{
+			suspend: labels.SuspendMark(obj.GetAnnotations()),
+			prune:   labels.PruneMark(obj.GetAnnotations()),
+		}
+		// "false" and no annotation mean the same here, and not for prune.
+		if !m.suspend.Value {
+			m.suspend = labels.NamespaceMark{}
 		}
 		return m
 	}

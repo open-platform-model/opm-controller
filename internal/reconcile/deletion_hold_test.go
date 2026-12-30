@@ -132,6 +132,9 @@ type requestLog struct {
 }
 
 func isInventoryObject(obj client.Object) bool {
+	if partial, ok := obj.(*metav1.PartialObjectMetadata); ok && partial.Kind == "Namespace" {
+		return false
+	}
 	switch obj.(type) {
 	case *releasesv1alpha1.ModuleInstance, *releasesv1alpha1.ModulePackage, *corev1.ServiceAccount, *corev1.Namespace:
 		return false

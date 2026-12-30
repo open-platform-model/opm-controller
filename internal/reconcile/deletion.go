@@ -95,9 +95,11 @@ type deletionTarget struct {
 	obj conditions.Setter
 	// kind names the object's kind in log lines.
 	kind string
-	// prune, deleteData and serviceAccount are spec.prune, whether
-	// spec.dataPolicy deletes claims, and spec.serviceAccountName.
+	// prune is the answer of pruneRule, and pruneUnknown the error when there
+	// is none. deleteData and serviceAccount are whether spec.dataPolicy
+	// deletes claims, and spec.serviceAccountName.
 	prune          bool
+	pruneUnknown   error
 	deleteData     bool
 	serviceAccount string
 	// entries is status.inventory.entries; identities are the recorded
@@ -207,12 +209,27 @@ func (i identityState) unread() status.Unread {
 // been deleting for BlockedAfter the deletion is reported as DeletionBlocked
 // with the way out (holdRecheck). The record never causes a read or a delete.
 func runDeletionCleanup(ctx context.Context, env deletionEnv, t deletionTarget) (ctrl.Result, error) {
-	log := logf.FromContext(ctx)
-	log.Info("Running deletion cleanup for " + t.kind)
+	logf.FromContext(ctx).Info("Running deletion cleanup for " + t.kind)
 	env.wait = env.wait.withDefaults()
 
 	// Read before any Mark* call of this reconcile.
 	recorded := recordedWaitReason(t.obj)
+
+	// Nothing is deleted before it is known that it may be.
+	switch {
+	case t.pruneUnknown == nil:
+		return cleanUp(ctx, env, t, recorded)
+	case recorded == "":
+		return ctrl.Result{}, t.pruneUnknown
+	default:
+		return holdRecheck(ctx, env, t, recorded, "whether the objects may be deleted is not known", t.pruneUnknown)
+	}
+}
+
+// cleanUp is runDeletionCleanup once it is known whether the objects are
+// deleted. recorded is the record of a wait, empty without one.
+func cleanUp(ctx context.Context, env deletionEnv, t deletionTarget, recorded string) (ctrl.Result, error) {
+	log := logf.FromContext(ctx)
 
 	policy := lifecycle.Policy{
 		Prune:       t.prune,

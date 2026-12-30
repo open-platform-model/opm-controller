@@ -29,9 +29,7 @@ import (
 // +kubebuilder:rbac:groups=opmodel.dev,resources=transformerregistrations,verbs=delete
 
 // namespaceTerminating reports whether the namespace is being deleted. The
-// read is uncached, so it needs the get right and no watch. A controller
-// installed without that right is told Forbidden, and the namespace counts as
-// live. Any other failed read is returned, so that nothing is judged without
+// read is uncached. A failed read is returned, so that nothing is judged without
 // the answer: the namespace of an instance that could not be read may be on
 // its way out. With the record of a wait the namespace counts as live instead,
 // so that the recheck reports what it cannot do.
@@ -42,7 +40,7 @@ func namespaceTerminating(ctx context.Context, env deletionEnv, name, recorded s
 	}
 	var namespace corev1.Namespace
 	if err := reader.Get(ctx, types.NamespacedName{Name: name}, &namespace); err != nil {
-		if apierrors.IsNotFound(err) || apierrors.IsForbidden(err) || recorded != "" {
+		if apierrors.IsNotFound(err) || recorded != "" {
 			logf.FromContext(ctx).V(1).Info("Could not read the namespace; deleting as in a live one",
 				"namespace", name, "error", err.Error())
 			return false, nil
