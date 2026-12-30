@@ -206,7 +206,7 @@ To keep one object when its app is deleted, set the annotation `opmodel.dev/keep
 kubectl annotate clusters.postgresql.cnpg.io guestbook-db -n club opmodel.dev/keep=true
 ```
 
-From then on the controller does not delete the object: not with the ModuleInstance or ModulePackage, and not when a new version no longer has it. The mark counts more than `spec.prune: true`, and on a PersistentVolumeClaim more than `spec.dataPolicy: Delete`. It works for every kind, except for a `TransformerRegistration` in a namespace that is deleted. A module author can write the same annotation into the module.
+From then on the controller does not delete the object: not with the ModuleInstance or ModulePackage, and not when a new version no longer has it. The mark counts more than `spec.prune: true`, and on a PersistentVolumeClaim more than `spec.dataPolicy: Delete`. It works for every kind, except for a `TransformerRegistration` in a namespace that is deleted. A module author can write the same annotation into the module. Mark the objects themselves: a mark on the ModuleInstance or ModulePackage does nothing.
 
 A mark that you set with `kubectl` stays on the object when the controller applies a new version or a changed setting. It also stays when the module itself writes `opmodel.dev/keep: "false"`: only you take it off again, with `kubectl annotate <object> opmodel.dev/keep-`. A `true` that came from the module goes when a new version says `false`.
 
@@ -216,6 +216,12 @@ The controller reports what stayed in one `Normal` event:
 
 ```text
 Normal  LeftBehind  Left 1 object(s) in the cluster: Cluster/club/guestbook-db is marked with opmodel.dev/keep; left in place.
+```
+
+The event names at most ten objects, and Kubernetes keeps events for a short time only. To find the objects later, ask for the kinds that you marked with the label of the app:
+
+```sh
+kubectl get secrets,configmaps,persistentvolumeclaims -n club -l module-instance.opmodel.dev/name=guestbook
 ```
 
 After that, nothing tracks the object. The controller does not delete it later, also not when you take the mark off. When you install the same module again, with the same name in the same namespace, the controller takes the object back.
@@ -232,6 +238,7 @@ The mark does not stop everything:
 - **What the marked object needs.** A Secret with its password is deleted, unless you mark the Secret too.
 - **`kubectl delete`, and the delete of the namespace.**
 - **A finished Job whose task changed.** The controller replaces it, so that the new task runs. The new Job is another object: a mark that you set by hand on the old one is gone.
+- **An object whose name changes with its content.** A Secret or ConfigMap that is `immutable` in the module gets a new name at each change. The old one stays when it is marked, so marked copies pile up. A mark that you set by hand does not move to the new one.
 - **An older controller.** A controller older than 1.7.0 deletes a marked object without a word.
 
 #### A marked object and `forceConflicts`
