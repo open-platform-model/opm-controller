@@ -164,7 +164,11 @@ func heldTasks(
 		if !isTask(obj) {
 			continue
 		}
-		entry, _, _, err := rm.Diff(ctx, obj.DeepCopy(), fluxssa.DefaultDiffOptions())
+		applied, err := apply.AsApplied(ctx, rm.Client(), obj)
+		if err != nil {
+			continue
+		}
+		entry, _, _, err := rm.Diff(ctx, applied.DeepCopy(), fluxssa.DefaultDiffOptions())
 		if err == nil && entry != nil && entry.Action == fluxssa.UnchangedAction {
 			held[[2]string{obj.GetNamespace(), obj.GetName()}] = true
 		}

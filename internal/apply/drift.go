@@ -64,8 +64,12 @@ type DriftResult struct {
 // yet (CreatedAction) are not considered drifted and are returned in Missing;
 // unchanged resources are neither.
 //
+// Each resource is compared as an apply would send it (AsApplied), so a keep
+// mark that a user set by hand over a rendered "false" is no drift.
+//
 // The identity is the one of rm's client. DetectDrift sends no read of its
-// own before the diff: the caller hands it objects the apply guard (Guard)
+// own before the diff, but for an object whose render sets the keep annotation
+// to "false": the caller hands it objects the apply guard (Guard)
 // read through the same identity. Flux's Diff reads each object and drops the
 // error of that read, so an identity that may patch but not get would be
 // given a verdict against an object it never saw; the guard's read is what
@@ -83,7 +87,12 @@ func DetectDrift(
 	opts := fluxssa.DefaultDiffOptions()
 
 	for _, resource := range resources {
-		entry, _, _, err := rm.Diff(ctx, resource, opts)
+		applied, err := AsApplied(ctx, rm.Client(), resource)
+		if err != nil {
+			return nil, fmt.Errorf("reading %s/%s %s: %w",
+				resource.GetNamespace(), resource.GetName(), resource.GetKind(), err)
+		}
+		entry, _, _, err := rm.Diff(ctx, applied, opts)
 		// A Job whose live copy cannot take the render is left to the apply,
 		// which leaves it, replaces it or refuses it (Preflight). It must
 		// not end the check of every other object.

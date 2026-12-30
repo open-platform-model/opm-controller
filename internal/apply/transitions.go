@@ -70,7 +70,9 @@ type PreflightInput struct {
 
 // Plan is the outcome of a preflight that refused nothing.
 type Plan struct {
-	// Apply is the apply list without the Jobs that are left as they are.
+	// Apply is the apply list without the Jobs that are left as they are. An
+	// object whose rendered "false" would take off a keep mark that a user set
+	// by hand is in it as a copy without that annotation.
 	Apply []*unstructured.Unstructured
 
 	// Replace are the live Jobs to delete before the apply.
@@ -138,10 +140,12 @@ type preflight struct {
 	// unanswered is set in place of message when there is no verdict.
 	unanswered string
 	live       *unstructured.Unstructured
-	replace    bool
-	leave      bool
-	message    string
-	err        error
+	// send is the object as the apply sends it (withoutLostMark).
+	send    *unstructured.Unstructured
+	replace bool
+	leave   bool
+	message string
+	err     error
 	// annotations are those the object has after the apply.
 	annotations map[string]string
 }
@@ -203,7 +207,7 @@ func Preflight(ctx context.Context, reader client.Reader, c client.Client, in Pr
 		default:
 			plan.InvalidMarks = append(plan.InvalidMarks, invalidMarks(objectOf(in.Resources[i]), r.annotations)...)
 			plan.inTurns = plan.inTurns || r.accepted
-			plan.Apply = append(plan.Apply, in.Resources[i])
+			plan.Apply = append(plan.Apply, r.send)
 			plan.live = append(plan.live, r.live)
 			if r.replace {
 				plan.Replace = append(plan.Replace, r.live)
@@ -248,21 +252,25 @@ func judgeBeforeApply(
 	around surroundings,
 	obj *unstructured.Unstructured,
 ) preflight {
-	result := preflight{}
+	result, unread := preflight{}, false
 	live := &unstructured.Unstructured{}
 	live.SetGroupVersionKind(obj.GroupVersionKind())
 	switch err := reader.Get(ctx, client.ObjectKeyFromObject(obj), live); {
 	case err == nil:
 		result.live = live
-	case apierrors.IsNotFound(err), meta.IsNoMatchError(err), exempt(err, around, obj):
+	case apierrors.IsNotFound(err), meta.IsNoMatchError(err):
+	case exempt(err, around, obj):
+		unread = true
 	case around.webhook && serverError(err) && !hasTransition(obj):
-		result.accepted = true
+		unread, result.accepted = true, true
 	default:
 		// Without the live object no removed key is found, and the apply
 		// would drop the record they are found by.
 		return noVerdict(obj, err)
 	}
 
+	obj = withoutLostMark(result.live, obj, unread)
+	result.send = obj
 	result.annotations = expectedAnnotations(result.live, obj)
 	applied, err := dryRun(ctx, c, obj)
 	switch {
@@ -325,7 +333,7 @@ func judgeNewJob(
 	probe.SetName(strings.TrimRight(name[:min(len(name), longest-len(suffix))], "-.") + suffix)
 	// The new Job is another object: a mark set by hand on the old one is
 	// gone with it.
-	result := preflight{live: live, replace: true, annotations: obj.GetAnnotations()}
+	result := preflight{live: live, send: obj, replace: true, annotations: obj.GetAnnotations()}
 	_, err := dryRun(ctx, c, probe)
 	switch {
 	case err == nil || exempt(err, around, obj):
