@@ -134,15 +134,22 @@ type LeftObject struct {
 }
 
 // LeftBehindEventType is the type of a LeftBehind event: Normal when every
-// object left is of a kind OPM never deletes, Warning when at least one was
-// left for an ownership reason.
+// object left stayed by a rule somebody chose (staysByRule), Warning when at
+// least one was left for an ownership reason.
 func LeftBehindEventType(left []LeftObject) string {
 	for _, l := range left {
-		if l.Reason != ownership.SkipSafetyExcluded {
+		if !staysByRule(l.Reason) {
 			return corev1.EventTypeWarning
 		}
 	}
 	return corev1.EventTypeNormal
+}
+
+// staysByRule reports whether the reason says nothing about whose the object
+// is: its kind is one OPM never deletes, or a user or the module marked it to
+// stay.
+func staysByRule(reason ownership.SkipReason) bool {
+	return reason == ownership.SkipSafetyExcluded || reason == ownership.SkipMarkedKeep
 }
 
 // LeftBehindNote is the note of a LeftBehind event: how many objects were
@@ -153,12 +160,12 @@ func LeftBehindEventType(left []LeftObject) string {
 func LeftBehindNote(left []LeftObject) string {
 	ordered := make([]LeftObject, 0, len(left))
 	for _, l := range left {
-		if l.Reason != ownership.SkipSafetyExcluded {
+		if !staysByRule(l.Reason) {
 			ordered = append(ordered, l)
 		}
 	}
 	for _, l := range left {
-		if l.Reason == ownership.SkipSafetyExcluded {
+		if staysByRule(l.Reason) {
 			ordered = append(ordered, l)
 		}
 	}

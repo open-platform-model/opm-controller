@@ -171,14 +171,15 @@ Four things are not covered:
 
 ### Objects the controller leaves behind
 
-Before the controller deletes an object, in a prune or when an instance is deleted, it reads the live object and decides whether the object is the instance's own. The controller leaves an object in the cluster in four cases:
+Before the controller deletes an object, in a prune or when an instance is deleted, it reads the live object and decides whether the object is the instance's own. The controller leaves an object in the cluster in five cases:
 
 - The object is a Namespace or a CustomResourceDefinition. The controller never deletes these two kinds.
 - The object does not carry an OPM `app.kubernetes.io/managed-by` label. Something else manages it.
 - The object carries the `module-instance.opmodel.dev/uuid` label of another instance. One exception: a ModulePackage that has no `status.instanceUUID` yet compares no UUID label. That is a package last reconciled by a controller release older than the field: its first prune after the upgrade, and its deletion before its first render under the new release. It then deletes every object of its inventory that is managed by OPM and carries no `opmodel.dev/adopt` annotation, as that older release did.
 - The object carries an `opmodel.dev/adopt` annotation that names another instance. That instance is taking the object over, so the controller never deletes it, also when the labels still name the instance that held it.
+- The object is the instance's own and carries the annotation `opmodel.dev/keep`. See the next section.
 
-An object that is left behind is not an error. The object stays `Ready`, a delete completes, and the object leaves `status.inventory`, so nothing tracks it afterwards. The controller emits one event with the reason `LeftBehind` that names each object and says why it was left. The event is `Normal` when only Namespaces or CustomResourceDefinitions were left, and `Warning` when at least one object was left because of who owns it:
+An object that is left behind is not an error. The object stays `Ready`, a delete completes, and the object leaves `status.inventory`, so nothing tracks it afterwards. The controller emits one event with the reason `LeftBehind` that names each object and says why it was left. The event is `Normal` when only Namespaces, CustomResourceDefinitions or marked objects were left, and `Warning` when at least one object was left because of who owns it:
 
 ```text
 Warning  LeftBehind  Left 2 object(s) in the cluster: ConfigMap/media/shared is being adopted by module instance 6f1c0a52-8f0e-5a0b-9d53-0c0a4f5f2b11, not this one; left in place; Namespace/media is a Namespace, which OPM never deletes; left in place.
@@ -187,12 +188,43 @@ Warning  LeftBehind  Left 2 object(s) in the cluster: ConfigMap/media/shared is 
 The event names at most ten objects and then gives the number of the rest. What to do depends on the reason:
 
 - A Namespace or a CustomResourceDefinition: delete it yourself when nothing else uses it.
+- A marked object: nothing, it stayed on purpose. When you no longer need it, delete it yourself.
 - An object that is not managed by OPM, or that belongs to another instance: check who created it. The controller did not create it under this instance, or its labels were changed since.
 - An object that another instance is adopting: nothing, when the hand-over is intended. To give the object back, set the annotation to the UUID of the instance that held it, or remove the annotation while that instance still lists the object.
 
 The same rule guards every apply: the controller refuses to write over an object the instance does not hold. See [Ownership on apply](/docs/operating/ownership-on-apply/).
 
 Every delete the controller sends names the object it read. If the object was deleted and created again in between, the API server refuses the delete, the prune fails with the reason `PruneFailed` or the deletion waits, and the next attempt reads the new object and decides again.
+
+### Mark an object so that it stays
+
+To keep one object when its app is deleted, set the annotation `opmodel.dev/keep` on it:
+
+```sh
+kubectl annotate clusters.postgresql.cnpg.io guestbook-db -n club opmodel.dev/keep=true
+```
+
+From then on the controller does not delete the object: not with the ModuleInstance or ModulePackage, and not when a new version no longer has it. The mark counts more than `spec.prune: true`, and on a PersistentVolumeClaim more than `spec.dataPolicy: Delete`. It works for every kind. A module author can write the same annotation into the module.
+
+A mark that you set with `kubectl` stays on the object when the controller applies a new version or a changed setting.
+
+The controller reports what stayed in one `Normal` event:
+
+```text
+Normal  LeftBehind  Left 1 object(s) in the cluster: Cluster/club/guestbook-db is marked with opmodel.dev/keep; left in place.
+```
+
+After that, nothing tracks the object. The controller does not delete it later, also not when you take the mark off. When you install the same module again, with the same name in the same namespace, the controller takes the object back.
+
+The mark does not stop everything:
+
+- **What belongs to a deleted object.** Kubernetes removes a PersistentVolumeClaim together with the object that owns it. To keep the disks of a database that an operator runs, mark the object that the operator reads, not the claim.
+- **What the marked object needs.** A Secret with its password is deleted, unless you mark the Secret too.
+- **`kubectl delete`, and the delete of the namespace.**
+- **A finished Job whose task changed.** The controller replaces it, so that the new task runs.
+- **An older controller.** Before this feature, the controller deletes a marked object without a word.
+
+<!-- Check against: library/opm/k8s/ownership/keep.go, library/opm/k8s/ownership/delete.go, opm-controller/internal/apply/prune.go, opm-controller/internal/status/ownership.go -->
 
 ### When the module path of an instance changes
 
