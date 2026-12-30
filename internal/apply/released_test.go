@@ -3,6 +3,7 @@ package apply
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -15,6 +16,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
+	"github.com/open-platform-model/library/opm/k8s/ownership"
+
+	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 )
 
 // The resource manager's delete guard keeps a claim whose instance name label
@@ -65,6 +69,34 @@ func TestCheckClaims_ReleasedClaim(t *testing.T) {
 		conflict, ok := errors.AsType[*ClaimConflictError](err)
 		if ok != tc.refused || (ok && !conflict.Disowned) {
 			t.Errorf("%s: checkClaims = %v, want refused = %t", name, err, tc.refused)
+		}
+	}
+}
+
+// A claim that is marked to stay and lost its instance name label is reported
+// as marked, whether claims may be deleted or not.
+func TestPruneReportsAReleasedMarkedClaimAsMarked(t *testing.T) {
+	spec := liveSpec{kind: claimKind, name: "data", managedBy: labels.ManagedByController, uuid: idA}
+	for _, deleteData := range []bool{true, false} {
+		claim := spec.object()
+		claim.SetAnnotations(map[string]string{labels.AnnotationKeep: "ture"})
+		if !disowned("", claimKind, claim) {
+			t.Fatal("the claim of the test is not a released one")
+		}
+		c := newRecorder(claim)
+
+		result, err := Prune(context.Background(), c, []string{idA},
+			[]releasesv1alpha1.InventoryEntry{spec.entry()}, PruneOptions{DeleteData: deleteData})
+
+		if err != nil || c.deleted("data") {
+			t.Fatalf("DeleteData %v: err = %v, deleted = %v", deleteData, err, c.deleted("data"))
+		}
+		if len(result.Left) != 1 || result.Left[0].Reason != ownership.SkipMarkedKeep ||
+			!strings.Contains(result.Left[0].Message, labels.AnnotationKeep) {
+			t.Errorf("DeleteData %v: left = %+v, want the claim as marked", deleteData, result.Left)
+		}
+		if len(result.InvalidMarks) != 1 || result.InvalidMarks[0].Value != "ture" {
+			t.Errorf("DeleteData %v: invalid marks = %+v, want ture", deleteData, result.InvalidMarks)
 		}
 	}
 }

@@ -179,7 +179,7 @@ func RunCleanup(
 				continue
 			}
 			message := step.Outcome.Message
-			if disowned(entry.Group, entry.Kind, step.Live) {
+			if disowned(entry.Group, entry.Kind, step.Live) && step.Outcome.Skip != ownership.SkipMarkedKeep {
 				message = fmt.Sprintf("PersistentVolumeClaim %s/%s no longer carries the label %s; left in place",
 					entry.Namespace, entry.Name, labels.ModuleInstanceName)
 			}

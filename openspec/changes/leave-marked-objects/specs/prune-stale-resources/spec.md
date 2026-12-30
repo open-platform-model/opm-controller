@@ -42,7 +42,7 @@ A marked object that a prune left in place MUST leave `status.inventory` as ever
 - **THEN** the ConfigMap has the same UID, is listed in `status.inventory`, and `Ready` is `True`
 
 ### Requirement: A marked claim is named as left behind and not as kept
-The prune result MUST name a marked PersistentVolumeClaim among the objects left behind, with the library's reason and message for the mark, and MUST NOT name it as a kept claim, whatever `spec.dataPolicy` says. It MUST do so also when the claim carries an earlier identity of the instance.
+The prune result MUST name a marked PersistentVolumeClaim among the objects left behind, with the library's reason and message for the mark, and MUST NOT name it as a kept claim, whatever `spec.dataPolicy` says. It MUST do so also when the claim carries an earlier identity of the instance or lost its instance name label.
 
 #### Scenario: A marked and an unmarked claim under Keep
 - **GIVEN** a stale set of two own claims, one of them marked `true`, and no `spec.dataPolicy`

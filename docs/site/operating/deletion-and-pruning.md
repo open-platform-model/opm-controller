@@ -206,11 +206,11 @@ To keep one object when its app is deleted, set the annotation `opmodel.dev/keep
 kubectl annotate clusters.postgresql.cnpg.io guestbook-db -n club opmodel.dev/keep=true
 ```
 
-From then on the controller does not delete the object: not with the ModuleInstance or ModulePackage, and not when a new version no longer has it. The mark counts more than `spec.prune: true`, and on a PersistentVolumeClaim more than `spec.dataPolicy: Delete`. It works for every kind. A module author can write the same annotation into the module.
+From then on the controller does not delete the object: not with the ModuleInstance or ModulePackage, and not when a new version no longer has it. The mark counts more than `spec.prune: true`, and on a PersistentVolumeClaim more than `spec.dataPolicy: Delete`. It works for every kind, except for a `TransformerRegistration` in a namespace that is deleted. A module author can write the same annotation into the module.
 
 A mark that you set with `kubectl` stays on the object when the controller applies a new version or a changed setting. It also stays when the module itself writes `opmodel.dev/keep: "false"`: only you take it off again, with `kubectl annotate <object> opmodel.dev/keep-`. A `true` that came from the module goes when a new version says `false`.
 
-One case differs. When the module already marks the object `true` and you set `true` too, `kubectl` changes nothing, and Kubernetes does not record that you want the mark. A later version that says `false` then takes it off. To hold the mark yourself, take it off and set it again.
+One case differs. When the module already marks the object `true` and you set `true` too, `kubectl` changes nothing, and Kubernetes does not record that you want the mark. A later version that says `false`, or no longer sets the mark, then takes it off. To hold the mark yourself, take it off and set it again. The same happens to your mark when a version of the module writes a wrong value over it: the `InvalidMark` event below names it. Do not set a mark while the controller applies a new version that says `false`: that apply can still overwrite it. Look at the object afterwards.
 
 The controller reports what stayed in one `Normal` event:
 
