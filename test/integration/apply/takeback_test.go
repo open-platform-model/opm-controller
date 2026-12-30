@@ -751,7 +751,7 @@ var _ = Describe("A list entry in the way of an apply", func() {
 	})
 
 	for _, force := range []bool{false, true} {
-		It(fmt.Sprintf("stops the apply when the object is refused for another reason after the takeover, force %t", force), func() {
+		It(fmt.Sprintf("stops the apply when the object is refused otherwise after the takeover, force %t", force), func() {
 			name := fmt.Sprintf("tb-refused-after-%t", force)
 			install(webWorkload(name, 80))
 			changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
