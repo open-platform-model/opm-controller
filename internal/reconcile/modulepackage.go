@@ -73,6 +73,9 @@ type ModulePackageParams struct {
 	// preserves the controller-client fallback.
 	DefaultServiceAccount string
 
+	// DefaultPrune is the manager's --default-prune: whether the objects are
+	// deleted when neither spec.prune nor the namespace says something.
+	DefaultPrune bool
 	// Warnings remembers each package's last render warnings so RenderWarning
 	// events are emitted on transition only. Nil emits every non-empty set.
 	Warnings *WarningTracker
@@ -1018,10 +1021,11 @@ func applyAndPruneModulePackage(
 	// Prune.
 	phases.pruneRan = true
 	outcome := Applied
-	if !pkg.Spec.Prune {
+	prune := pkg.Spec.Prune != nil && *pkg.Spec.Prune
+	if !prune {
 		reportUnpruned(params.EventRecorder, pkg, staleSet)
 	}
-	if pkg.Spec.Prune && len(staleSet) > 0 {
+	if prune && len(staleSet) > 0 {
 		var pruneResult *apply.PruneResult
 		staleSet, pruneErr := withoutShared(ctx, managerReader(params.APIReader, params.Client),
 			params.EventRecorder, pkg, "Prune", applyClient, identities.Prune, staleSet)
@@ -1344,7 +1348,7 @@ func handleModulePackageDeletion(ctx context.Context, params *ModulePackageParam
 	}, deletionTarget{
 		obj:            pkg,
 		kind:           "ModulePackage",
-		prune:          pkg.Spec.Prune,
+		prune:          pkg.Spec.Prune != nil && *pkg.Spec.Prune,
 		deleteData:     pkg.Spec.DataPolicy.DeletesClaims(),
 		serviceAccount: pkg.Spec.ServiceAccountName,
 		entries:        inventoryEntries(pkg.Status.Inventory),

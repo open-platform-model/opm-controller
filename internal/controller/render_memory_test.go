@@ -94,7 +94,7 @@ func createRenderTestPackage(ctx context.Context, namespace, name string) types.
 			SourceRef: releasesv1alpha1.SourceReference{Kind: opmsource.SourceKindOCIRepository, Name: src.Name},
 			Path:      renderTestPath,
 			Interval:  metav1.Duration{Duration: time.Minute},
-			Prune:     true,
+			Prune:     new(true),
 		},
 	}
 	Expect(k8sClient.Create(ctx, pkg)).To(Succeed())

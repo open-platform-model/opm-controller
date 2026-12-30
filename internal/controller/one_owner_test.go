@@ -47,7 +47,7 @@ var _ = Describe("One owner for one instance", func() {
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: periodicNamespace},
 			Spec: releasesv1alpha1.ModulePackageSpec{
 				SourceRef: releasesv1alpha1.SourceReference{Kind: opmsource.SourceKindOCIRepository, Name: src.Name},
-				Path:      "app", Interval: metav1.Duration{Duration: time.Minute}, Prune: prune,
+				Path:      "app", Interval: metav1.Duration{Duration: time.Minute}, Prune: new(prune),
 			},
 		}
 		Expect(k8sClient.Create(ctx, pkg)).To(Succeed())
@@ -70,7 +70,7 @@ var _ = Describe("One owner for one instance", func() {
 		nn := createPeriodicInstance(ctx, name)
 		var mi releasesv1alpha1.ModuleInstance
 		Expect(k8sClient.Get(ctx, nn, &mi)).To(Succeed())
-		mi.Spec.Prune = prune
+		mi.Spec.Prune = new(prune)
 		Expect(k8sClient.Update(ctx, &mi)).To(Succeed())
 		r := periodicReconciler(&callCountingRenderer{}, 0)
 		return nn, func() {

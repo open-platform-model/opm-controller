@@ -64,7 +64,7 @@ func newUsedProviderOf(name, serviceAccount, trait string) *usedProvider {
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
 		Spec: releasesv1alpha1.ModuleInstanceSpec{
 			Module:             releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
-			Prune:              true,
+			Prune:              new(true),
 			ServiceAccountName: serviceAccount,
 		},
 	}

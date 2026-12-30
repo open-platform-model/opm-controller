@@ -82,6 +82,9 @@ type ModuleInstanceParams struct {
 	// ModuleInstance has an empty spec.serviceAccountName. Empty disables
 	// the default and preserves the controller-client fallback.
 	DefaultServiceAccount string
+	// DefaultPrune is the manager's --default-prune: whether the objects are
+	// deleted when neither spec.prune nor the namespace says something.
+	DefaultPrune bool
 	// Warnings remembers each instance's last render warnings so RenderWarning
 	// events are emitted on transition only. Nil emits every non-empty set.
 	Warnings *WarningTracker
@@ -1682,7 +1685,7 @@ func handleDeletion(
 	}, deletionTarget{
 		obj:            mi,
 		kind:           "ModuleInstance",
-		prune:          mi.Spec.Prune,
+		prune:          mi.Spec.Prune != nil && *mi.Spec.Prune,
 		deleteData:     mi.Spec.DataPolicy.DeletesClaims(),
 		serviceAccount: mi.Spec.ServiceAccountName,
 		entries:        inventoryEntries(mi.Status.Inventory),
@@ -1774,10 +1777,11 @@ func pruneStaleResources(
 	effectiveSA string,
 	recorder events.EventRecorder,
 ) (Outcome, bool, int, error) {
-	if !mi.Spec.Prune {
+	prune := mi.Spec.Prune != nil && *mi.Spec.Prune
+	if !prune {
 		reportUnpruned(recorder, mi, staleSet)
 	}
-	if !mi.Spec.Prune || len(staleSet) == 0 {
+	if !prune || len(staleSet) == 0 {
 		return Applied, true, 0, nil
 	}
 	log := logf.FromContext(ctx)

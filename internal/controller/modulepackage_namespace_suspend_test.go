@@ -137,7 +137,7 @@ func createPackage(
 			SourceRef: releasesv1alpha1.SourceReference{Kind: opmsource.SourceKindOCIRepository, Name: revisionSource},
 			Path:      revisionPath,
 			Interval:  metav1.Duration{Duration: time.Hour},
-			Prune:     true,
+			Prune:     new(true),
 		},
 	}
 	for _, m := range mutate {
@@ -175,10 +175,11 @@ func readPackage(ctx context.Context, nn types.NamespacedName) *releasesv1alpha1
 }
 
 // packageAttemptRecord is the status without what a suspended reconcile may
-// write: the conditions and the observed generation.
+// write: the conditions, the observed generation and the report on prune.
 func packageAttemptRecord(pkg *releasesv1alpha1.ModulePackage) releasesv1alpha1.ModulePackageStatus {
 	st := *pkg.Status.DeepCopy()
 	st.Conditions = nil
+	st.Prune = nil
 	st.ObservedGeneration = 0
 	return st
 }
@@ -730,7 +731,6 @@ var _ = Describe("the suspend annotation of a namespace wakes its packages (mana
 		for _, change := range []string{
 			`{"metadata":{"labels":{"team":"shop"}}}`,
 			`{"metadata":{"annotations":{"example.com/note":"x"}}}`,
-			`{"metadata":{"annotations":{"opmodel.dev/prune":"false"}}}`,
 			`{"metadata":{"annotations":{"opmodel.dev/suspend":"false"}}}`,
 		} {
 			ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: shop}}

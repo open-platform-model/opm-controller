@@ -99,7 +99,7 @@ var _ = Describe("Deleting an instance in a terminating namespace", func() {
 			ObjectMeta: metav1.ObjectMeta{Name: nn.Name, Namespace: ns, Finalizers: []string{opmreconcile.FinalizerName}},
 			Spec: releasesv1alpha1.ModuleInstanceSpec{
 				Module:             releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
-				Prune:              true,
+				Prune:              new(true),
 				ServiceAccountName: serviceAccount,
 			},
 		}
@@ -289,7 +289,7 @@ var _ = Describe("Deleting an instance in a terminating namespace", func() {
 			ObjectMeta: metav1.ObjectMeta{Name: "pkg", Namespace: ns, Finalizers: []string{opmreconcile.FinalizerName}},
 			Spec: releasesv1alpha1.ModulePackageSpec{
 				SourceRef: releasesv1alpha1.SourceReference{Kind: opmsource.SourceKindOCIRepository, Name: "none"},
-				Path:      "releases/app", Prune: true, ServiceAccountName: "went-first",
+				Path:      "releases/app", Prune: new(true), ServiceAccountName: "went-first",
 			},
 		}
 		Expect(k8sClient.Create(ctx, pkg)).To(Succeed())

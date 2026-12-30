@@ -147,16 +147,21 @@ func suspendMark(value string) map[string]string {
 // nil.
 func annotateNamespace(ctx context.Context, name string, value *string) {
 	GinkgoHelper()
+	setNamespaceAnnotation(ctx, name, suspendAnnotation, value)
+}
+
+func setNamespaceAnnotation(ctx context.Context, name, key string, value *string) {
+	GinkgoHelper()
 	var ns corev1.Namespace
 	Expect(k8sClient.Get(ctx, client.ObjectKey{Name: name}, &ns)).To(Succeed())
 	base := ns.DeepCopy()
 	if value == nil {
-		delete(ns.Annotations, suspendAnnotation)
+		delete(ns.Annotations, key)
 	} else {
 		if ns.Annotations == nil {
 			ns.Annotations = map[string]string{}
 		}
-		ns.Annotations[suspendAnnotation] = *value
+		ns.Annotations[key] = *value
 	}
 	Expect(k8sClient.Patch(ctx, &ns, client.MergeFrom(base))).To(Succeed())
 }
@@ -169,7 +174,7 @@ func createVersionedInstance(
 		ObjectMeta: metav1.ObjectMeta{Name: "app", Namespace: namespace},
 		Spec: releasesv1alpha1.ModuleInstanceSpec{
 			Module: releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: firstVersion},
-			Prune:  true,
+			Prune:  new(true),
 		},
 	}
 	for _, m := range mutate {
@@ -210,10 +215,11 @@ func deployedVersion(ctx context.Context, namespace string) string {
 }
 
 // attemptRecord is the status without what a suspended reconcile may write:
-// the conditions and the observed generation.
+// the conditions, the observed generation and the report on prune.
 func attemptRecord(mi *releasesv1alpha1.ModuleInstance) releasesv1alpha1.ModuleInstanceStatus {
 	st := *mi.Status.DeepCopy()
 	st.Conditions = nil
+	st.Prune = nil
 	st.ObservedGeneration = 0
 	return st
 }

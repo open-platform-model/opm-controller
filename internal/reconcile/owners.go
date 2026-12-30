@@ -113,11 +113,11 @@ func otherObjects(ctx context.Context, reader client.Reader, self types.UID) ([]
 	}
 	for i := range instances.Items {
 		mi := &instances.Items[i]
-		add(instanceRecord(mi), mi, mi.Spec.Prune, mi.Spec.Owner == releasesv1alpha1.OwnerCLI)
+		add(instanceRecord(mi), mi, mi.Spec.Prune != nil && *mi.Spec.Prune, mi.Spec.Owner == releasesv1alpha1.OwnerCLI)
 	}
 	for i := range packages.Items {
 		pkg := &packages.Items[i]
-		add(packageRecord(pkg), pkg, pkg.Spec.Prune, false)
+		add(packageRecord(pkg), pkg, pkg.Spec.Prune != nil && *pkg.Spec.Prune, false)
 	}
 	return peers, records, nil
 }
