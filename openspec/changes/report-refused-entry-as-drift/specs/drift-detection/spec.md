@@ -45,3 +45,12 @@ If the SSA dry-run API call fails, or drift detection cannot run because the eff
 - **THEN** `status.failureCounters.drift` is incremented
 - **AND** `Drifted` is `Unknown` with reason `DriftCheckForbidden`
 - **AND** the reconcile continues (drift failure is non-blocking)
+
+### Requirement: The read the verdict needs is the one read per object before the dry-run
+As in requirement "An object adopted by another instance is neither drift nor restored": The read the verdict needs MUST be the one read made per object before the dry-run, so a reconcile that renders sends no more requests per object than before. Only an object whose dry run is refused is read once more after it.
+**Source**: enhancement 0012 ("The apply guard runs on every apply, refusing foreign objects outside the inventory and any object adopted by another instance; a per-object adopt annotation is its only override").
+
+#### Scenario: One read per object
+- **GIVEN** a ModuleInstance with ten rendered objects and unchanged digests
+- **WHEN** a reconcile renders
+- **THEN** the controller sends one GET of its own per object before the dry-run, as before this requirement
