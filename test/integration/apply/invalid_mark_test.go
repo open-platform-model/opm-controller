@@ -24,7 +24,11 @@ import (
 )
 
 func invalidMark(kind, name, value string) apply.InvalidMark {
-	return apply.InvalidMark{Object: ownership.Object{Kind: kind, Namespace: "default", Name: name}, Value: value}
+	object := ownership.Object{Kind: kind, Namespace: "default", Name: name}
+	if kind == "Job" {
+		object.Group = "batch"
+	}
+	return apply.InvalidMark{Object: object, Value: value}
 }
 
 var _ = Describe("The plan of an apply and a keep mark with a wrong value", func() {
