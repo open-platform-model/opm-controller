@@ -26,6 +26,7 @@ import (
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	"github.com/open-platform-model/library/opm/kernel"
 	"golang.org/x/time/rate"
+	corev1 "k8s.io/api/core/v1"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -164,6 +165,8 @@ func (r *ModulePackageReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 //     installed; see fluxSourceCRDsInstalled.
 //   - ModulePackage CRs (second): one that turns Ready re-enqueues the
 //     packages that list it in spec.dependsOn (mapToDependents).
+//   - Namespace (metadata only) — a change of what its suspend annotation means
+//     re-enqueues its packages (mapNamespaceToModulePackages).
 //   - Platform (cluster singleton) — a create or delete, or an update that moves a
 //     field a package render consumes (platformConsumedFieldsChanged, shared with
 //     the ModuleInstance reconciler), re-enqueues all ModulePackages via
@@ -193,6 +196,12 @@ func (r *ModulePackageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			&releasesv1alpha1.ModulePackage{},
 			handler.EnqueueRequestsFromMapFunc(r.mapToDependents),
 			builder.WithPredicates(becameReady()),
+		).
+		Watches(
+			&corev1.Namespace{},
+			handler.EnqueueRequestsFromMapFunc(r.mapNamespaceToModulePackages),
+			builder.WithPredicates(namespaceMarksChanged()),
+			builder.OnlyMetadata,
 		)
 
 	// The Flux source CRDs are an optional dependency: the ModulePackage source

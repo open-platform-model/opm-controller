@@ -68,6 +68,20 @@ func (r *ModuleInstanceReconciler) mapNamespaceToModuleInstances(ctx context.Con
 	return reqs
 }
 
+// mapNamespaceToModulePackages enqueues the packages of a namespace.
+func (r *ModulePackageReconciler) mapNamespaceToModulePackages(ctx context.Context, obj client.Object) []reconcile.Request {
+	var list releasesv1alpha1.ModulePackageList
+	if err := r.List(ctx, &list, client.InNamespace(obj.GetName())); err != nil {
+		logf.FromContext(ctx).Error(err, "Failed to list ModulePackages for a changed namespace", "namespace", obj.GetName())
+		return nil
+	}
+	reqs := make([]reconcile.Request, 0, len(list.Items))
+	for i := range list.Items {
+		reqs = append(reqs, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&list.Items[i])})
+	}
+	return reqs
+}
+
 // withoutSuspendedNamespaces drops the requests for objects whose namespace is
 // suspended: their reconcile would render nothing, and the watch on namespaces
 // wakes them when that ends. A namespace that cannot be read keeps its

@@ -149,15 +149,8 @@ func ReconcileModulePackage(
 
 	patcher := patch.NewSerialPatcher(&pkg, params.Client)
 
-	if pkg.Spec.Suspend {
-		log.Info("Reconciliation is suspended")
-		status.MarkSuspended(&pkg, "Reconciliation is suspended")
-		pkg.Status.ObservedGeneration = pkg.Generation
-		params.EventRecorder.Eventf(&pkg, nil, corev1.EventTypeNormal, status.SuspendedReason, "Suspend", "Reconciliation is suspended")
-		if err := patchModulePackageStatus(ctx, patcher, &pkg); err != nil {
-			return ctrl.Result{}, err
-		}
-		return ctrl.Result{}, nil
+	if ends, err := packageEndsSuspended(ctx, params, patcher, &pkg); ends {
+		return ctrl.Result{}, err
 	}
 
 	reportPackageResume(ctx, params.EventRecorder, &pkg)
@@ -436,6 +429,13 @@ func ReconcileModulePackage(
 		return ctrl.Result{RequeueAfter: packageRequeue(healthRequeue(v, pkg.Status.LastAppliedAt, time.Now()), interval)}, nil
 	}
 
+	// As a ModuleInstance does: the render may have waited for minutes, so the
+	// annotation is asked again before the first write.
+	if ends, err := packageSuspendedMeanwhile(ctx, params, &pkg); ends {
+		skipCommit = true
+		return ctrl.Result{}, err
+	}
+
 	applyedResult, fail := applyAndPruneModulePackage(ctx, params, patcher, &pkg, converted, identities, guarded,
 		conditionsAtStart, &phases)
 	if fail != nil {
@@ -459,6 +459,50 @@ func ReconcileModulePackage(
 	applyHealth(&pkg, v)
 	now := metav1.Now()
 	return ctrl.Result{RequeueAfter: packageRequeue(healthRequeue(v, &now, now.Time), interval)}, nil
+}
+
+// suspensionOf says whether pkg is suspended, and why.
+func (p *ModulePackageParams) suspensionOf(ctx context.Context, pkg *releasesv1alpha1.ModulePackage) (Suspension, error) {
+	return SuspensionOf(ctx, p.Client, managerReader(p.APIReader, p.Client), pkg.Namespace, pkg.Spec.Suspend)
+}
+
+// packageEndsSuspended is endsSuspended for a ModulePackage.
+func packageEndsSuspended(
+	ctx context.Context,
+	params *ModulePackageParams,
+	patcher *patch.SerialPatcher,
+	pkg *releasesv1alpha1.ModulePackage,
+) (bool, error) {
+	suspension, err := params.suspensionOf(ctx, pkg)
+	if err != nil || !suspension.Suspended {
+		return err != nil, err
+	}
+	logf.FromContext(ctx).Info("Reconciliation is suspended", "cause", suspension.Message)
+	reportSuspension(params.EventRecorder, pkg, pkg.Status.Conditions, suspension)
+	status.MarkSuspended(pkg, suspension.Message)
+	pkg.Status.ObservedGeneration = pkg.Generation
+	return true, patchModulePackageStatus(ctx, patcher, pkg)
+}
+
+// packageSuspendedMeanwhile is suspendedMeanwhile for a ModulePackage.
+func packageSuspendedMeanwhile(
+	ctx context.Context,
+	params *ModulePackageParams,
+	pkg *releasesv1alpha1.ModulePackage,
+) (bool, error) {
+	suspension, err := params.suspensionOf(ctx, pkg)
+	if err != nil || !suspension.ByNamespace {
+		return err != nil, err
+	}
+	var stored releasesv1alpha1.ModulePackage
+	if err := params.Client.Get(ctx, client.ObjectKeyFromObject(pkg), &stored); err != nil {
+		return true, client.IgnoreNotFound(err)
+	}
+	if !stored.DeletionTimestamp.IsZero() {
+		return true, nil
+	}
+	_, err = packageEndsSuspended(ctx, params, patch.NewSerialPatcher(&stored, params.Client), &stored)
+	return true, err
 }
 
 // takeReconcileRequest records the reconcile request of pkg as acted on and
