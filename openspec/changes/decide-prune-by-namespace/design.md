@@ -16,7 +16,12 @@
 **Consequence**: When the read fails, nothing is deleted and the attempt is repeated. Only an app that says "no" itself needs no answer.
 
 ### One function
-**Decision**: One function takes `spec.prune`, the annotation and the default, and returns the answer, what decided it, and a sentence for messages. Every place asks it.
+**Decision**: One function takes `spec.prune`, the annotation and the default, and returns the answer, what decided it, and a sentence for messages. Every place asks it. The default reaches it as `DefaultPrune` in the two reconcilers and in the parameters of the two reconcile functions, and `cmd` sets it from the launch parameter.
+
+### Writing the status
+**Explored**: The write at the end of a reconcile; a write of its own.
+**Decision**: A write of its own at the start of a reconcile, only when the answer, its source or the message changed.
+**Rationale**: A reconcile has six ways to end, and some of them write nothing on purpose. One write at the start holds for all.
 
 ### Another app that lists the same object
 **Context**: An object that two apps list is kept until the last one goes. An app that is being deleted counts as going only when it deletes its objects.
