@@ -63,8 +63,9 @@ var (
 
 // Check returns what Apply refuses before it writes: under Force, a taken-in
 // object or a PersistentVolumeClaim that the apply would have to delete and
-// create again (*TakenInConflictError, *ClaimConflictError). A caller that
-// does something that cannot be undone ahead of the apply asks first.
+// create again (*TakenInConflictError, *ClaimConflictError, or
+// *MarkedKeptError for a claim that is marked to stay). A caller that does
+// something that cannot be undone ahead of the apply asks first.
 func Check(ctx context.Context, rm *fluxssa.ResourceManager, resources []*unstructured.Unstructured, opts ApplyOptions) error {
 	if !opts.Force {
 		return nil

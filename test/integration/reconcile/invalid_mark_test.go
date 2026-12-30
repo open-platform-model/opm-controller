@@ -29,10 +29,16 @@ func invalidMarkEvent(action, kind, name string) recordedEvent {
 // failingWrites answers every real write of the named ConfigMap with a server
 // error. A dry run of it passes.
 func failingWrites(name string) *rest.Config {
+	return failingRequests(http.MethodPatch, name)
+}
+
+// failingRequests answers every request with the method for the named ConfigMap
+// with a server error, except a dry run.
+func failingRequests(method, name string) *rest.Config {
 	c := rest.CopyConfig(cfg)
 	c.Wrap(func(next http.RoundTripper) http.RoundTripper {
 		return roundTripper(func(r *http.Request) (*http.Response, error) {
-			if r.Method != http.MethodPatch || r.URL.Query().Has("dryRun") ||
+			if r.Method != method || r.URL.Query().Has("dryRun") ||
 				!strings.HasSuffix(r.URL.Path, "/configmaps/"+name) {
 				return next.RoundTrip(r)
 			}
@@ -235,6 +241,34 @@ var _ = Describe("The InvalidMark event", func() {
 				Expect(s.rec.withReason(status.ApplyFailedReason)).To(HaveLen(1))
 				expectValue(broken, "one")
 				Expect(invalid(s)).To(Equal([]recordedEvent{invalidMarkEvent("Apply", "ConfigMap", object)}))
+			})
+
+			It("does not come at a prune that fails, and comes when the retry prunes", func() {
+				prefix := "wrong-prune-fails-" + kind.short
+				app, marked, stuck := prefix+"-app", prefix+"-marked", prefix+"-stuck"
+				t := newTenant(prefix, allVerbs)
+				s := kind.new(prefix, t.name)
+				DeferCleanup(func() {
+					s.forceRemove()
+					removeConfigMaps(app, marked, stuck)
+				})
+				s.apply(renderOf([]string{app, marked, stuck}, nil))
+				expectReady(s)
+				annotateByHand(marked, "ture")
+				s.rec.events = nil
+
+				s.setRestConfig(failingRequests(http.MethodDelete, stuck))
+				s.apply(renderOf([]string{app}, nil))
+
+				Expect(s.ready().Reason).To(Equal(status.PruneFailedReason))
+				Expect(configMapExists(stuck)).To(BeTrue())
+				Expect(invalid(s)).To(BeEmpty(), "a failed prune reports no result")
+
+				s.setRestConfig(cfg)
+				s.apply(renderOf([]string{app}, nil))
+
+				expectConfigMapGone(stuck)
+				Expect(invalid(s)).To(Equal([]recordedEvent{invalidMarkEvent("Prune", "ConfigMap", marked)}))
 			})
 
 			It("does not come for a refused forced recreate, whose message names the value", func() {
