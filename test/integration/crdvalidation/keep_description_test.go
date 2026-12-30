@@ -57,8 +57,8 @@ func TestDeletionFieldsNameTheKeepMark(t *testing.T) {
 			sentence := sentenceNaming(description, "opmodel.dev/keep")
 			require.NotEmpty(t, sentence, "the description does not name the annotation")
 			assert.Regexp(t, stays, sentence)
-			assert.Regexp(t, regexp.MustCompile(`(?i)nothing[^.]*\bappl`), strings.Join(strings.Fields(description), " "),
-				"the description says that nothing of the render is applied then")
+			assert.Regexp(t, regexp.MustCompile(`(?i)\bapply\b[^.]*\bfails\b[^.]*\bApplyFailed\b`), strings.Join(strings.Fields(description), " "),
+				"the description says that the apply fails then")
 		})
 	}
 }
