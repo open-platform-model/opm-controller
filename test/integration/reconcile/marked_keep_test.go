@@ -123,6 +123,20 @@ func setDataPolicy(s *waitSubject, policy releasesv1alpha1.DataPolicy) {
 	Expect(k8sClient.Update(ctx, obj)).To(Succeed())
 }
 
+// setVersion writes a setting and a module version into the spec where it
+// holds them, which is a ModuleInstance only.
+func setVersion(s *waitSubject, message, version string) {
+	GinkgoHelper()
+	mi, ok := s.object().(*releasesv1alpha1.ModuleInstance)
+	if !ok {
+		return
+	}
+	mi.Spec.Module.Version = version
+	mi.Spec.Values = &releasesv1alpha1.RawValues{}
+	mi.Spec.Values.Raw = fmt.Appendf(nil, `{"message":%q}`, message)
+	Expect(k8sClient.Update(ctx, mi)).To(Succeed())
+}
+
 func expectReady(s *waitSubject) {
 	GinkgoHelper()
 	ready := s.ready()
@@ -431,12 +445,7 @@ var _ = Describe("An object marked with opmodel.dev/keep", func() {
 				// says so where it holds them, and the render follows.
 				change := func(message, version string) {
 					GinkgoHelper()
-					if mi, ok := s.object().(*releasesv1alpha1.ModuleInstance); ok {
-						mi.Spec.Module.Version = version
-						mi.Spec.Values = &releasesv1alpha1.RawValues{}
-						mi.Spec.Values.Raw = fmt.Appendf(nil, `{"message":%q}`, message)
-						Expect(k8sClient.Update(ctx, mi)).To(Succeed())
-					}
+					setVersion(s, message, version)
 					result := renderOf([]string{object}, nil)
 					var obj map[string]any
 					Expect(json.Unmarshal(result.Resources[0].JSON, &obj)).To(Succeed())

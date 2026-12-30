@@ -266,6 +266,7 @@ var _ = Describe("Apply with force and an object marked with opmodel.dev/keep", 
 			Expect(liveConfigMap(name+"-other").Data).To(HaveKeyWithValue("key", "new"), "the rest is applied in turns")
 		},
 		Entry("marked in the cluster", "mr-hook-live", "true", noMark),
+		Entry("marked in the cluster, false in the render", "mr-hook-false", "true", "false"),
 		Entry("marked in the render", "mr-hook-render", noMark, "true"),
 	)
 

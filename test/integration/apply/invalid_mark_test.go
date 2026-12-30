@@ -64,7 +64,7 @@ var _ = Describe("The plan of an apply and a keep mark with a wrong value", func
 		Entry("an empty one", "im-empty", "", noMark, ""),
 		Entry("with a space", "im-space", "true ", noMark, "true "),
 		Entry("corrected to true by the render", "im-true", "ture", "true"),
-		Entry("corrected to false by the render", "im-false", "ture", "false"),
+		Entry("set by hand over the false of the render", "im-false", "ture", "false", "ture"),
 		Entry("true", "im-allowed-true", "true", noMark),
 		Entry("false", "im-allowed-false", "false", noMark),
 		Entry("no mark", "im-none", noMark, noMark),
@@ -206,6 +206,16 @@ var _ = Describe("The plan of an apply and a keep mark with a wrong value", func
 
 			Expect(got.Replace).To(HaveLen(1), "the wrong mark does not hold a changed task")
 			Expect(got.InvalidMarks).To(BeEmpty())
+		})
+
+		It("names no mark of one that is replaced, also when the render says false", func() {
+			finished("im-job-false")
+			markByHand(job("im-job-false", "busybox:1"), "ture")
+
+			got := plan(false, withMark(job("im-job-false", "busybox:2"), "false"))
+
+			Expect(got.Replace).To(HaveLen(1), "the wrong mark does not hold a changed task")
+			Expect(got.InvalidMarks).To(BeEmpty(), "the mark goes with the old Job")
 		})
 
 		It("names the mark that the render brings to one that is replaced", func() {
