@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: An apply leaves a mark alone that a user set
-When the render does not hold the annotation `opmodel.dev/keep` for an object, no reconcile of the controller MUST remove or change that annotation on the live object, or take over the field from the manager that set it.
+When the render does not hold the annotation `opmodel.dev/keep` for an object, the controller MUST NOT remove or change that annotation on the live object in any reconcile, and MUST NOT take over the field from the manager that set it.
 
 #### Scenario: A mark set with kubectl outlives every reconcile
 - **GIVEN** an instance with `spec.prune: true` and an own object that a user marked with `kubectl`, whose module does not set the mark
