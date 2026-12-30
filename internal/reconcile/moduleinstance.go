@@ -1812,7 +1812,7 @@ func applyInstance(
 // reportLeftBehind emits the one LeftBehind event of a prune (action Prune) or
 // a deletion cleanup (action Delete) that left objects in the cluster because
 // the delete verdict skipped them: Normal when every one is of a kind OPM
-// never deletes, Warning otherwise. It emits nothing when none was left. The
+// never deletes or is marked to stay, Warning otherwise. It emits nothing when none was left. The
 // caller calls it only for a run that returned no error: a failed run judges
 // the same entries again on its retry.
 func reportLeftBehind(

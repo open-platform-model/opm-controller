@@ -301,6 +301,8 @@ func SplitKeptClaims(
 // with the library's delete verdict and no comparison of its own:
 //
 //   - A claim the verdict would let the instance delete is kept.
+//   - A claim that is the instance's own and marked to stay is left behind,
+//     with the reason and message of the mark.
 //   - A claim the verdict skips for every identity is left behind, with the
 //     reason and message of the first verdict.
 //   - A claim that is gone is not reported.
