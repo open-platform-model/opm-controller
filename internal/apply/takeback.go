@@ -53,17 +53,10 @@ var errStillTaken = errors.New("the plan has objects that need a takeover first"
 // port that is there twice comes as an internal error. When only programs
 // other than kubectl and OPM stand in the way, heldBy names what they hold.
 func answerRefusal(live, obj *unstructured.Unstructured, refusal error) (move *fieldowner.Takeover, heldBy []fieldowner.TakenField) {
-	in := fieldowner.TakeoverInput{
-		Input:   fieldowner.Input{Live: live, Rendered: obj, Managers: fieldManagers()},
-		Owner:   controllerFieldManager,
-		Refusal: refusal,
-		From:    fieldowner.Kubectl,
-	}
-	if found, ok := fieldowner.TakeOverRefused(in); ok {
+	if found, ok := takeoverFrom(live, obj, refusal, fieldowner.Kubectl); ok {
 		return &found, nil
 	}
-	in.From = func(string) bool { return true }
-	found, ok := fieldowner.TakeOverRefused(in)
+	found, ok := takeoverFrom(live, obj, refusal, func(string) bool { return true })
 	if !ok {
 		return nil, nil
 	}
@@ -73,6 +66,19 @@ func answerRefusal(live, obj *unstructured.Unstructured, refusal error) (move *f
 		}
 	}
 	return nil, heldBy
+}
+
+// takeoverFrom asks the library which entries of the programs that from
+// allows stand in the way of obj.
+func takeoverFrom(
+	live, obj *unstructured.Unstructured, refusal error, from func(manager string) bool,
+) (fieldowner.Takeover, bool) {
+	return fieldowner.TakeOverRefused(fieldowner.TakeoverInput{
+		Input:   fieldowner.Input{Live: live, Rendered: obj, Managers: fieldManagers()},
+		Owner:   controllerFieldManager,
+		Refusal: refusal,
+		From:    from,
+	})
 }
 
 // heldByNote ends the refusal of an object with what other programs hold.

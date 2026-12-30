@@ -269,6 +269,8 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 **`spec.rollout.forceConflicts` deletes less.** Such an object was deleted and created again. Now it is updated. When a program other than `kubectl` or `opm` holds the port, it is still deleted and created again.
 
+**`Drifted` names an app whose port was changed by hand.** Before, one such object ended the check of the whole app, and a deleted object of the app did not come back. Now the check goes on, and the deleted object is created again.
+
 ### Controller 1.6.0
 
 **Nothing changes for an existing cluster.** The `Platform`, the modules and the instances stay as they are. The number is 1.6.0 because the CLI and the controller share their middle number. So upgrade `opm` to 1.6.0 too: an `opm` 1.5 stops before an apply to a cluster with controller 1.6.0.

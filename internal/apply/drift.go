@@ -7,6 +7,7 @@ import (
 
 	fluxssa "github.com/fluxcd/pkg/ssa"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	"github.com/open-platform-model/library/opm/k8s/health"
@@ -64,14 +65,20 @@ type DriftResult struct {
 // yet (CreatedAction) are not considered drifted and are returned in Missing;
 // unchanged resources are neither.
 //
-// The identity is the one of rm's client. DetectDrift sends no read of its
-// own before the diff: the caller hands it objects the apply guard (Guard)
-// read through the same identity. Flux's Diff reads each object and drops the
-// error of that read, so an identity that may patch but not get would be
-// given a verdict against an object it never saw; the guard's read is what
-// fails for such an identity, before DetectDrift is called.
+// A resource whose dry run the API server refuses because another program
+// holds a list entry that the render does not have is drifted too, whichever
+// program it is (heldByAnother). Nothing is taken here.
 //
-// Returns an error only when the dry-run API call itself fails.
+// The identity is the one of rm's client. DetectDrift sends no read of its
+// own before the diff, only after such a refusal: the caller hands it objects
+// the apply guard (Guard) read through the same identity. Flux's Diff reads
+// each object and drops the error of that read, so an identity that may patch
+// but not get would be given a verdict against an object it never saw; the
+// guard's read is what fails for such an identity, before DetectDrift is
+// called.
+//
+// Returns an error only when the dry-run API call itself fails for another
+// reason.
 // Drift detection results are not errors — drift is an expected operational signal.
 func DetectDrift(
 	ctx context.Context,
@@ -91,6 +98,12 @@ func DetectDrift(
 			result.Unchangeable = append(result.Unchangeable, resource)
 			continue
 		}
+		if err != nil && heldByAnother(ctx, rm.Client(), resource, err) {
+			result.Resources = append(result.Resources, driftedResource(resource))
+			log.V(1).Info("Drift detected, the dry run was refused for a list entry of another program", "kind",
+				resource.GetKind(), "namespace", resource.GetNamespace(), "name", resource.GetName(), "refusal", err.Error())
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("dry-run diff for %s/%s %s: %w",
 				resource.GetNamespace(), resource.GetName(), resource.GetKind(), err)
@@ -102,21 +115,38 @@ func DetectDrift(
 		}
 
 		if entry.Action == fluxssa.ConfiguredAction {
-			gvk := resource.GroupVersionKind()
-			drifted := DriftedResource{
-				Group:     gvk.Group,
-				Kind:      gvk.Kind,
-				Namespace: resource.GetNamespace(),
-				Name:      resource.GetName(),
-			}
-			result.Resources = append(result.Resources, drifted)
+			result.Resources = append(result.Resources, driftedResource(resource))
 			log.V(1).Info("Drift detected",
-				"kind", gvk.Kind, "namespace", resource.GetNamespace(), "name", resource.GetName())
+				"kind", resource.GetKind(), "namespace", resource.GetNamespace(), "name", resource.GetName())
 		}
 	}
 
 	result.Drifted = len(result.Resources) > 0
 	return result, nil
+}
+
+func driftedResource(obj *unstructured.Unstructured) DriftedResource {
+	gvk := obj.GroupVersionKind()
+	return DriftedResource{
+		Group:     gvk.Group,
+		Kind:      gvk.Kind,
+		Namespace: obj.GetNamespace(),
+		Name:      obj.GetName(),
+	}
+}
+
+// heldByAnother reports whether the API server refused the dry run of obj
+// for a list entry that another program holds and obj does not have. It
+// reads the live object, because the diff returns none with an error. When
+// that read fails the answer is no, and the refusal stays a failure.
+func heldByAnother(ctx context.Context, reader client.Reader, obj *unstructured.Unstructured, refusal error) bool {
+	live := &unstructured.Unstructured{}
+	live.SetGroupVersionKind(obj.GroupVersionKind())
+	if err := reader.Get(ctx, client.ObjectKeyFromObject(obj), live); err != nil {
+		return false
+	}
+	_, found := takeoverFrom(live, obj, refusal, func(string) bool { return true })
+	return found
 }
 
 // Restorable returns the missing resources that a reconcile with unchanged
