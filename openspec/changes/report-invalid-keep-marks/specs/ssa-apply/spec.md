@@ -7,3 +7,8 @@ The check before the first write MUST return every object of the apply list whos
 - **GIVEN** a finished Job marked with the value `ture` whose task did not change and whose update the API server refuses
 - **WHEN** the check runs
 - **THEN** the plan does not apply the Job and names its mark
+
+#### Scenario: A finished Job that is replaced
+- **GIVEN** a finished Job that a user marked with the value `ture`, and a render with a changed task and no mark
+- **WHEN** the check runs
+- **THEN** the plan replaces the Job and names no mark, because the new Job has none

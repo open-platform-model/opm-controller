@@ -70,6 +70,22 @@ var _ = Describe("The plan of an apply and a keep mark with a wrong value", func
 		Entry("no mark", "im-none", noMark, noMark),
 	)
 
+	// The controller wrote the wrong value, so its apply takes it off again.
+	It("names nothing when the render takes its own wrong value away", func() {
+		written := withMark(newUnstructuredConfigMap("im-gone", nil), "ture")
+		DeferCleanup(func() {
+			Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, written.DeepCopy()))).To(Succeed())
+		})
+		Expect(k8sClient.Patch(ctx, written.DeepCopy(), client.Apply, //nolint:staticcheck // the apply Flux sends
+			client.FieldOwner("opm-controller"), client.ForceOwnership)).To(Succeed())
+
+		plan, err := apply.Preflight(ctx, k8sClient, k8sClient, apply.PreflightInput{
+			Resources: []*unstructured.Unstructured{newUnstructuredConfigMap("im-gone", nil)},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(plan.InvalidMarks).To(BeEmpty())
+	})
+
 	It("names the rendered value of an object that is not there yet", func() {
 		plan, err := apply.Preflight(ctx, k8sClient, k8sClient, apply.PreflightInput{
 			Resources: []*unstructured.Unstructured{withMark(newUnstructuredConfigMap("im-new", nil), "ture")},
@@ -180,6 +196,16 @@ var _ = Describe("The plan of an apply and a keep mark with a wrong value", func
 			Expect(got.Apply).To(BeEmpty(), "the Job is left as it is")
 			Expect(got.Replace).To(BeEmpty())
 			Expect(got.InvalidMarks).To(Equal([]apply.InvalidMark{invalidMark("Job", "im-job-left", "ture")}))
+		})
+
+		It("names no mark of one that is replaced, because the new Job has none", func() {
+			finished("im-job-by-hand")
+			markByHand(job("im-job-by-hand", "busybox:1"), "ture")
+
+			got := plan(false, job("im-job-by-hand", "busybox:2"))
+
+			Expect(got.Replace).To(HaveLen(1), "the wrong mark does not hold a changed task")
+			Expect(got.InvalidMarks).To(BeEmpty())
 		})
 
 		It("names the mark that the render brings to one that is replaced", func() {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -141,6 +142,8 @@ type preflight struct {
 	leave      bool
 	message    string
 	err        error
+	// annotations are those the object has after the apply.
+	annotations map[string]string
 }
 
 // Preflight judges every object of in.Resources before the first write. reader
@@ -196,7 +199,9 @@ func Preflight(ctx context.Context, reader client.Reader, c client.Client, in Pr
 			refused.Messages = append(refused.Messages, r.message)
 			refused.errs = append(refused.errs, r.err)
 		case r.leave:
+			plan.InvalidMarks = append(plan.InvalidMarks, invalidMarks(objectOf(in.Resources[i]), r.annotations)...)
 		default:
+			plan.InvalidMarks = append(plan.InvalidMarks, invalidMarks(objectOf(in.Resources[i]), r.annotations)...)
 			plan.inTurns = plan.inTurns || r.accepted
 			plan.Apply = append(plan.Apply, in.Resources[i])
 			plan.live = append(plan.live, r.live)
@@ -258,9 +263,13 @@ func judgeBeforeApply(
 		return noVerdict(obj, err)
 	}
 
-	err := dryRun(ctx, c, obj)
+	result.annotations = expectedAnnotations(result.live, obj)
+	applied, err := dryRun(ctx, c, obj)
 	switch {
-	case err == nil || exempt(err, around, obj):
+	case err == nil:
+		result.annotations = applied.GetAnnotations()
+		return result
+	case exempt(err, around, obj):
 		return result
 	case around.webhook && serverError(err):
 		result.accepted = true
@@ -280,10 +289,25 @@ func judgeBeforeApply(
 	return result
 }
 
-// dryRun sends obj as the server-side apply the real one would be.
-func dryRun(ctx context.Context, c client.Client, obj *unstructured.Unstructured) error {
-	return c.Patch(ctx, obj.DeepCopy(), client.Apply, //nolint:staticcheck // the apply Flux sends
+// expectedAnnotations returns the annotations obj has after the apply, as far
+// as they are known without the answer of a dry run: those of the cluster and
+// over them the rendered ones.
+func expectedAnnotations(live, obj *unstructured.Unstructured) map[string]string {
+	annotations := map[string]string{}
+	if live != nil {
+		maps.Copy(annotations, live.GetAnnotations())
+	}
+	maps.Copy(annotations, obj.GetAnnotations())
+	return annotations
+}
+
+// dryRun sends obj as the server-side apply the real one would be, and returns
+// the object as that apply would leave it.
+func dryRun(ctx context.Context, c client.Client, obj *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+	applied := obj.DeepCopy()
+	err := c.Patch(ctx, applied, client.Apply, //nolint:staticcheck // the apply Flux sends
 		client.FieldOwner(controllerFieldManager), client.ForceOwnership, client.DryRunAll)
+	return applied, err
 }
 
 // judgeNewJob asks, before the old Job is deleted, whether the cluster would
@@ -299,8 +323,10 @@ func judgeNewJob(
 	probe := obj.DeepCopy()
 	name := obj.GetName()
 	probe.SetName(strings.TrimRight(name[:min(len(name), longest-len(suffix))], "-.") + suffix)
-	result := preflight{live: live, replace: true}
-	err := dryRun(ctx, c, probe)
+	// The new Job is another object: a mark set by hand on the old one is
+	// gone with it.
+	result := preflight{live: live, replace: true, annotations: obj.GetAnnotations()}
+	_, err := dryRun(ctx, c, probe)
 	switch {
 	case err == nil || exempt(err, around, obj):
 		return result
@@ -363,7 +389,7 @@ func judgeChangedJob(
 	obj, live *unstructured.Unstructured,
 	err error,
 ) preflight {
-	result := preflight{live: live}
+	result := preflight{live: live, annotations: live.GetAnnotations()}
 	if unchanged, known := in.UnchangedTask(obj); known && unchanged {
 		result.leave = true
 		return result

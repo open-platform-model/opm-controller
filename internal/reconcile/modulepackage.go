@@ -999,6 +999,7 @@ func applyAndPruneModulePackage(
 		}
 		reportKeptClaims(params.EventRecorder, pkg, "Prune", pruneResult.Kept)
 		reportLeftBehind(ctx, params.Client, params.EventRecorder, pkg, "Prune", pruneResult.Left)
+		reportInvalidMarks(params.EventRecorder, pkg, "Prune", pruneResult.InvalidMarks)
 		outcome = pruneOutcome(pruneResult)
 	}
 

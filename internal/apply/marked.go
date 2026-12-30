@@ -3,17 +3,15 @@ package apply
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
 	"github.com/open-platform-model/library/opm/k8s/ownership"
-)
 
-// maxMarkValue bounds what a message repeats of a mark's value, in runes.
-const maxMarkValue = 40
+	"github.com/open-platform-model/opm-controller/internal/status"
+)
 
 // MarkedKeptError says that an apply left an object as it is where a forced
 // recreate would have deleted it: the object is marked with opmodel.dev/keep.
@@ -70,18 +68,20 @@ func markedKept(obj ownership.Object, cause error, versions ...map[string]string
 			kept = &MarkedKeptError{Object: obj, Cause: cause}
 		}
 		if value, invalid := ownership.InvalidKeep(annotations); invalid && kept.WrongValue == "" {
-			kept.WrongValue = quoteMark(value)
+			kept.WrongValue = status.QuoteMark(value)
 		}
 	}
 	return kept
 }
 
-// quoteMark quotes the value of a mark on one line and cuts a long one.
-func quoteMark(value string) string {
-	if runes := []rune(value); len(runes) > maxMarkValue {
-		value = string(runes[:maxMarkValue]) + "..."
+// invalidMarks returns the mark of obj when annotations give it a value that
+// is not allowed, and nothing otherwise. The library reads the mark.
+func invalidMarks(obj ownership.Object, annotations map[string]string) []InvalidMark {
+	value, invalid := ownership.InvalidKeep(annotations)
+	if !invalid {
+		return nil
 	}
-	return fmt.Sprintf("%q", strings.ToValidUTF8(value, "?"))
+	return []InvalidMark{{Object: obj, Value: value}}
 }
 
 // renderedMarksKey marks a context with the annotations of the rendered
