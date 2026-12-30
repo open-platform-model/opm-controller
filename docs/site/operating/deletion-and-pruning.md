@@ -44,6 +44,12 @@ Check against: cli/internal/cmd/instance/delete.go, cli/internal/kubernetes/dele
 
 Check against: opm-controller/internal/reconcile/moduleinstance.go, opm-controller/internal/reconcile/modulepackage.go, opm-controller/internal/apply/prune.go, opm-controller/openspec/specs/finalizer-and-deletion/spec.md, cli/internal/cmd/instance/delete.go -->
 
+### What decides whether the controller deletes
+
+`spec.prune` of the app, the annotation `opmodel.dev/prune` on its namespace and the parameter `--default-prune` of the controller decide together, and a "no" wins wherever it is set. When none of them says something, the controller deletes nothing. `status.prune` of each ModuleInstance and ModulePackage says which answer counts and what decided it. [Suspend or protect a namespace](/docs/operating/suspend-or-protect-a-namespace/) has the whole table. Where this page says that `spec.prune` is true or is not, it means that answer.
+
+<!-- Check against: opm-controller/internal/reconcile/prunedecision.go -->
+
 ### The controller waits until the deleted resources are gone
 
 When `spec.prune` is true, the controller deletes the resources of a deleted ModuleInstance or ModulePackage through one deletion plan, the same plan the CLI uses:
@@ -254,7 +260,7 @@ Check against: cli/internal/cmd/instance/delete.go, cli/internal/inventory/gates
 
 ## Common mistakes
 
-### Deleting a controller-managed instance keeps its resources unless spec.prune is true
+### Deleting a controller-managed instance keeps its resources unless something says to delete them
 
 <!-- Readers expect deleting the resource to delete everything it deployed. The finalizer runs, sees no prune, and removes only the ModuleInstance. `opm instance delete` says so ("left running (spec.prune is not set)"); `kubectl delete` says nothing.
 

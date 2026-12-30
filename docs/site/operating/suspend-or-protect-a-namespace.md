@@ -1,0 +1,146 @@
+---
+title: "Suspend or protect a namespace"
+description: "Hold every app of a namespace, or decide in one place whether their objects are deleted."
+type: how-to
+weight: 24
+---
+
+The controller reads two annotations from a Kubernetes Namespace. Each one does for all apps of the namespace what a field of the spec does for one app:
+
+| Annotation | `"true"` | `"false"` |
+| --- | --- | --- |
+| `opmodel.dev/suspend` | The controller changes nothing in the apps, as with `spec.suspend`. | The same as no annotation. |
+| `opmodel.dev/prune` | The objects of an app may be deleted, as with `spec.prune`. | The objects stay, also when an app has `spec.prune: true`. |
+
+An app is a `ModuleInstance` or a `ModulePackage`, and it belongs to the namespace that holds it. The annotations count for an app that you add later too. Only people and Git write them; OPM only reads them.
+
+## Before you begin
+
+- Controller 1.7.0 or newer, with the custom resource definitions and the role of the same release. `opm controller install` brings all three. Controller 1.6.0 and older ignore both annotations.
+- `opm` 1.7.0 or newer for everyone who deletes apps. `opm` 1.6.0 and older do not know the annotation `opmodel.dev/prune` and the default of the controller. Before a delete they can say that the objects stay, and the controller then deletes them.
+- The right to change the Namespace. Whoever has it can suspend all apps in the namespace, and can let their objects be deleted.
+
+## Suspend a namespace
+
+1. Set the annotation.
+
+   ```sh
+   kubectl annotate namespace shop --overwrite opmodel.dev/suspend=true
+   ```
+
+   The controller begins no new apply for the apps in `shop`. An apply that runs already is finished.
+
+2. Check that each app says so.
+
+   ```sh
+   kubectl get moduleinstances,modulepackages -n shop -o wide
+   ```
+
+   `Ready` is `False` with the reason `Suspended`, and the message names the cause:
+
+   ```text
+   Reconciliation is suspended by the annotation opmodel.dev/suspend on the namespace shop
+   ```
+
+3. Take the annotation off when you are done.
+
+   ```sh
+   kubectl annotate namespace shop opmodel.dev/suspend-
+   ```
+
+   The apps go on by themselves. An app with `spec.suspend: true` stays suspended. With many apps this takes a while, because the controller renders one app at a time unless `--max-concurrent-renders` says otherwise.
+
+What stays possible in a suspended namespace:
+
+- **You can delete an app.** The controller finishes the delete.
+- **You can change an app.** The controller applies the change when the annotation is gone. `opm instance apply` writes the change, warns, waits, and then exits with code 1, because nothing was applied.
+- **The CLI applies its own apps.** An app with `spec.owner: cli` is not the controller's. `opm` names the annotation and goes on.
+
+`spec.suspend: false` does not take one app out of a suspended namespace.
+
+## Decide whether objects are deleted
+
+The question comes up twice: when you delete an app, and when a new version of an app no longer has an object.
+
+To keep the objects of every app in a namespace:
+
+```sh
+kubectl annotate namespace shop --overwrite opmodel.dev/prune=false
+```
+
+To let the controller delete them, for every app that does not set `spec.prune` itself:
+
+```sh
+kubectl annotate namespace shop --overwrite opmodel.dev/prune=true
+```
+
+You can also change the default of the whole cluster. The controller has the parameter `--default-prune`, which counts when neither the app nor its namespace says something. Write a values file and install the controller again:
+
+```cue
+// controller-values.cue
+values: extraArgs: ["--default-prune"]
+```
+
+```sh
+opm controller install -f controller-values.cue
+```
+
+A "no" wins, wherever it is set:
+
+| `spec.prune` of the app | `opmodel.dev/prune` | `--default-prune` | Are the objects deleted? |
+| --- | --- | --- | --- |
+| `false` | any | any | No |
+| any | `"false"` | any | No |
+| `true` | `"true"` or not set | any | Yes |
+| not set | `"true"` | any | Yes |
+| not set | not set | set | Yes |
+| not set | not set | not set | No |
+
+Three rules stay above this table. PersistentVolumeClaims also need `spec.dataPolicy: Delete`. Namespaces and CustomResourceDefinitions are never deleted. An object that another app holds is left alone.
+
+Each app reports the answer, and what decided it:
+
+```sh
+kubectl get moduleinstance web -n shop -o jsonpath='{.status.prune}'
+```
+
+```text
+{"from":"Namespace","value":false}
+```
+
+`from` is `Spec`, `Namespace` or `Default`. This is a report. Before the controller deletes something, it reads the annotation again. When it cannot read it, it deletes nothing and tries again.
+
+A change of the annotation or of the default deletes nothing by itself. Objects that a past version left behind stay, because the controller no longer tracks them.
+
+You can still stop a delete that is running. Set the annotation to `"false"`, and the controller sends no more deletes and lets the app go. What it deleted before is gone.
+
+## A value that is not allowed
+
+Only `"true"` and `"false"` are allowed, in small letters. Kubernetes accepts any text in an annotation, so a typing error is stored. Until you correct it, the careful side counts: `opmodel.dev/suspend: ture` suspends, and `opmodel.dev/prune: yes` keeps the objects. Each app of the namespace gets a `Warning` event with the reason `InvalidNamespaceMark`, and says it in its status:
+
+```text
+The value "ture" of the annotation opmodel.dev/suspend on the namespace shop is not allowed: set "true" or "false". Until then it suspends
+```
+
+## Cases that surprise
+
+- **An app that installs into another namespace.** The namespace that holds the app counts, not the one that gets the objects. A `ModulePackage` in `flux-system` that installs into `shop` follows the annotations of `flux-system`. An annotation on `shop` does not reach it.
+- **A module that renders its own Namespace.** When it writes `opmodel.dev/suspend: "true"` there and the app is in that namespace, the app suspends itself. Take the annotation off by hand, and out of the module.
+- **The CLI's own apps.** For an app with `spec.owner: cli`, `opm instance delete` and `opm instance apply` delete what they always deleted. When `opmodel.dev/prune` keeps the objects, they warn first.
+- **A user who may not read the Namespace** gets no warning from `opm`.
+
+## Before you go back to an older controller
+
+Controller 1.6.0 ignores the annotations. Apps that only an annotation suspends start again, and an annotation no longer protects anything. Do this first:
+
+1. Set `spec.suspend: true` on each app that the namespace suspends.
+2. Set `spec.prune: false` on each app whose objects the annotation keeps.
+3. Take `--default-prune` out of the values of the controller. An older controller does not start with it.
+
+## Related
+
+- [Deletion and pruning](/docs/operating/deletion-and-pruning/) explains what a delete removes and what it leaves.
+- [Delete an instance safely](/docs/operating/delete-an-instance-safely/) has the steps of one delete.
+- [Controller conditions](/docs/diagnostics/controller-conditions/) lists each condition and event.
+
+<!-- Check against: opm-controller/internal/reconcile/suspension.go, opm-controller/internal/reconcile/prunedecision.go, opm-controller/api/v1alpha1/common_types.go, cli/internal/inventory/pruneanswer.go, library/opm/k8s/labels/namespace.go -->
