@@ -17,6 +17,9 @@ limitations under the License.
 package apply_test
 
 import (
+	"context"
+	"errors"
+
 	fluxssa "github.com/fluxcd/pkg/ssa"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -24,6 +27,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/open-platform-model/opm-controller/internal/apply"
 )
@@ -137,6 +142,88 @@ var _ = Describe("DetectDrift", func() {
 			Expect(result.Drifted).To(BeTrue())
 			Expect(result.Resources).To(HaveLen(1))
 			Expect(result.Resources[0].Name).To(Equal("drift-mixed-changed"))
+		})
+	})
+
+	Context("When the dry run is refused for a list entry that the render does not have", func() {
+		install := func(objects ...*unstructured.Unstructured) {
+			GinkgoHelper()
+			DeferCleanup(func() {
+				for _, o := range objects {
+					Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, o.DeepCopy()))).To(Succeed())
+				}
+			})
+			_, err := applying{client: k8sClient}.run(objects...)
+			Expect(err).NotTo(HaveOccurred())
+		}
+		detect := func(c client.Client, objects ...*unstructured.Unstructured) (*apply.DriftResult, error) {
+			return apply.DetectDrift(ctx, apply.NewResourceManager(c, "opm-controller"), objects)
+		}
+
+		for _, manager := range []string{kubectlEdit, otherProgram} {
+			It("should report the Deployment and change nothing: "+manager, func() {
+				name := "drift-port-" + manager
+				install(webWorkload(name, 80))
+				changePortBy(manager, webWorkload(name, 80), 8080)
+				before := liveWorkload(name)
+				requests := newApplyRequests()
+
+				result, err := detect(requests, webWorkload(name, 80))
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(result.Drifted).To(BeTrue())
+				Expect(result.Resources).To(Equal([]apply.DriftedResource{
+					{Group: "apps", Kind: deploymentKind, Namespace: "default", Name: name},
+				}))
+				Expect(requests.takeovers).To(BeEmpty())
+				Expect(requests.writes).To(BeZero())
+				after := liveWorkload(name)
+				Expect(after.ResourceVersion).To(Equal(before.ResourceVersion))
+				Expect(after.ManagedFields).To(Equal(before.ManagedFields))
+			})
+		}
+
+		It("should report a Service with a fixed node port, refused with an internal error", func() {
+			const name, nodePort = "drift-nodeport", 30191
+			install(webService(name, 80, nodePort))
+			changePortBy(kubectlEdit, webService(name, 80, nodePort), 8080)
+
+			result, err := detect(k8sClient, webService(name, 80, nodePort))
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.Drifted).To(BeTrue())
+			Expect(result.Names()).To(Equal([]string{"Service default/" + name}))
+			Expect(servicePortsOf(name)).To(Equal([]string{"http=8080"}))
+		})
+
+		It("should fail as before when the render itself is refused", func() {
+			const name = "drift-mistake"
+			install(webWorkload(name, 80))
+			changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
+
+			_, err := detect(k8sClient, workload(name, `{"containers":[{"name":"web","image":"nginx:1",
+				"ports":[{"name":"http","containerPort":80},{"name":"http","containerPort":81}]}]}`))
+
+			Expect(err).To(MatchError(ContainSubstring("Duplicate value")))
+		})
+
+		It("should fail with the refusal when the object cannot be read after it", func() {
+			const name = "drift-unread"
+			install(webWorkload(name, 80))
+			changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
+			requests := newApplyRequests()
+			unreadable := interceptor.NewClient(requests, interceptor.Funcs{Get: func(
+				ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption,
+			) error {
+				if requests.dryRuns > 0 {
+					return errors.New("the read got no answer")
+				}
+				return c.Get(ctx, key, obj, opts...)
+			}})
+
+			_, err := detect(unreadable, webWorkload(name, 80))
+
+			Expect(err).To(MatchError(ContainSubstring("Duplicate value")))
 		})
 	})
 })

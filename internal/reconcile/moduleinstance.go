@@ -765,6 +765,9 @@ func ReconcileModuleInstance(
 		inventory:  previousEntries, takenIn: guard.takenIn,
 		rendered: converted.tasks, recorded: mi.Status.Tasks,
 		sameRender: converted.digest == mi.Status.LastAppliedRenderDigest,
+		ownsIdentity: func(ctx context.Context) error {
+			return checkIdentity(ctx, managerReader(params.APIReader, params.Client), instanceRecord(&mi), identities.InstanceUUID)
+		},
 	}
 	applyResult, err := applyInstance(ctx, patcher, &mi, identities, record, managerReader(params.APIReader, params.Client), judged, applyRM, applyList,
 		apply.ApplyOptions{Force: forcesConflicts(mi.Spec.Rollout), DeleteData: mi.Spec.DataPolicy.DeletesClaims(), TakenIn: guard.pins})

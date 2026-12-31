@@ -914,6 +914,9 @@ func applyAndPruneModulePackage(
 		inventory:  previousEntries, takenIn: guard.takenIn,
 		rendered: converted.tasks, recorded: pkg.Status.Tasks,
 		sameRender: converted.digest == pkg.Status.LastAppliedRenderDigest,
+		ownsIdentity: func(ctx context.Context) error {
+			return checkIdentity(ctx, managerReader(params.APIReader, params.Client), packageRecord(pkg), identities.InstanceUUID)
+		},
 	}
 	options := apply.ApplyOptions{
 		Force:      forcesConflicts(pkg.Spec.Rollout),
@@ -921,7 +924,7 @@ func applyAndPruneModulePackage(
 		TakenIn:    guard.pins,
 	}
 	plan, err := judged.preflight(ctx, applyRM, resources, options)
-	if err != nil {
+	if _, duplicate := isDuplicateOwner(err); err != nil && !duplicate {
 		phases.applyRan, phases.applyFailed = true, true
 		if refusal, ok := errors.AsType[*apply.DiskRefusalError](err); ok {
 			msg := reportDiskRefusal(params.EventRecorder, pkg, refusal, conditionsAtStart)
@@ -933,13 +936,15 @@ func applyAndPruneModulePackage(
 		return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}
 	}
 
-	err = claimIdentity(ctx, managerReader(params.APIReader, params.Client), packageRecord(pkg), identities.InstanceUUID,
-		func() error {
-			recorded := recordApply(&pkg.Status.Inventory, &pkg.Status.ApplyStartedAt,
-				withoutEntries(written, guard.takenIn), !restoring)
-			return identities.store(&pkg.Status.InstanceUUID, &pkg.Status.PreviousInstanceUUID, recorded,
-				func() error { return patchModulePackageIdentityStatus(ctx, patcher, pkg) })
-		})
+	if err == nil {
+		err = claimIdentity(ctx, managerReader(params.APIReader, params.Client), packageRecord(pkg), identities.InstanceUUID,
+			func() error {
+				recorded := recordApply(&pkg.Status.Inventory, &pkg.Status.ApplyStartedAt,
+					withoutEntries(written, guard.takenIn), !restoring)
+				return identities.store(&pkg.Status.InstanceUUID, &pkg.Status.PreviousInstanceUUID, recorded,
+					func() error { return patchModulePackageIdentityStatus(ctx, patcher, pkg) })
+			})
+	}
 	if err != nil {
 		reason, msg := status.ApplyFailedReason, err.Error()
 		if note, duplicate := isDuplicateOwner(err); duplicate {

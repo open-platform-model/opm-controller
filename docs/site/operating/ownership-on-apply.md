@@ -75,6 +75,13 @@ Before its first write the controller checks that no StatefulSet would start on 
 
 No answer stops the apply too, with one exception. An app that brings a webhook (a webhook configuration, an `APIService`, or a definition with a conversion webhook) must be able to repair it. For such an app a server error does not stop the apply: the controller applies one object after the other, and what the broken webhook judges fails as before.
 
+A port that somebody changed with `kubectl` does not stop the apply. Kubernetes keeps a list entry as long as one program holds it. So after `kubectl edit` changed port 80 to 8080 and the module sets 9090, Kubernetes finds two ports of one name and refuses. The controller then takes over the entry that is in the way, asks again and applies. The same holds for a variable, the source of a volume, a mount and the kind of a probe:
+
+- It takes only what Kubernetes refuses the apply for, and only from `kubectl` or the CLI. What else was changed by hand stays.
+- It takes nothing when another object of the apply is refused, or when a right is missing. An app that brings its own roles is the exception, because the apply itself may bring the missing right.
+- An event with the reason `FieldsTakenBack` names each object, field and program. A very long one ends with the number of the others, and the log of the controller has them all.
+- When another program holds the entry, or a detail in it such as the host port of a port, the object is refused, and the message names the program and the field. To give the entry to OPM, use `kubectl edit` once: change the number of a port to any other, or set a variable, a volume, a mount or a probe back to what the module has. The next try takes it, within about 5 minutes. With `spec.rollout.forceConflicts: true`, the controller deletes such an object and creates it again. Only a Service with a fixed node port stays refused.
+
 Then it does what an apply cannot do by itself:
 
 - It removes from a Secret the keys that the module wrote with `stringData` and no longer renders. An event with the reason `SecretKeysRemoved` names the keys.

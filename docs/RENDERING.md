@@ -308,7 +308,9 @@ and nothing is written.
 
 The controller does not send the dry-run as itself when the ServiceAccount
 fails. A dry-run that fails for another reason (a timeout, a server error)
-adds one to the counter and leaves `Drifted` as it was. The first drift
+adds one to the counter and leaves `Drifted` as it was. A refusal for a list
+entry that another program holds, such as a port changed with `kubectl`, is no
+failure: the object counts as drifted. The first drift
 detection that succeeds replaces `Unknown` with its verdict.
 
 ### A missing object is created again
