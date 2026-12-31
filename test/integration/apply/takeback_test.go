@@ -392,6 +392,27 @@ var _ = Describe("A list entry in the way of an apply", func() {
 			})
 		}
 
+		It("goes from two ports of a Service in one go, when only one of them has a fixed node port", func() {
+			const name = "tb-two-ports"
+			service := func(http, metrics int) *unstructured.Unstructured {
+				return objectFrom(`{"apiVersion":"v1","kind":"Service","metadata":{"name":%q,"namespace":"default"},
+					"spec":{"type":"NodePort","selector":{"app":"shop"},"ports":[
+					{"name":"http","port":%d,"nodePort":30186},{"name":"metrics","port":%d}]}}`, name, http, metrics)
+			}
+			install(service(80, 90))
+			changeBy(kubectlEdit, service(80, 90), `[{"op":"replace","path":"/spec/ports/0/port","value":8080},
+				{"op":"replace","path":"/spec/ports/1/port","value":8090}]`)
+
+			taken, err := applying{client: requests}.run(service(9080, 9090))
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(takenFields(taken)).To(ConsistOf(
+				"Service default/"+name+": "+servicePortField(8080)+" from "+kubectlEdit,
+				"Service default/"+name+": "+servicePortField(8090)+" from "+kubectlEdit))
+			Expect(requests.takeovers).To(HaveLen(1), "one takeover for both")
+			Expect(servicePortsOf(name)).To(ConsistOf("http=9080", "metrics=9090"))
+		})
+
 		DescribeTable("goes from the pods of a Deployment",
 			func(name, first, patch, next string, holds func(corev1.PodSpec)) {
 				install(workload(name, first))
