@@ -267,7 +267,7 @@ These versions need a look before you upgrade. Every version that is not listed 
 
 **Check the ports that you changed with `kubectl` on purpose.** Put each of them into the values of the instance before you upgrade.
 
-**`spec.rollout.forceConflicts` deletes less.** Such an object was deleted and created again. Now it is updated. When a program other than `kubectl` or `opm` holds the port, it is still deleted and created again. A Service with a fixed node port is refused then, as before.
+**`spec.rollout.forceConflicts` deletes less.** Such an object was deleted and created again. Now it is updated. When a program other than `kubectl` or `opm` holds the port or a detail of it, it is still deleted and created again. A Service with a fixed node port is refused then, as before.
 
 **`Drifted` names an app whose port was changed by hand.** Before, one such object ended the check of the whole app, and a deleted object of the app did not come back. Now the check goes on, and the deleted object is created again.
 

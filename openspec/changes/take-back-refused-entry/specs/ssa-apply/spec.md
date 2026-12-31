@@ -64,11 +64,15 @@ When one object of the apply stays refused, gets no answer, or may not be writte
 - **THEN** the ownership of the Deployment is as before, and the reason is `ClaimConflict`
 
 ### Requirement: A refusal names the other program that owns the entry
-When a program other than `kubectl` and OPM owns the entry in the way, the refusal MUST stay, and its message MUST name the program and the field. That holds also for an internal error; in a render that brings a webhook such an object fails alone, and the others are applied. The field MUST have the form in which Kubernetes prints it in a conflict. With `spec.rollout.forceConflicts` an object that the API server refuses as invalid is deleted and created again, as for every other such refusal.
+When a program other than `kubectl` and OPM owns the entry in the way, or a field in it, the refusal MUST stay, and its message MUST name the program and the field. That holds also for an internal error; in a render that brings a webhook such an object fails alone, and the others are applied. The field MUST have the form in which Kubernetes prints it in a conflict. With `spec.rollout.forceConflicts` an object that the API server refuses as invalid is deleted and created again, as for every other such refusal.
 
 #### Scenario: Another program holds the port
 - **WHEN** `some-ui` owns port 8080 with the name `http`, and the render has 9090
 - **THEN** the apply is refused, no object is written, and the message names `some-ui` and `.spec.template.spec.containers[name="web"].ports[containerPort=8080,protocol="TCP"]`
+
+#### Scenario: Another program holds a detail of the port
+- **WHEN** `kubectl` changed the port to 8080, and `some-ui` then set a host port on it
+- **THEN** nothing is taken over, the apply is refused, and the message names `some-ui` and the port
 
 #### Scenario: Another program holds a fixed node port
 - **WHEN** `some-ui` owns the port of a Service whose render fixes the node port
@@ -80,7 +84,7 @@ When a program other than `kubectl` and OPM owns the entry in the way, the refus
 
 #### Scenario: Another program and force
 - **GIVEN** `spec.rollout.forceConflicts` is true
-- **WHEN** `some-ui` owns the port of a Deployment
+- **WHEN** `some-ui` owns the port of a Deployment, or only a host port on it
 - **THEN** the Deployment is deleted and created again
 
 ### Requirement: A takeover holds only for the object that was read
