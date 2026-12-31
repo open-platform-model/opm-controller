@@ -234,7 +234,7 @@ func takeoverStored(ctx context.Context, reader client.Reader, before *unstructu
 func appliedFields(obj *unstructured.Unstructured) string {
 	for _, m := range obj.GetManagedFields() {
 		if m.Manager == controllerFieldManager && m.Operation == metav1.ManagedFieldsOperationApply && m.FieldsV1 != nil {
-			return string(m.FieldsV1.Raw)
+			return m.FieldsV1.GetRawString()
 		}
 	}
 	return ""

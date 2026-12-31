@@ -445,6 +445,26 @@ var _ = Describe("An apply that takes back what kubectl changed", func() {
 				Expect(rec.withReason(status.FieldsTakenBackReason)).To(BeEmpty())
 			})
 
+			It("takes nothing when another object owns the instance", func() {
+				name := "tbr-owned-" + kind.short
+				remove(&appsv1.Deployment{ObjectMeta: at(name)})
+				first := kind.new(name, direct(), rec)
+				install(first, portedDeployment(name, 80))
+				editPort(deploymentNamed(name))
+				before := deploymentNamed(name)
+
+				second := kind.new(name+"-two", direct(), rec)
+				second.reconcile(rendered(portedDeployment(name, 9090)))
+
+				Expect(second.ready().Reason).To(Equal(status.DuplicateOwnerReason))
+				_, startedAt := second.state()
+				Expect(startedAt).To(BeNil(), "no apply is recorded")
+				after := deploymentNamed(name)
+				Expect(after.ResourceVersion).To(Equal(before.ResourceVersion))
+				Expect(after.ManagedFields).To(Equal(before.ManagedFields))
+				Expect(rec.withReason(status.FieldsTakenBackReason)).To(BeEmpty())
+			})
+
 			It("takes back the port of a Deployment that the app takes in, under force, and keeps its UID", func() {
 				name := "tbr-adopt-" + kind.short
 				remove(&appsv1.Deployment{ObjectMeta: at(name)})

@@ -42,7 +42,7 @@ When the API server refuses objects of an apply before the first write, and each
 - **THEN** the Deployment keeps its UID
 
 ### Requirement: Nothing is taken over when the apply stops
-When one object of the apply stays refused, gets no answer, or may not be written with the rights of the identity that applies, the controller MUST take over nothing and MUST write no object. That holds also for a claim or a taken-in object that only `spec.rollout.forceConflicts` would delete. In a render that holds RBAC objects a missing right stops nothing, but the denial of a policy MUST. The message MUST name every refused object and the missing right.
+When one object of the apply stays refused, gets no answer, or may not be written with the rights of the identity that applies, the controller MUST take over nothing and MUST write no object. So it is for a claim or a taken-in object that only `spec.rollout.forceConflicts` would delete, and for an instance that another object owns. In a render that holds RBAC objects a missing right stops nothing, but the denial of a policy MUST. The message MUST name every refused object and the missing right.
 
 #### Scenario: A mistake in another object
 - **WHEN** the port of a Deployment can be taken over, and a Service of the same render is invalid
@@ -66,6 +66,11 @@ When one object of the apply stays refused, gets no answer, or may not be writte
 #### Scenario: Another program holds a Service of a render that brings a webhook
 - **WHEN** the port of the Deployment can be taken over, and `some-ui` owns the port of a Service with a fixed node port
 - **THEN** the ownership of the Deployment is as before, no object is written, and the message names `some-ui`
+
+#### Scenario: Another object owns the instance
+- **GIVEN** two ModuleInstances of one identity, of which the first has applied
+- **WHEN** the second renders a port that can be taken over
+- **THEN** the ownership of the Deployment is as before, the second gets the reason `DuplicateOwner` and no `FieldsTakenBack` event
 
 #### Scenario: A claim that force may not delete
 - **GIVEN** `spec.rollout.forceConflicts` is true and `spec.dataPolicy` is not Delete
