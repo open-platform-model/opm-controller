@@ -55,7 +55,7 @@ The `prune` counter MUST be incremented when Phase 6 fails and reset when it suc
 - **THEN** `status.failureCounters.prune` becomes 1
 
 ### Requirement: Drift counter tracks detection failures
-The `drift` counter MUST be incremented when the drift detection API call fails and reset when it succeeds.
+The `drift` counter MUST be incremented when the drift detection API call fails and reset when it succeeds. A dry run that is refused for a list entry of another program is drift and no failure (`drift-detection`).
 
 #### Scenario: Drift detection failure increments drift counter
 - **GIVEN** a ModuleRelease with `status.failureCounters.drift=0`
