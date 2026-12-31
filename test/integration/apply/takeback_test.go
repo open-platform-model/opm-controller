@@ -443,6 +443,16 @@ var _ = Describe("A list entry in the way of an apply", func() {
 					Expect(pods.Volumes[0].EmptyDir).To(BeNil())
 					Expect(pods.Volumes[0].PersistentVolumeClaim).NotTo(BeNil())
 				}),
+			Entry("a volume that was moved to a claim", "tb-claim",
+				`{"containers":[{"name":"web","image":"nginx:1"}],"volumes":[{"name":"data","emptyDir":{}}]}`,
+				`[{"op":"replace","path":"/spec/template/spec/volumes/0",
+					"value":{"name":"data","persistentVolumeClaim":{"claimName":"data"}}}]`,
+				`{"containers":[{"name":"web","image":"nginx:1"}],"volumes":[{"name":"data","emptyDir":{}}]}`,
+				func(pods corev1.PodSpec) {
+					Expect(pods.Volumes).To(HaveLen(1))
+					Expect(pods.Volumes[0].EmptyDir).NotTo(BeNil())
+					Expect(pods.Volumes[0].PersistentVolumeClaim).To(BeNil())
+				}),
 			Entry("another path of a mount whose volume the render dropped", "tb-mount",
 				`{"containers":[{"name":"web","image":"nginx:1","volumeMounts":[{"name":"data","mountPath":"/data"}]}],
 					"volumes":[{"name":"data","emptyDir":{}}]}`,
@@ -952,9 +962,9 @@ var _ = Describe("A list entry in the way of an apply", func() {
 	})
 
 	Describe("when the answer to the takeover is lost", func() {
-		// lossy stores each takeover and answers it with answer. After that it
-		// reads nothing more when blind is true.
-		lossy := func(answer error, blind bool) client.Client {
+		// lossy stores each takeover, runs then and answers with answer. After
+		// that it reads nothing more when blind is true.
+		lossy := func(answer error, blind bool, then func()) client.Client {
 			GinkgoHelper()
 			inner, err := client.NewWithWatch(cfg, client.Options{})
 			Expect(err).NotTo(HaveOccurred())
@@ -967,6 +977,7 @@ var _ = Describe("A list entry in the way of an apply", func() {
 						return err
 					}
 					lost = true
+					then()
 					return answer
 				},
 				Get: func(
@@ -991,7 +1002,7 @@ var _ = Describe("A list entry in the way of an apply", func() {
 				install(webWorkload(name, 80))
 				changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
 
-				taken, err := applying{client: lossy(answer, false)}.run(webWorkload(name, 9090))
+				taken, err := applying{client: lossy(answer, false, func() {})}.run(webWorkload(name, 9090))
 
 				Expect(err).NotTo(HaveOccurred())
 				Expect(takenFields(taken)).To(ConsistOf(
@@ -1000,12 +1011,30 @@ var _ = Describe("A list entry in the way of an apply", func() {
 			})
 		}
 
+		It("tells what went also when kubectl changed something else in between", func() {
+			const name = "tb-lost-image"
+			install(webWorkload(name, 80))
+			changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
+			conflict := apierrors.NewConflict(schema.GroupResource{Group: "apps", Resource: "deployments"}, name,
+				errors.New("modified"))
+
+			taken, err := applying{client: lossy(conflict, false, func() {
+				changeBy("kubectl-set", webWorkload(name, 80),
+					`[{"op":"replace","path":"/spec/template/spec/containers/0/image","value":"nginx:2"}]`)
+			})}.run(webWorkload(name, 9090))
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(takenFields(taken)).To(ConsistOf(
+				"Deployment default/" + name + ": " + containerPortField(8080) + " from " + kubectlEdit))
+			Expect(portsOf(name)).To(ConsistOf("http=9090"))
+		})
+
 		It("is named by the error when the object cannot be read either", func() {
 			const name = "tb-lost-blind"
 			install(webWorkload(name, 80))
 			changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
 
-			_, err := applying{client: lossy(errors.New("client connection lost"), true)}.run(webWorkload(name, 9090))
+			_, err := applying{client: lossy(errors.New("client connection lost"), true, func() {})}.run(webWorkload(name, 9090))
 
 			Expect(errors.As(err, new(*apply.UnansweredError))).To(BeTrue(), "error: %v", err)
 			Expect(err.Error()).To(ContainSubstring("Deployment default/" + name))
