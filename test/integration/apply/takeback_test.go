@@ -629,6 +629,45 @@ var _ = Describe("A list entry in the way of an apply", func() {
 			Expect(taken).To(BeEmpty())
 			expectUntouched(before)
 		})
+
+		It("over a policy that denies a new object of an app that brings roles", func() {
+			const name = "tb-policy"
+			before := edited(name)
+			requests.answer = func(obj client.Object) error {
+				if obj.GetObjectKind().GroupVersionKind().Kind != serviceKind {
+					return nil
+				}
+				return apierrors.NewForbidden(schema.GroupResource{Resource: "services"}, name,
+					errors.New("ValidatingAdmissionPolicy 'no-services' with binding 'all' denied request: not here"))
+			}
+			role := objectFrom(`{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"Role",
+				"metadata":{"name":%q,"namespace":"default"},"rules":[]}`, name)
+
+			taken, err := applying{client: requests}.run(webWorkload(name, 9090), webService(name, 80, 0), role)
+
+			Expect(errors.As(err, new(*apply.RefusedError))).To(BeTrue(), "error: %v", err)
+			Expect(err.Error()).To(ContainSubstring("not here"))
+			Expect(err.Error()).To(ContainSubstring("Deployment default/" + name))
+			Expect(taken).To(BeEmpty())
+			expectUntouched(before)
+		})
+
+		It("over a Service that another program holds, in an app that brings a webhook", func() {
+			const name = "tb-webhook-held"
+			install(webService(name, 80, 30187))
+			changePortBy(otherProgram, webService(name, 80, 30187), 8081)
+			before := edited(name)
+			webhook := objectFrom(`{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingWebhookConfiguration",
+				"metadata":{"name":"tb-webhook-held"}}`)
+
+			taken, err := applying{client: requests, besides: []*unstructured.Unstructured{webhook}}.run(
+				webWorkload(name, 9090), webService(name, 9090, 30187))
+
+			Expect(errors.As(err, new(*apply.RefusedError))).To(BeTrue(), "error: %v", err)
+			Expect(err.Error()).To(ContainSubstring("(some-ui holds " + servicePortField(8081)))
+			Expect(taken).To(BeEmpty())
+			expectUntouched(before)
+		})
 	})
 
 	Describe("that another program holds", func() {
@@ -912,31 +951,71 @@ var _ = Describe("A list entry in the way of an apply", func() {
 		Expect(requests.writes).To(BeZero())
 	})
 
-	It("is named by the error when the answer to the takeover is lost", func() {
-		const name = "tb-lost"
-		install(webWorkload(name, 80))
-		changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
-		inner, err := client.NewWithWatch(cfg, client.Options{})
-		Expect(err).NotTo(HaveOccurred())
-		lossy := interceptor.NewClient(inner, interceptor.Funcs{Patch: func(
-			ctx context.Context, c client.WithWatch, obj client.Object, p client.Patch, opts ...client.PatchOption,
-		) error {
-			if err := c.Patch(ctx, obj, p, opts...); err != nil || !isTakeover(obj, p) {
-				return err
-			}
-			return errors.New("client connection lost")
-		}})
+	Describe("when the answer to the takeover is lost", func() {
+		// lossy stores each takeover and answers it with answer. After that it
+		// reads nothing more when blind is true.
+		lossy := func(answer error, blind bool) client.Client {
+			GinkgoHelper()
+			inner, err := client.NewWithWatch(cfg, client.Options{})
+			Expect(err).NotTo(HaveOccurred())
+			lost := false
+			return interceptor.NewClient(inner, interceptor.Funcs{
+				Patch: func(
+					ctx context.Context, c client.WithWatch, obj client.Object, p client.Patch, opts ...client.PatchOption,
+				) error {
+					if err := c.Patch(ctx, obj, p, opts...); err != nil || !isTakeover(obj, p) {
+						return err
+					}
+					lost = true
+					return answer
+				},
+				Get: func(
+					ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption,
+				) error {
+					if lost && blind {
+						return errors.New("client connection lost")
+					}
+					return c.Get(ctx, key, obj, opts...)
+				},
+			})
+		}
 
-		_, err = applying{client: lossy}.run(webWorkload(name, 9090))
+		for i, answer := range []error{
+			errors.New("client connection lost"),
+			apierrors.NewInternalError(errors.New("the store is away")),
+			// What a client gets that sends the request a second time.
+			apierrors.NewConflict(schema.GroupResource{Group: "apps", Resource: "deployments"}, "x", errors.New("modified")),
+		} {
+			It("goes on when the object says that it was stored, and tells what went: "+answer.Error(), func() {
+				name := fmt.Sprintf("tb-lost-%d", i)
+				install(webWorkload(name, 80))
+				changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
 
-		Expect(errors.As(err, new(*apply.UnansweredError))).To(BeTrue(), "error: %v", err)
-		Expect(err.Error()).To(ContainSubstring("Deployment default/" + name))
-		Expect(err.Error()).To(ContainSubstring(containerPortField(8080) + " from " + kubectlEdit))
+				taken, err := applying{client: lossy(answer, false)}.run(webWorkload(name, 9090))
 
-		By("the next try goes through")
-		_, err = applying{client: k8sClient}.run(webWorkload(name, 9090))
-		Expect(err).NotTo(HaveOccurred())
-		Expect(portsOf(name)).To(ConsistOf("http=9090"))
+				Expect(err).NotTo(HaveOccurred())
+				Expect(takenFields(taken)).To(ConsistOf(
+					"Deployment default/" + name + ": " + containerPortField(8080) + " from " + kubectlEdit))
+				Expect(portsOf(name)).To(ConsistOf("http=9090"))
+			})
+		}
+
+		It("is named by the error when the object cannot be read either", func() {
+			const name = "tb-lost-blind"
+			install(webWorkload(name, 80))
+			changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
+
+			_, err := applying{client: lossy(errors.New("client connection lost"), true)}.run(webWorkload(name, 9090))
+
+			Expect(errors.As(err, new(*apply.UnansweredError))).To(BeTrue(), "error: %v", err)
+			Expect(err.Error()).To(ContainSubstring("Deployment default/" + name))
+			Expect(err.Error()).To(ContainSubstring(containerPortField(8080) + " from " + kubectlEdit))
+
+			By("the next try goes through")
+			_, err = applying{client: k8sClient}.run(webWorkload(name, 9090))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(portsOf(name)).To(ConsistOf("http=9090"))
+		})
 	})
 
 	It("fails only its Service when another program holds it in a render that brings a webhook", func() {

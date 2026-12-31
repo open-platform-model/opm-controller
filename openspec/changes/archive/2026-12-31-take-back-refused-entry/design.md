@@ -25,7 +25,7 @@
 ### A missing right
 
 **Context**: a render with RBAC objects passes a dry run that is Forbidden, because the apply itself may grant the right.
-**Decision**: that stays so when another object needs a takeover. After its own takeover an object that is Forbidden MUST stop the apply.
+**Decision**: that stays so when another object needs a takeover, but only for a missing right. The denial of a policy, a webhook or a quota has the same status, and it MUST stop the apply before anything is taken. The text of the answer tells them apart, and one that is not known counts as a denial. After its own takeover an object that is Forbidden MUST stop the apply.
 **Rationale**: to stop would leave the app stuck for good, because the ClusterRole that grants the right is never written, and with `forceConflicts` such an apply goes through today. The takeover itself needs the right to write the object, so a refusal after it is a policy and no right that the apply could bring.
 
 ### One event
@@ -37,6 +37,11 @@
 
 **Decision**: a takeover that was begun is finished with a time limit of its own, and no further one is begun.
 **Rationale**: a request that was cut off may be stored all the same, and nothing would name it.
+
+### An answer that is lost
+
+**Decision**: the controller reads the object again. When its own entry holds what the takeover set, the takeover is stored: the apply goes on and the event names it. A conflict is looked at in the same way, because a client that sends the request a second time gets a conflict with its own write.
+**Rationale**: the next apply finds nothing to take and would replace the value without a word. Only when the read fails too, or does not show the takeover, the error has to name it.
 
 ### Force after a takeover
 
