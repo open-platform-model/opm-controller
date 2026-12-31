@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.1](https://github.com/open-platform-model/opm-controller/compare/v1.6.0...v1.6.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **apply:** take back a list entry that kubectl changed ([#534](https://github.com/open-platform-model/opm-controller/issues/534)) ([1dfabb4](https://github.com/open-platform-model/opm-controller/commit/1dfabb42f00b265b4177fbc0048643b2b8f74f98))
+
 ## [1.6.0](https://github.com/open-platform-model/opm-controller/compare/v1.5.0...v1.6.0) (2026-12-26)
 
 
