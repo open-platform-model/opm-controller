@@ -170,8 +170,8 @@ func (r *ModulePackageReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 //     installed; see fluxSourceCRDsInstalled.
 //   - ModulePackage CRs (second): one that turns Ready re-enqueues the
 //     packages that list it in spec.dependsOn (mapToDependents).
-//   - Namespace (metadata only) — a change of what its suspend annotation means
-//     re-enqueues its packages (mapNamespaceToModulePackages).
+//   - Namespace (metadata only) — a change of what its suspend or prune
+//     annotation means re-enqueues its packages (mapNamespaceToModulePackages).
 //   - Platform (cluster singleton) — a create or delete, or an update that moves a
 //     field a package render consumes (platformConsumedFieldsChanged, shared with
 //     the ModuleInstance reconciler), re-enqueues all ModulePackages via

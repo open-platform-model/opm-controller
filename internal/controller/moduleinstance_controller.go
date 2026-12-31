@@ -191,8 +191,8 @@ func (r *ModuleInstanceReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 //     an apply stalled on the missing ServiceAccount recovers when it
 //     returns, not at the stalled recheck. The informer needs list and watch
 //     on serviceaccounts.
-//   - Namespace (metadata only) — a change of what its suspend annotation
-//     means re-enqueues its controller-managed instances
+//   - Namespace (metadata only) — a change of what its suspend or
+//     prune annotation means re-enqueues its controller-managed instances
 //     (mapNamespaceToModuleInstances). The reconcile reads the same copy. The
 //     informer needs list and watch on namespaces.
 //

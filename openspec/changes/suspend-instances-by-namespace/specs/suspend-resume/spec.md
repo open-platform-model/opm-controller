@@ -90,3 +90,13 @@ When the controller cannot read the Namespace of an instance, it MUST NOT apply,
 - **GIVEN** a namespace created with `opmodel.dev/suspend: "true"` together with an instance in it
 - **WHEN** the instance is reconciled before the controller's copy holds the namespace
 - **THEN** the controller asks the API server and the instance is suspended
+
+## MODIFIED Requirements
+
+### Requirement: Resume triggers immediate reconcile
+When `spec.suspend` transitions from `true` to `false` and the annotation `opmodel.dev/suspend` on the namespace does not suspend the instance, the controller MUST perform a full reconcile.
+
+#### Scenario: Unsuspend triggers reconcile
+- **GIVEN** a ModuleRelease with `spec.suspend=true` that was previously suspended, in a namespace that suspends nothing
+- **WHEN** `spec.suspend` is set to `false`
+- **THEN** the controller performs a full reconcile (phases 0-7)

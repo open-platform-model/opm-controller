@@ -275,7 +275,9 @@ kubectl get namespaces -o custom-columns='NAME:.metadata.name,SUSPEND:.metadata.
 
 **Each app gets `status.prune`.** It says whether the controller deletes objects of the app and what decided it. The text of the `LeftBehind` event for objects that a new version no longer has now names the setting that kept them. A script that matches the whole text needs a check.
 
-**Before you go back to 1.6.0,** read [Before you go back to an older controller](/docs/operating/suspend-or-protect-a-namespace/#before-you-go-back-to-an-older-controller). That version ignores the annotations.
+**The `Suspended` event comes once for each cause.** Before, the controller sent it again at each reconcile of a suspended app. Watch the condition `Ready` with the reason `Suspended` if you need the state.
+
+**Before you go back to 1.6.0,** read [Before you go back to an older controller](/docs/operating/suspend-or-protect-a-namespace/#before-you-go-back-to-an-older-controller). That version ignores the annotations. Go back with `opm controller install --version 1.6.0`, and not with the image alone.
 
 ### Controller 1.6.0
 
