@@ -1011,15 +1011,15 @@ var _ = Describe("A list entry in the way of an apply", func() {
 			})
 		}
 
-		It("tells what went also when kubectl changed something else in between", func() {
-			const name = "tb-lost-image"
+		DescribeTable("tells what went also when kubectl changed something else in between", func(manager string) {
+			name := "tb-lost-image-" + manager
 			install(webWorkload(name, 80))
 			changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
 			conflict := apierrors.NewConflict(schema.GroupResource{Group: "apps", Resource: "deployments"}, name,
 				errors.New("modified"))
 
 			taken, err := applying{client: lossy(conflict, false, func() {
-				changeBy("kubectl-set", webWorkload(name, 80),
+				changeBy(manager, webWorkload(name, 80),
 					`[{"op":"replace","path":"/spec/template/spec/containers/0/image","value":"nginx:2"}]`)
 			})}.run(webWorkload(name, 9090))
 
@@ -1027,7 +1027,10 @@ var _ = Describe("A list entry in the way of an apply", func() {
 			Expect(takenFields(taken)).To(ConsistOf(
 				"Deployment default/" + name + ": " + containerPortField(8080) + " from " + kubectlEdit))
 			Expect(portsOf(name)).To(ConsistOf("http=9090"))
-		})
+		},
+			Entry("by another command", "kubectl-set"),
+			Entry("by the command that changed the port", kubectlEdit),
+		)
 
 		Describe("and the controller shares the port with kubectl", func() {
 			tcp := func(name string, port int) *unstructured.Unstructured {

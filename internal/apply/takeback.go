@@ -263,12 +263,15 @@ func managedPaths(obj *unstructured.Unstructured) map[string]map[string]bool {
 	return held
 }
 
+// addPaths adds the paths that have nothing below them. The ones above do not
+// count: they come back with any other field that the same program writes.
 func addPaths(paths map[string]bool, at string, fields map[string]any) {
 	for key, below := range fields {
 		path := at + "\n" + key
-		paths[path] = true
-		if deeper, ok := below.(map[string]any); ok {
+		if deeper, ok := below.(map[string]any); ok && len(deeper) > 0 {
 			addPaths(paths, path, deeper)
+			continue
 		}
+		paths[path] = true
 	}
 }
