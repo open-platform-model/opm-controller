@@ -1029,6 +1029,57 @@ var _ = Describe("A list entry in the way of an apply", func() {
 			Expect(portsOf(name)).To(ConsistOf("http=9090"))
 		})
 
+		Describe("and the controller shares the port with kubectl", func() {
+			tcp := func(name string, port int) *unstructured.Unstructured {
+				return workload(name, fmt.Sprintf(`{"containers":[{"name":"web","image":"nginx:1",
+					"ports":[{"name":"http","containerPort":%d,"protocol":"TCP"}]}]}`, port))
+			}
+			// share has kubectl change the port to 8080, and the module follow
+			// with another change, because an apply that changes nothing is not sent.
+			share := func(name string) {
+				GinkgoHelper()
+				install(tcp(name, 80))
+				changePortBy(kubectlEdit, tcp(name, 80), 8080)
+				_, err := applying{client: k8sClient}.run(workload(name, `{"containers":[{"name":"web","image":"nginx:2",
+					"ports":[{"name":"http","containerPort":8080,"protocol":"TCP"}]}]}`))
+				Expect(err).NotTo(HaveOccurred())
+				Expect(managersOf(liveWorkload(name))).To(ContainElement(kubectlEdit))
+			}
+
+			It("tells what went when it was stored", func() {
+				const name = "tb-lost-shared"
+				share(name)
+				conflict := apierrors.NewConflict(schema.GroupResource{Group: "apps", Resource: "deployments"}, name,
+					errors.New("modified"))
+
+				taken, err := applying{client: lossy(conflict, false, func() {})}.run(tcp(name, 9090))
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(takenFields(taken)).To(ConsistOf(
+					"Deployment default/" + name + ": " + containerPortField(8080) + " from " + kubectlEdit))
+				Expect(portsOf(name)).To(ConsistOf("http=9090"))
+			})
+
+			It("sends the takeover again when another write was the reason for the conflict", func() {
+				const name = "tb-conflict-shared"
+				share(name)
+				requests.beforeTakeover = func(client.Object) {
+					if len(requests.takeovers) == 1 {
+						changeBy("some-operator", tcp(name, 0),
+							`[{"op":"add","path":"/metadata/annotations","value":{"example.com/seen":"1"}}]`)
+					}
+				}
+
+				taken, err := applying{client: requests}.run(tcp(name, 9090))
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(requests.takeovers).To(HaveLen(2), "the first one was not stored")
+				Expect(takenFields(taken)).To(ConsistOf(
+					"Deployment default/" + name + ": " + containerPortField(8080) + " from " + kubectlEdit))
+				Expect(managersOf(liveWorkload(name))).NotTo(ContainElement(kubectlEdit))
+			})
+		})
+
 		It("is named by the error when the object cannot be read either", func() {
 			const name = "tb-lost-blind"
 			install(webWorkload(name, 80))
