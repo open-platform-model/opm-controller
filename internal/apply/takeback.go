@@ -223,19 +223,44 @@ func takeoverStored(ctx context.Context, reader client.Reader, before *unstructu
 		reader.Get(ctx, client.ObjectKeyFromObject(before), now) != nil || now.GetUID() != before.GetUID() {
 		return false
 	}
-	// Only the controller writes its own entry, so what others wrote in
-	// between does not matter.
-	stored := appliedFields(now)
-	return stored != "" && stored == appliedFields(want) && stored != appliedFields(before)
+	// The fields that move gives to the controller, and not its whole entry:
+	// another program that changed one of the other fields took that one away.
+	had, has := appliedFields(before), appliedFields(now)
+	given := 0
+	for path := range appliedFields(want) {
+		if had[path] {
+			continue
+		}
+		if !has[path] {
+			return false
+		}
+		given++
+	}
+	return given > 0
 }
 
-// appliedFields returns the fields of obj that the controller applied, as the
-// API server stores them.
-func appliedFields(obj *unstructured.Unstructured) string {
+// appliedFields returns the paths of the fields of obj that the controller
+// applied.
+func appliedFields(obj *unstructured.Unstructured) map[string]bool {
+	paths := map[string]bool{}
 	for _, m := range obj.GetManagedFields() {
-		if m.Manager == controllerFieldManager && m.Operation == metav1.ManagedFieldsOperationApply && m.FieldsV1 != nil {
-			return m.FieldsV1.GetRawString()
+		if m.Manager != controllerFieldManager || m.Operation != metav1.ManagedFieldsOperationApply || m.FieldsV1 == nil {
+			continue
+		}
+		var fields map[string]any
+		if json.Unmarshal(m.FieldsV1.GetRawBytes(), &fields) == nil {
+			addPaths(paths, "", fields)
 		}
 	}
-	return ""
+	return paths
+}
+
+func addPaths(paths map[string]bool, at string, fields map[string]any) {
+	for key, below := range fields {
+		path := at + "\n" + key
+		paths[path] = true
+		if deeper, ok := below.(map[string]any); ok {
+			addPaths(paths, path, deeper)
+		}
+	}
 }
