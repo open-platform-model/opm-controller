@@ -223,36 +223,44 @@ func takeoverStored(ctx context.Context, reader client.Reader, before *unstructu
 		reader.Get(ctx, client.ObjectKeyFromObject(before), now) != nil || now.GetUID() != before.GetUID() {
 		return false
 	}
-	// The fields that move gives to the controller, and not its whole entry:
-	// another program that changed one of the other fields took that one away.
-	had, has := appliedFields(before), appliedFields(now)
-	given := 0
-	for path := range appliedFields(want) {
-		if had[path] {
-			continue
+	// A field that a program held and move takes from it must be gone there and
+	// must stand with the controller, which may have shared it before. Whole
+	// entries are not compared: others may have written in between.
+	had, wanted, has := managedPaths(before), managedPaths(want), managedPaths(now)
+	const owner = controllerFieldManager + "/" + string(metav1.ManagedFieldsOperationApply)
+	taken := 0
+	for program, paths := range had {
+		for path := range paths {
+			if wanted[program][path] {
+				continue
+			}
+			if has[program][path] || (wanted[owner][path] && !has[owner][path]) {
+				return false
+			}
+			taken++
 		}
-		if !has[path] {
-			return false
-		}
-		given++
 	}
-	return given > 0
+	return taken > 0
 }
 
-// appliedFields returns the paths of the fields of obj that the controller
-// applied.
-func appliedFields(obj *unstructured.Unstructured) map[string]bool {
-	paths := map[string]bool{}
+// managedPaths returns the paths of the fields of obj that each program holds,
+// by its name and the way it writes.
+func managedPaths(obj *unstructured.Unstructured) map[string]map[string]bool {
+	held := map[string]map[string]bool{}
 	for _, m := range obj.GetManagedFields() {
-		if m.Manager != controllerFieldManager || m.Operation != metav1.ManagedFieldsOperationApply || m.FieldsV1 == nil {
+		if m.FieldsV1 == nil || m.Subresource != "" {
 			continue
+		}
+		program := m.Manager + "/" + string(m.Operation)
+		if held[program] == nil {
+			held[program] = map[string]bool{}
 		}
 		var fields map[string]any
 		if json.Unmarshal(m.FieldsV1.GetRawBytes(), &fields) == nil {
-			addPaths(paths, "", fields)
+			addPaths(held[program], "", fields)
 		}
 	}
-	return paths
+	return held
 }
 
 func addPaths(paths map[string]bool, at string, fields map[string]any) {
