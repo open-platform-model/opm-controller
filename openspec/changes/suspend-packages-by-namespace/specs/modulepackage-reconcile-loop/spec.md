@@ -43,3 +43,16 @@ Immediately before the first write of a package to the cluster, the reconcile MU
 #### Scenario: The namespace cannot be read
 - **WHEN** a read of the Namespace fails with a server error
 - **THEN** nothing is written to the cluster for the package and the reconcile is retried
+
+## MODIFIED Requirements
+
+### Requirement: Suspend check
+The `ReleaseReconciler` MUST skip reconciliation when `spec.suspend` is true or the annotation `opmodel.dev/suspend` on the namespace suspends the package.
+
+#### Scenario: Suspended release
+- **WHEN** `spec.suspend` is true
+- **THEN** the controller sets condition reason `Suspended` and returns without requeue
+
+#### Scenario: Resume from suspend
+- **WHEN** `spec.suspend` changes from true to false and the annotation does not suspend the package
+- **THEN** the controller emits a resume event and proceeds with normal reconciliation

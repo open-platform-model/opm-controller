@@ -87,7 +87,14 @@ values: extraArgs: ["--default-prune"]
 opm controller install -f controller-values.cue
 ```
 
-The controller needs a moment for all apps after that. Before you delete an app, check that its `status.prune`, shown below, has the new answer. Until then `opm` can say that the objects stay, although the controller deletes them.
+`opm` keeps the values of the last install, but a list in your file replaces the recorded list as a whole. When your controller has other `extraArgs` already, write all of them in the file. For the same reason, taking the line out of the file does not turn the default off. To turn it off, install with a list that does not have it:
+
+```cue
+// controller-values.cue
+values: extraArgs: []
+```
+
+The controller needs a moment for all apps after a change of the default. Before you delete an app, check that its `status.prune`, shown below, has the new answer. Until then `opm` can say that the objects stay, although the controller deletes them.
 
 A "no" wins, wherever it is set:
 
@@ -120,7 +127,7 @@ You can still stop a delete that is running. Set the annotation to `"false"`, an
 
 ## A value that is not allowed
 
-Only `"true"` and `"false"` are allowed, in small letters. Kubernetes accepts any text in an annotation, so a typing error is stored. Until you correct it, the careful side counts: `opmodel.dev/suspend: ture` suspends, and `opmodel.dev/prune: yes` keeps the objects. Each app of the namespace gets a `Warning` event with the reason `InvalidNamespaceMark`, and says it in its status:
+Only `"true"` and `"false"` are allowed, in small letters. Kubernetes accepts any text in an annotation, so a typing error is stored. Until you correct it, the careful side counts: `opmodel.dev/suspend: ture` suspends, and `opmodel.dev/prune: yes` keeps the objects. Each app of the namespace that the controller applies gets a `Warning` event with the reason `InvalidNamespaceMark`, and says it in its status:
 
 ```text
 The value "ture" of the annotation opmodel.dev/suspend on the namespace shop is not allowed: set "true" or "false". Until then it suspends
@@ -155,9 +162,14 @@ Controller 1.6.0 ignores the annotations. Apps that only an annotation suspends 
    kubectl patch moduleinstance web -n shop --type=merge -p '{"spec":{"prune":false}}'
    ```
 
-4. Take `--default-prune` out of the values of the controller. An older controller does not start with it.
+4. When the controller has `--default-prune`, turn it off as shown above. An older controller does not start with it.
+5. Install the older release with its own custom resource definitions and role, and not only its image:
 
-When only the image of the controller goes back, `status.prune` keeps its last answer, and the older controller does not follow it. `opm` then still says that the annotation keeps the objects. Look at `spec.prune` instead: the older controller follows only that field.
+   ```sh
+   opm controller install --version 1.6.0
+   ```
+
+The older custom resource definitions take `status.prune` away. When only the image goes back, `status.prune` keeps its last answer, and the older controller does not follow it: `opm` still says that the annotation keeps the objects, and the controller deletes them when `spec.prune` is `true`.
 
 ## Related
 
