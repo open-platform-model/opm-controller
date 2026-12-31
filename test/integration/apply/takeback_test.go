@@ -670,6 +670,51 @@ var _ = Describe("A list entry in the way of an apply", func() {
 			expectNoConfigMap(name)
 		})
 
+		Describe("only in a detail of the port that kubectl changed", func() {
+			// detailed is a Deployment whose port 80 kubectl changed to 8080, and
+			// on which another program then set a host port.
+			detailed := func(name string) *appsv1.Deployment {
+				GinkgoHelper()
+				install(webWorkload(name, 80))
+				changePortBy(kubectlEdit, webWorkload(name, 80), 8080)
+				changeBy(otherProgram, webWorkload(name, 80),
+					`[{"op":"add","path":"/spec/template/spec/containers/0/ports/0/hostPort","value":30080}]`)
+				return liveWorkload(name)
+			}
+			held := "(some-ui holds " + containerPortField(8080)
+
+			It("refuses the apply, names the program and takes nothing, until kubectl changes the port again", func() {
+				const name = "tb-ui-detail"
+				before := detailed(name)
+
+				taken, err := applying{client: requests}.run(webWorkload(name, 9090))
+
+				Expect(errors.As(err, new(*apply.RefusedError))).To(BeTrue(), "error: %v", err)
+				Expect(err.Error()).To(ContainSubstring(held))
+				Expect(taken).To(BeEmpty())
+				expectUntouched(before)
+
+				By("the way out that the page names")
+				changePortBy(kubectlEdit, webWorkload(name, 80), 8081)
+				_, err = applying{client: k8sClient}.run(webWorkload(name, 9090))
+				Expect(err).NotTo(HaveOccurred())
+				Expect(portsOf(name)).To(ConsistOf("http=9090"))
+			})
+
+			It("deletes the Deployment under force and creates it again, and takes nothing", func() {
+				const name = "tb-ui-detail-force"
+				before := detailed(name)
+
+				taken, err := applying{client: requests, force: true}.run(webWorkload(name, 9090))
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(taken).To(BeEmpty())
+				Expect(requests.takeovers).To(BeEmpty())
+				Expect(liveWorkload(name).UID).NotTo(Equal(before.UID))
+				Expect(portsOf(name)).To(ConsistOf("http=9090"))
+			})
+		})
+
 		It("is no reason to spare the Deployment under force: it is deleted and created again", func() {
 			const name = "tb-ui-force"
 			install(webWorkload(name, 80))
