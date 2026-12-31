@@ -34,6 +34,9 @@ type applyContext struct {
 
 	// identities are the instance's own.
 	identities []string
+	// ownsIdentity returns the error of an identity that another object owns
+	// (checkIdentity).
+	ownsIdentity func(ctx context.Context) error
 	// inventory is what the status listed before this apply, and takenIn what
 	// this apply brings under the instance.
 	inventory []releasesv1alpha1.InventoryEntry
@@ -78,6 +81,12 @@ func (a *applyContext) preflight(
 	}
 	if err := apply.Check(ctx, rm, plan.Settled(), opts); err != nil {
 		return nil, err
+	}
+	if len(plan.Settled()) < len(plan.Apply) {
+		// The claim that follows the preflight may still refuse the apply.
+		if err := a.ownsIdentity(ctx); err != nil {
+			return nil, err
+		}
 	}
 	// Last, because it writes. The objects it is about are accepted by the API
 	// server afterwards, so Check has nothing to refuse there.

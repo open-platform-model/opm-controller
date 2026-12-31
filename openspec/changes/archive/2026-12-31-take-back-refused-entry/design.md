@@ -20,6 +20,7 @@
 ### When the ownership moves
 
 **Decision**: after everything that can refuse the apply, and before the apply is recorded in the status.
+The claim of the identity comes with the record, so the controller asks before a takeover whether another object owns the instance.
 **Rationale**: inside the preflight a claim could still refuse the apply after the write. After the record, a refusal would leave an unfinished apply behind.
 
 ### A missing right
@@ -66,7 +67,7 @@ func (p *Plan) TakeBack(ctx context.Context, reader client.Reader, c client.Clie
 ```
 
 ```text
-CheckDisks -> Preflight -> Check(Settled) -> TakeBack -> event -> record -> Run
+CheckDisks -> Preflight -> Check(Settled) -> owner of the identity -> TakeBack -> event -> record -> Run
 ```
 
 Reconcile phases: Apply only.
