@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -176,7 +177,9 @@ type preflight struct {
 // does not have, refuses nothing by itself: the object is left open in the
 // plan, for Plan.TakeBack. That comes before Force is considered. When another
 // object is refused, the open objects count as refused, so that nothing is
-// taken over for an apply that stops. A refusal for an entry of another program names that program.
+// taken over for an apply that stops. Beside an open object, only a missing
+// right is let pass of what the API server said no to. A refusal for an entry
+// of another program names that program.
 //
 // A dry run without an answer refuses the apply too (*UnansweredError), with
 // one exception: a render that holds a webhook configuration, an APIService
@@ -203,6 +206,12 @@ func Preflight(ctx context.Context, reader client.Reader, c client.Client, in Pr
 		<-done
 	}
 
+	opens := slices.ContainsFunc(results, func(r preflight) bool { return r.open != nil })
+	if opens {
+		for i := range results {
+			results[i].refuseWhatPassed(in.Resources[i])
+		}
+	}
 	stops := slices.ContainsFunc(results, func(r preflight) bool { return r.message != "" })
 
 	plan := &Plan{judge: func(ctx context.Context, reader client.Reader, c client.Client, obj *unstructured.Unstructured) preflight {
@@ -265,6 +274,29 @@ func surroundingsOf(resources []*unstructured.Unstructured) surroundings {
 	return s
 }
 
+// refuseWhatPassed turns an object that was let pass, although the API server
+// said no to it, into a refused one. It is for an apply that would take
+// something over: that one must not begin with a refusal known to come. Only a
+// missing right stays let pass, because the apply itself may grant it.
+func (r *preflight) refuseWhatPassed(obj *unstructured.Unstructured) {
+	if r.heldBy == "" && (!r.denied || missingRight(r.err)) {
+		return
+	}
+	r.message = describeObject(obj) + ": " + r.err.Error() + r.heldBy
+}
+
+// missingRight reports whether err, a 403, says that the identity lacks a
+// right. A policy, a webhook and a quota answer with the same status, and only
+// the text tells them apart.
+func missingRight(err error) bool {
+	return missingRightText.MatchString(err.Error())
+}
+
+// missingRightText matches the refusal of the authorizer and that of a role
+// which grants more than the identity holds.
+var missingRightText = regexp.MustCompile(
+	`(?i)user "[^"]*" (cannot \S+ resource "|\(groups=.*\) is attempting to grant RBAC permissions not currently held)`)
+
 func judgeBeforeApply(
 	ctx context.Context,
 	reader client.Reader,
@@ -304,7 +336,7 @@ func judgeBeforeApply(
 		}
 		return result
 	case around.webhook && serverError(err):
-		result.accepted, result.heldBy = true, heldByNote(heldBy)
+		result.accepted, result.heldBy, result.err = true, heldByNote(heldBy), err
 		return result
 	case len(heldBy) > 0 && !apierrors.IsInvalid(err):
 		// A verdict, whatever the class of the status says.
@@ -342,7 +374,12 @@ func judgeNewJob(
 	result := preflight{live: live, replace: true}
 	err := dryRun(ctx, c, probe)
 	switch {
-	case err == nil || exempt(err, around, obj):
+	case err == nil:
+		return result
+	case exempt(err, around, obj):
+		if apierrors.IsForbidden(err) {
+			result.denied, result.err = true, err
+		}
 		return result
 	case around.webhook && serverError(err):
 		result.accepted = true

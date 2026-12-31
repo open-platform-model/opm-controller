@@ -646,7 +646,7 @@ When the API server refuses objects of an apply before the first write, and each
 - **THEN** the Deployment keeps its UID
 
 ### Requirement: Nothing is taken over when the apply stops
-When one object of the apply stays refused, gets no answer, or may not be written with the rights of the identity that applies, the controller MUST take over nothing and MUST write no object. That holds also for a claim or a taken-in object that only `spec.rollout.forceConflicts` would delete. A missing right in a render that holds RBAC objects stops nothing, as without a takeover. The message MUST name every refused object and the missing right.
+When one object of the apply stays refused, gets no answer, or may not be written with the rights of the identity that applies, the controller MUST take over nothing and MUST write no object. That holds also for a claim or a taken-in object that only `spec.rollout.forceConflicts` would delete. In a render that holds RBAC objects a missing right stops nothing, but the denial of a policy MUST. The message MUST name every refused object and the missing right.
 
 #### Scenario: A mistake in another object
 - **WHEN** the port of a Deployment can be taken over, and a Service of the same render is invalid
@@ -662,13 +662,22 @@ When one object of the apply stays refused, gets no answer, or may not be writte
 - **WHEN** the port of the Deployment can be taken over
 - **THEN** it is taken over, the ClusterRole is written, and the apply succeeds as soon as the right holds
 
+#### Scenario: A policy denies another object of a render that brings roles
+- **GIVEN** a render that holds RBAC objects, and a policy that denies its new Service
+- **WHEN** the port of the Deployment can be taken over
+- **THEN** the ownership of the Deployment is as before, no object is written, and the message names the policy
+
+#### Scenario: Another program holds a Service of a render that brings a webhook
+- **WHEN** the port of the Deployment can be taken over, and `some-ui` owns the port of a Service with a fixed node port
+- **THEN** the ownership of the Deployment is as before, no object is written, and the message names `some-ui`
+
 #### Scenario: A claim that force may not delete
 - **GIVEN** `spec.rollout.forceConflicts` is true and `spec.dataPolicy` is not Delete
 - **WHEN** the port of a Deployment can be taken over, and the update of a claim of the same render is refused
 - **THEN** the ownership of the Deployment is as before, and the reason is `ClaimConflict`
 
 ### Requirement: A refusal names the other program that owns the entry
-When a program other than `kubectl` and OPM owns the entry in the way, or a field in it, the refusal MUST stay, and its message MUST name the program and the field. That holds also for an internal error; in a render that brings a webhook such an object fails alone, and the others are applied. The field MUST have the form in which Kubernetes prints it in a conflict. With `spec.rollout.forceConflicts` an object that is refused as invalid is deleted and created again.
+When a program other than `kubectl` and OPM owns the entry in the way, or a field in it, the refusal MUST stay, and its message MUST name the program and the field. That holds also for an internal error; in a render that brings a webhook, and in which nothing has to be taken over, such an object fails alone. The field MUST have the form in which Kubernetes prints it in a conflict. With `spec.rollout.forceConflicts` an object that is refused as invalid is deleted and created again.
 
 #### Scenario: Another program holds the port
 - **WHEN** `some-ui` owns port 8080 with the name `http`, and the render has 9090
@@ -710,10 +719,14 @@ When the API server refuses the object after the takeover for another reason, th
 - **THEN** the apply stops with that reason, and `status.applyStartedAt` is not set
 
 ### Requirement: A takeover without an answer is named
-When the takeover gets no answer, it can be stored all the same. The error of the apply MUST then name the object, each field and the program that owned it.
+When the takeover gets no answer, or a conflict, the controller MUST read the object again. When the takeover is stored, the apply MUST go on and the event MUST name what was taken. When that cannot be told after a lost answer, the error MUST name the object, each field and the program that owned it.
 
 #### Scenario: The connection breaks
 - **WHEN** the API server stored the takeover and the answer is lost
+- **THEN** the apply goes on, and the event names the field and `kubectl-edit`
+
+#### Scenario: The object cannot be read either
+- **WHEN** the answer is lost, and so is that of the read after it
 - **THEN** the message names the field and `kubectl-edit`, and the next apply succeeds
 
 ### Requirement: A takeover that was begun is finished

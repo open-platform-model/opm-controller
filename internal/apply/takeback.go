@@ -2,6 +2,7 @@ package apply
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -167,6 +169,9 @@ func (p *Plan) takeBackOne(ctx context.Context, reader client.Reader, c client.C
 	var fields []fieldowner.TakenField
 	for attempt := 1; ; attempt++ {
 		err := sendTakeover(ctx, c, live, move)
+		if err != nil && !refuses(err) && takeoverStored(ctx, reader, live, move) {
+			err = nil
+		}
 		switch {
 		case err == nil:
 			for _, f := range move.Fields {
@@ -177,8 +182,8 @@ func (p *Plan) takeBackOne(ctx context.Context, reader client.Reader, c client.C
 				}
 			}
 		case !apierrors.IsConflict(err) && !apierrors.IsNotFound(err):
-			// Without an answer it may be stored all the same, and then the
-			// next apply finds nothing to take. So the error names the fields.
+			// It may still be stored later, and then the next apply finds
+			// nothing to take. So the error names the fields.
 			err = fmt.Errorf("taking back %s: %w", fieldList(move.Fields), err)
 			if refuses(err) {
 				return fields, preflight{message: describeObject(obj) + ": " + err.Error(), err: err}
@@ -203,4 +208,34 @@ func sendTakeover(ctx context.Context, c client.Client, live *unstructured.Unstr
 	defer cancel()
 	return c.Patch(ctx, live.DeepCopy(), client.RawPatch(types.MergePatchType, move.Patch),
 		client.FieldOwner(controllerFieldManager))
+}
+
+// takeoverStored reports whether the API server stored move although its answer
+// says otherwise or was lost. A client that sends a request again after a lost
+// answer gets a conflict with its own write. It reads the object also when ctx
+// ends. When it cannot tell, the answer is no.
+func takeoverStored(ctx context.Context, reader client.Reader, before *unstructured.Unstructured, move *fieldowner.Takeover) bool {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), takeBackGrace)
+	defer cancel()
+	now, want := &unstructured.Unstructured{}, &unstructured.Unstructured{}
+	now.SetGroupVersionKind(before.GroupVersionKind())
+	if json.Unmarshal(move.Patch, &want.Object) != nil ||
+		reader.Get(ctx, client.ObjectKeyFromObject(before), now) != nil || now.GetUID() != before.GetUID() {
+		return false
+	}
+	// Only the controller writes its own entry, so what others wrote in
+	// between does not matter.
+	stored := appliedFields(now)
+	return stored != "" && stored == appliedFields(want) && stored != appliedFields(before)
+}
+
+// appliedFields returns the fields of obj that the controller applied, as the
+// API server stores them.
+func appliedFields(obj *unstructured.Unstructured) string {
+	for _, m := range obj.GetManagedFields() {
+		if m.Manager == controllerFieldManager && m.Operation == metav1.ManagedFieldsOperationApply && m.FieldsV1 != nil {
+			return string(m.FieldsV1.Raw)
+		}
+	}
+	return ""
 }
