@@ -20,6 +20,8 @@ An app is a `ModuleInstance` or a `ModulePackage`, and it belongs to the namespa
 - `opm` 1.7.0 or newer for everyone who deletes apps. `opm` 1.6.0 and older do not know the annotation `opmodel.dev/prune` and the default of the controller. Before a delete they can say that the objects stay, and the controller then deletes them.
 - The right to change the Namespace. Whoever has it can suspend all apps in the namespace, and can let their objects be deleted.
 
+- For a namespace whose manifest is in Git, set the annotation in Git. When Flux applies the Namespace, it takes an annotation off again that you set with plain `kubectl`: the apps go on, and the protection is gone, without a warning. For a short stop by hand, add `--field-manager=flux-client-side-apply` to each `kubectl annotate` of this page. Flux then leaves the annotation alone, unless Git sets the same one.
+
 ## Suspend a namespace
 
 1. Set the annotation.
@@ -85,6 +87,8 @@ values: extraArgs: ["--default-prune"]
 opm controller install -f controller-values.cue
 ```
 
+The controller needs a moment for all apps after that. Before you delete an app, check that its `status.prune`, shown below, has the new answer. Until then `opm` can say that the objects stay, although the controller deletes them.
+
 A "no" wins, wherever it is set:
 
 | `spec.prune` of the app | `opmodel.dev/prune` | `--default-prune` | Are the objects deleted? |
@@ -133,9 +137,27 @@ The value "ture" of the annotation opmodel.dev/suspend on the namespace shop is 
 
 Controller 1.6.0 ignores the annotations. Apps that only an annotation suspends start again, and an annotation no longer protects anything. Do this first:
 
-1. Set `spec.suspend: true` on each app that the namespace suspends.
-2. Set `spec.prune: false` on each app whose objects the annotation keeps.
-3. Take `--default-prune` out of the values of the controller. An older controller does not start with it.
+1. List the apps with what their own spec says and what the controller answers.
+
+   ```sh
+   kubectl get moduleinstances,modulepackages -A -o custom-columns='KIND:.kind,NAMESPACE:.metadata.namespace,NAME:.metadata.name,SUSPEND:.spec.suspend,PRUNE:.spec.prune,ANSWER:.status.prune.value,FROM:.status.prune.from'
+   ```
+
+2. Set `spec.suspend: true` on each app that only the namespace suspends.
+
+   ```sh
+   kubectl patch moduleinstance web -n shop --type=merge -p '{"spec":{"suspend":true}}'
+   ```
+
+3. Set `spec.prune: false` on each app with `PRUNE` `true` and `ANSWER` `false`: only the annotation keeps its objects.
+
+   ```sh
+   kubectl patch moduleinstance web -n shop --type=merge -p '{"spec":{"prune":false}}'
+   ```
+
+4. Take `--default-prune` out of the values of the controller. An older controller does not start with it.
+
+When only the image of the controller goes back, `status.prune` keeps its last answer, and the older controller does not follow it. `opm` then still says that the annotation keeps the objects. Look at `spec.prune` instead: the older controller follows only that field.
 
 ## Related
 
