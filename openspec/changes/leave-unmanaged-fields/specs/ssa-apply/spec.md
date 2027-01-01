@@ -26,6 +26,15 @@ When an object exists and the annotation `opmodel.dev/unmanaged-fields` counts f
 - **WHEN** the package sets the annotation on an object and the named field was changed in the cluster
 - **THEN** a new version of the package leaves it as it is
 
+### Requirement: A refusal points to the fields that were kept
+When the API server refuses an object as invalid and the apply kept live values in it, the message SHALL say that the object names fields in `opmodel.dev/unmanaged-fields`.
+
+#### Scenario: A port that was changed by hand
+- **GIVEN** a Service whose port was changed from 80 to 8080 by hand, and that names the entry of port 8080
+- **WHEN** a new version is applied, which brings port 80 under the same name
+- **THEN** `ApplyFailed` gives the refusal and names the annotation
+- **AND** with `.spec.ports` in the annotation the version is applied and the port stays 8080
+
 ### Requirement: The questions before an apply are about the object that is applied
 Every question that the controller asks before an apply, also the one about the disks of a StatefulSet, SHALL be about the object with the values that are kept.
 

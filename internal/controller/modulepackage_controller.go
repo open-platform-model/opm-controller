@@ -294,23 +294,26 @@ func fluxSourceCRDsInstalled(mgr ctrl.Manager) bool {
 }
 
 // becameReadyOrHealthy passes the update by which a package turns Ready, or
-// healthy as spec.dependsOn asks it.
+// healthy as spec.dependsOn asks it. It also passes the one by which a healthy
+// package records another artifact: one that changes no object leaves Healthy
+// as it was, and a dependent waits for that artifact.
 func becameReadyOrHealthy() predicate.Predicate {
-	state := func(obj client.Object) (ready, healthy bool) {
+	state := func(obj client.Object) (ready, healthy bool, artifact string) {
 		pkg, ok := obj.(*releasesv1alpha1.ModulePackage)
 		if !ok {
-			return false, false
+			return false, false, ""
 		}
-		return apimeta.IsStatusConditionTrue(pkg.Status.Conditions, status.ReadyCondition), opmreconcile.PackageHealthy(pkg)
+		return apimeta.IsStatusConditionTrue(pkg.Status.Conditions, status.ReadyCondition), opmreconcile.PackageHealthy(pkg),
+			pkg.Status.LastAppliedSourceDigest
 	}
 	return predicate.Funcs{
 		CreateFunc:  func(event.CreateEvent) bool { return false },
 		DeleteFunc:  func(event.DeleteEvent) bool { return false },
 		GenericFunc: func(event.GenericEvent) bool { return false },
 		UpdateFunc: func(e event.UpdateEvent) bool {
-			wasReady, wasHealthy := state(e.ObjectOld)
-			ready, healthy := state(e.ObjectNew)
-			return (ready && !wasReady) || (healthy && !wasHealthy)
+			wasReady, wasHealthy, had := state(e.ObjectOld)
+			ready, healthy, has := state(e.ObjectNew)
+			return (ready && !wasReady) || (healthy && (!wasHealthy || has != had))
 		},
 	}
 }

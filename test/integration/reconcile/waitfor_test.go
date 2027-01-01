@@ -439,6 +439,47 @@ var _ = Describe("A ModulePackage that waits for a healthy one (manager-driven)"
 		Entry("with Report", "waitfor-held-report", report),
 	)
 
+	It("holds a new version until the other package applied the artifact that its source serves now", func() {
+		const name = "waitfor-one-commit"
+		d, shop, database := installed(name, off)
+		ready := shop.ready(Default)
+		release := make(chan struct{})
+		d.gives(name+"-db:2", func() []*kernel.Compiled {
+			<-release
+			return withIdentity(identityB, shopAt(name+"-db", "nginx:2", 3))
+		})
+
+		serve(name+"-db", name+"-db:2")
+		serve(name, nextServed)
+
+		holds(shop, name+"-db (its new version is not applied yet)", ready)
+		Expect(database.healthy(Default)).To(BeTrue(), "the version before still works")
+
+		By("waiting for the new version to work")
+		close(release)
+		Eventually(database.healthy, undoSettles, undoPoll).Should(BeFalse())
+		holds(shop, name+"-db", ready)
+		database.becomesHealthy()
+		installs(shop, 2)
+	})
+
+	It("goes on at once when the new artifact of the other package changes no object", func() {
+		const name = "waitfor-same-objects"
+		d, shop, _ := installed(name, off)
+		release := make(chan struct{})
+		d.gives(name+"-db:2", func() []*kernel.Compiled {
+			<-release
+			return withIdentity(identityB, threePods(name+"-db"))
+		})
+		serve(name+"-db", name+"-db:2")
+		serve(name, nextServed)
+		Eventually(func(g Gomega) { shop.waitsFor(g, name+"-db") }, undoSettles, undoPoll).Should(Succeed())
+
+		close(release)
+
+		installs(shop, 2)
+	})
+
 	It("does not count as healthy for a third package while its own new version waits", func() {
 		const name, last = "waitfor-middle", "waitfor-last"
 		const identity = "00000000-0000-0000-0000-000000000009"

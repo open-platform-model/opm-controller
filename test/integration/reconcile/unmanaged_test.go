@@ -246,6 +246,34 @@ var _ = Describe("An apply over an object that names fields", func() {
 				Expect(replicasOf(name)(Default)).To(Equal(int32(3)))
 			})
 
+			It("points to the annotation when a kept entry of a list makes the object invalid", func() {
+				name := "unm-port-" + kind.short
+				DeferCleanup(func() {
+					Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &corev1.Service{ObjectMeta: named(name)}))).To(Succeed())
+				})
+				s := install(name, shopAt(name, "nginx:1", 3), portedService(name, 80))
+				service := func() *corev1.Service { return &corev1.Service{ObjectMeta: named(name)} }
+				editPort(service())
+				unmanage(service(), `.spec.ports[port=8080,protocol="TCP"]`)
+
+				s.reconcile(rendered(shopAt(name, "nginx:2", 3), portedService(name, 80)))
+
+				ready := s.ready()
+				Expect(ready.Reason).To(Equal(status.ApplyFailedReason))
+				Expect(ready.Message).To(And(ContainSubstring("Duplicate value"),
+					ContainSubstring("names in "+labels.AnnotationUnmanagedFields)))
+
+				By("naming the whole list")
+				manageAgain(service())
+				unmanage(service(), ".spec.ports")
+				s.reconcile(rendered(shopAt(name, "nginx:3", 3), portedService(name, 80)))
+				s.expectReady()
+				Expect(imageOf(name)).To(Equal("nginx:3"))
+				live := serviceNamed(name)
+				Expect(live.Spec.Ports).To(HaveLen(1))
+				Expect(live.Spec.Ports[0].Port).To(Equal(int32(8080)))
+			})
+
 			It("leaves the field to another program, whose next apply meets no conflict", func() {
 				name := "unm-policy-" + kind.short
 				s := install(name, shopAt(name, "nginx:1", 3))
