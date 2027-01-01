@@ -66,7 +66,12 @@ When the answer turns to no while a deletion waits for objects that are not gone
 #### Scenario: The annotation is set while an object hangs
 - **GIVEN** an instance being deleted that waits for an object with a finalizer
 - **WHEN** `opmodel.dev/prune: "false"` is set on its namespace
-- **THEN** the record goes, and objects that were not deleted yet stay
+- **THEN** the record goes, and an object whose delete was sent already, such as the one that hangs, still goes
+
+#### Scenario: The annotation is set after a delete was refused
+- **GIVEN** an instance being deleted, and a cluster that refused the delete of one object
+- **WHEN** `opmodel.dev/prune: "false"` is set on its namespace
+- **THEN** the record goes, and that object stays
 
 ### Requirement: Turning a yes on deletes nothing from before
 When the annotation or the parameter turns the answer from no to yes, the controller MUST NOT delete an object that it left in the cluster before and no longer tracks.
