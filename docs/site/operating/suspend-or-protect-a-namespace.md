@@ -123,7 +123,7 @@ kubectl get moduleinstance web -n shop -o jsonpath='{.status.prune}'
 
 A change of the annotation or of the default deletes nothing by itself. Objects that a past version left behind stay, because the controller no longer tracks them.
 
-You can still stop a delete that is running. Set the annotation to `"false"`, and the controller sends no more deletes and lets the app go. What it deleted before is gone.
+Set the annotation before you delete. The controller sends the deletes of all objects in one go, so a `"false"` that comes later is mostly too late. It helps only when a delete was refused or could not be sent: the controller then sends no more deletes, and lets the app go.
 
 ## A value that is not allowed
 
