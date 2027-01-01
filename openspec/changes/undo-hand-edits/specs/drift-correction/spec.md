@@ -45,7 +45,7 @@ With `Undo`, a field of an object of a ModuleInstance that the render sets and w
 
 #### Scenario: Two edits one after the other
 - **WHEN** the same value is changed by hand again after it was put back
-- **THEN** it is put back again
+- **THEN** it is put back again, at the latest 10 seconds after the first time
 
 ### Requirement: An edit costs no render
 The controller SHALL keep the objects of the last render of a ModuleInstance with `Undo` in memory while the inputs of the render are the same, and SHALL compare an edited object with them. It MUST compare only the edited objects when nothing but an edit woke the reconcile. The rendered objects MUST NOT be written to the cluster or to a file for this, because they can hold secret values.
@@ -99,7 +99,7 @@ The controller SHALL watch and read the objects with the ServiceAccount that app
 - **THEN** it is `Ready`, and an edit goes back at the next reconcile that compares
 
 ### Requirement: An undo that fails is tried again
-When an edited object cannot be compared or written, `Drifted` SHALL be `True` and name it, `Ready` SHALL keep its value, and the controller SHALL try again without a new edit. Only when the API server forbids every such comparison, `Drifted` SHALL be `Unknown` with reason `DriftCheckForbidden`. The other objects MUST be put back all the same.
+When an edited object cannot be compared or written, `Drifted` SHALL be `True` and name it, `Ready` SHALL keep its value, and the controller SHALL try again without a new edit, after 5 seconds and then after pauses that double up to 5 minutes. Only when the API server forbids every such comparison, `Drifted` SHALL be `Unknown` with reason `DriftCheckForbidden`. The other objects MUST be put back all the same.
 
 #### Scenario: The write is refused once
 - **WHEN** the API server refuses the write that puts a value back, and accepts the next one
