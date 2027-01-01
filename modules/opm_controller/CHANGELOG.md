@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.7.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v1.6.1...opm_controller-v1.7.0) (2027-01-01)
+
+
+### Features
+
+* **apply:** keep an object that is marked with opmodel.dev/keep ([#536](https://github.com/open-platform-model/opm-controller/issues/536)) ([411f56e](https://github.com/open-platform-model/opm-controller/commit/411f56e8b49c2e38ee0a6b1b0c7011513a0fc9c3))
+
+
+### Bug Fixes
+
+* **deps:** deploy controller v1.7.0 from the controller module ([#547](https://github.com/open-platform-model/opm-controller/issues/547)) ([7aa712f](https://github.com/open-platform-model/opm-controller/commit/7aa712fa28434c2beecf8a3d26dfa5267445553b))
+
 ## [1.6.1](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v1.6.0...opm_controller-v1.6.1) (2026-12-31)
 
 
