@@ -114,7 +114,7 @@ var _ = Describe("Overrides and users of a held provider", func() {
 		Expect(k8sClient.Status().Update(ctx, &claim)).To(Succeed())
 		var mi releasesv1alpha1.ModuleInstance
 		Expect(k8sClient.Get(ctx, f.provider, &mi)).To(Succeed())
-		mi.Spec.Prune = false
+		mi.Spec.Prune = new(false)
 		Expect(k8sClient.Update(ctx, &mi)).To(Succeed())
 		deleteInstance(f.provider)
 

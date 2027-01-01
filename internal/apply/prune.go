@@ -104,7 +104,7 @@ var ErrReplaced = errors.New("object was replaced since it was read")
 // propagation the object can stay, terminating, until its dependents are
 // gone; Prune does not wait for that.
 //
-// The caller computes the stale set, checks spec.prune, and calls Prune only
+// The caller computes the stale set, decides that it is deleted, and calls Prune only
 // after the apply succeeded. Apply protects claims in the same way on a
 // forced recreate (ApplyOptions).
 func Prune(
@@ -114,7 +114,7 @@ func Prune(
 	stale []releasesv1alpha1.InventoryEntry,
 	opts PruneOptions,
 ) (*PruneResult, error) {
-	// The caller checked spec.prune, so the plan always prunes.
+	// The caller decided that, so the plan always prunes.
 	cleanup, err := RunCleanup(ctx, c, identities, stale, lifecycle.Policy{Prune: true}, opts)
 	if err != nil {
 		return cleanup.Report, err

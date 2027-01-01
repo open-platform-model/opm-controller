@@ -78,7 +78,7 @@ var _ = Describe("ModulePackage platform-gated rendering", func() {
 				},
 				Path:     "releases/app",
 				Interval: metav1.Duration{Duration: time.Minute},
-				Prune:    true,
+				Prune:    new(true),
 			},
 		}
 		Expect(k8sClient.Create(ctx, rel)).To(Succeed())

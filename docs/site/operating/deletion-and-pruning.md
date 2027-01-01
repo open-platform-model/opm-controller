@@ -44,6 +44,12 @@ Check against: cli/internal/cmd/instance/delete.go, cli/internal/kubernetes/dele
 
 Check against: opm-controller/internal/reconcile/moduleinstance.go, opm-controller/internal/reconcile/modulepackage.go, opm-controller/internal/apply/prune.go, opm-controller/openspec/specs/finalizer-and-deletion/spec.md, cli/internal/cmd/instance/delete.go -->
 
+### What decides whether the controller deletes
+
+`spec.prune` of the app, the annotation `opmodel.dev/prune` on its namespace and the parameter `--default-prune` of the controller decide together, and a "no" wins wherever it is set. When none of them says something, the controller deletes nothing. `status.prune` of each ModuleInstance and ModulePackage says which answer counts and what decided it. [Suspend or protect a namespace](/docs/operating/suspend-or-protect-a-namespace/) has the whole table. Where this page says that `spec.prune` is true or is not, it means that answer.
+
+<!-- Check against: opm-controller/internal/reconcile/prunedecision.go -->
+
 ### The controller waits until the deleted resources are gone
 
 When `spec.prune` is true, the controller deletes the resources of a deleted ModuleInstance or ModulePackage through one deletion plan, the same plan the CLI uses:
@@ -206,7 +212,7 @@ To keep one object when its app is deleted, set the annotation `opmodel.dev/keep
 kubectl annotate clusters.postgresql.cnpg.io guestbook-db -n club opmodel.dev/keep=true
 ```
 
-From then on the controller does not delete the object: not with the ModuleInstance or ModulePackage, and not when a new version no longer has it. The mark counts more than `spec.prune: true`, and on a PersistentVolumeClaim more than `spec.dataPolicy: Delete`. It works for every kind, except for a `TransformerRegistration` in a namespace that is deleted. A module author can write the same annotation into the module. Mark the objects themselves: a mark on the ModuleInstance or ModulePackage does nothing.
+From then on the controller does not delete the object: not with the ModuleInstance or ModulePackage, and not when a new version no longer has it. The mark counts more than `spec.prune: true` and than `opmodel.dev/prune: "true"` on the namespace, and on a PersistentVolumeClaim more than `spec.dataPolicy: Delete`. It works for every kind, except for a `TransformerRegistration` in a namespace that is deleted. A module author can write the same annotation into the module. Mark the objects themselves: a mark on the ModuleInstance or ModulePackage does nothing.
 
 A mark that you set with `kubectl` stays on the object when the controller applies a new version or a changed setting. It also stays when the module itself writes another value, such as `opmodel.dev/keep: "false"`: only you take it off again, with `kubectl annotate <object> opmodel.dev/keep-`. Where the module writes the annotation, add `--overwrite` to the first command. A `true` that came from the module goes when a new version says `false`.
 
@@ -323,7 +329,7 @@ Check against: cli/internal/cmd/instance/delete.go, cli/internal/inventory/gates
 
 ## Common mistakes
 
-### Deleting a controller-managed instance keeps its resources unless spec.prune is true
+### Deleting a controller-managed instance keeps its resources unless something says to delete them
 
 <!-- Readers expect deleting the resource to delete everything it deployed. The finalizer runs, sees no prune, and removes only the ModuleInstance. `opm instance delete` says so ("left running (spec.prune is not set)"); `kubectl delete` says nothing.
 

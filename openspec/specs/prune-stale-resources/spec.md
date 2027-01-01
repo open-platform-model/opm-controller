@@ -121,7 +121,7 @@ This requirement complements the existing prune-stale-resources contract.
 - **AND** the inventory remains unchanged across reconciles until recovery (SA restore or orphan-exit)
 
 ### Requirement: Prune executes only with an enabled prune, entries to remove and a valid client
-As in requirement "The deletion-cleanup prune pass does not run while the release is stalled on DeletionSAMissing": prune MUST execute only when (a) `spec.prune=true`, (b) the inventory has entries to remove, and (c) a valid apply/prune client has been obtained. Condition (c) now explicitly excludes the controller's own client as a fallback on the deletion path.
+As in requirement "The deletion-cleanup prune pass does not run while the release is stalled on DeletionSAMissing": prune MUST execute only when (a) the answer of the capability `prune-decision` is yes, (b) the inventory has entries to remove, and (c) a valid apply/prune client has been obtained. Condition (c) now explicitly excludes the controller's own client as a fallback on the deletion path.
 
 #### Scenario: The controller's own client is not a fallback on the deletion path
 
@@ -205,12 +205,17 @@ As in requirement "The prune keeps a PersistentVolumeClaim unless the instance o
 - **THEN** the claim is kept
 
 ### Requirement: spec.dataPolicy has no effect without spec.prune
-For pruning and deletion, `spec.dataPolicy` MUST have no effect unless `spec.prune` is true, and the pair `dataPolicy: Delete` without `spec.prune` MUST be admitted, with a field description that says so: with `spec.prune` false or absent the controller prunes nothing, as before. `spec.prune` MUST keep its meaning for every kind other than PersistentVolumeClaim.
+For pruning and deletion, `spec.dataPolicy` MUST have no effect unless the answer of the capability `prune-decision` is yes, and the pair `dataPolicy: Delete` without `spec.prune` MUST be admitted, with a field description that says so. `spec.prune` MUST keep its meaning for every kind other than PersistentVolumeClaim.
 
 #### Scenario: The field without prune deletes nothing
 - **GIVEN** a ModuleInstance with `spec.dataPolicy: Delete` and no `spec.prune`, whose render drops a PersistentVolumeClaim
 - **WHEN** the controller reconciles
 - **THEN** no resource is deleted
+
+#### Scenario: The namespace turns prune on
+- **GIVEN** the same ModuleInstance in a namespace with `opmodel.dev/prune: "true"`
+- **WHEN** the controller reconciles
+- **THEN** the PersistentVolumeClaim is deleted
 
 ### Requirement: spec.dataPolicy governs the forced recreate of spec.rollout.forceConflicts
 `spec.dataPolicy` MUST also govern the forced recreate of `spec.rollout.forceConflicts`, whatever `spec.prune` says: with `Keep` or no value the controller does not delete and recreate a PersistentVolumeClaim, and with `Delete` it does, unless the claim is marked with `opmodel.dev/keep`.
@@ -432,11 +437,16 @@ The prune MUST NOT wait for a deleted object to disappear. A stale entry whose d
 - **THEN** `Ready` is True and `status.inventory.entries` does not list the Deployment
 
 ### Requirement: Objects left because prune is off are named
-When an apply drops objects from the inventory while `spec.prune` is not true, the controller SHALL record one `Normal` event with reason `LeftBehind` that names them, at most ten and a count of the rest.
+When an apply drops objects from the inventory while the answer of the capability `prune-decision` is no, the controller SHALL record one `Normal` event with reason `LeftBehind` that names them, at most ten and a count of the rest, and that names the setting that kept them: `spec.prune`, the annotation with its namespace, or that nothing says that they are deleted.
 
 #### Scenario: An object leaves the render with prune off
 - **WHEN** a render no longer holds an object of the inventory and prune is off
 - **THEN** the object is not deleted and one event names it as one that may still be in the cluster
+
+#### Scenario: The namespace kept it
+- **GIVEN** an instance with `spec.prune: true` in namespace `shop` with `opmodel.dev/prune: "false"`
+- **WHEN** a render no longer holds an object of the inventory
+- **THEN** the event names the annotation and `shop`, and not `spec.prune` as the cause
 
 ### Requirement: A released claim is never deleted
 A PersistentVolumeClaim of the inventory that carries no `module-instance.opmodel.dev/name` label was released by its user, whatever other labels it carries. The controller MUST NOT delete it on prune, on deletion or for a forced recreate, whatever `spec.dataPolicy` says. A prune or a deletion MUST name it as left in place. A forced recreate that needs to delete it MUST apply nothing and report `ClaimConflict`, or `ApplyFailed` for a marked claim.

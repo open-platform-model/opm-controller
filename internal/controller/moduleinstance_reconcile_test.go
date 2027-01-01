@@ -526,7 +526,7 @@ var _ = Describe("ModuleInstance Reconcile Loop", func() {
 				},
 				Spec: releasesv1alpha1.ModuleInstanceSpec{
 					Owner:  releasesv1alpha1.OwnerCLI,
-					Prune:  true,
+					Prune:  new(true),
 					Module: releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
 				},
 			}
@@ -587,7 +587,7 @@ var _ = Describe("ModuleInstance Reconcile Loop", func() {
 				},
 				Spec: releasesv1alpha1.ModuleInstanceSpec{
 					Owner:  releasesv1alpha1.OwnerCLI,
-					Prune:  true,
+					Prune:  new(true),
 					Module: releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
 				},
 			}
@@ -865,7 +865,7 @@ var _ = Describe("ModuleInstance Reconcile Loop", func() {
 		It("refuses an own instance flipped to controller without adding the finalizer", func() {
 			ctx := context.Background()
 			mi := newOwnInstance("own-controller-mi", releasesv1alpha1.OwnerController)
-			mi.Spec.Prune = true
+			mi.Spec.Prune = new(true)
 			Expect(k8sClient.Create(ctx, mi)).To(Succeed())
 			nn := client.ObjectKeyFromObject(mi)
 
@@ -1112,7 +1112,7 @@ var _ = Describe("ModuleInstance Reconcile Loop", func() {
 			Expect(k8sClient.Create(ctx, cm)).To(Succeed())
 
 			mi := newOwnInstance("own-deleting-mi", releasesv1alpha1.OwnerController)
-			mi.Spec.Prune = true
+			mi.Spec.Prune = new(true)
 			mi.Finalizers = []string{opmreconcile.FinalizerName}
 			Expect(k8sClient.Create(ctx, mi)).To(Succeed())
 			nn := client.ObjectKeyFromObject(mi)
@@ -1658,7 +1658,7 @@ var _ = Describe("ModuleInstance Reconcile Loop", func() {
 					Namespace: namespace,
 				},
 				Spec: releasesv1alpha1.ModuleInstanceSpec{
-					Prune:  true,
+					Prune:  new(true),
 					Module: releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
 					Values: &releasesv1alpha1.RawValues{},
 				},
@@ -1731,7 +1731,7 @@ var _ = Describe("ModuleInstance Reconcile Loop", func() {
 					Namespace: namespace,
 				},
 				Spec: releasesv1alpha1.ModuleInstanceSpec{
-					Prune:  false,
+					Prune:  new(false),
 					Module: releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
 					Values: &releasesv1alpha1.RawValues{},
 				},
@@ -1801,7 +1801,7 @@ var _ = Describe("ModuleInstance Reconcile Loop", func() {
 					Finalizers: []string{opmreconcile.FinalizerName},
 				},
 				Spec: releasesv1alpha1.ModuleInstanceSpec{
-					Prune:  true,
+					Prune:  new(true),
 					Module: releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test", Version: "v0.1.0"},
 				},
 			}
@@ -1882,7 +1882,7 @@ var _ = Describe("ModuleInstance Reconcile Loop", func() {
 					Namespace: namespace,
 				},
 				Spec: releasesv1alpha1.ModuleInstanceSpec{
-					Prune:  true,
+					Prune:  new(true),
 					Module: releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
 					Values: &releasesv1alpha1.RawValues{},
 				},
@@ -1961,7 +1961,7 @@ var _ = Describe("ModuleInstance Reconcile Loop", func() {
 					Finalizers: []string{opmreconcile.FinalizerName},
 				},
 				Spec: releasesv1alpha1.ModuleInstanceSpec{
-					Prune:  true,
+					Prune:  new(true),
 					Module: releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test", Version: "v0.1.0"},
 				},
 			}
@@ -2122,7 +2122,7 @@ var _ = Describe("ModuleInstance Reconcile Loop", func() {
 					Namespace: namespace,
 				},
 				Spec: releasesv1alpha1.ModuleInstanceSpec{
-					Prune: true,
+					Prune: new(true),
 					Module: releasesv1alpha1.ModuleReference{
 						Path:    "opmodel.dev/test/module",
 						Version: "v0.1.0",

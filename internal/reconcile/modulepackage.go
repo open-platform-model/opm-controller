@@ -73,6 +73,9 @@ type ModulePackageParams struct {
 	// preserves the controller-client fallback.
 	DefaultServiceAccount string
 
+	// DefaultPrune is the manager's --default-prune: whether the objects are
+	// deleted when neither spec.prune nor the namespace says something.
+	DefaultPrune bool
 	// Warnings remembers each package's last render warnings so RenderWarning
 	// events are emitted on transition only. Nil emits every non-empty set.
 	Warnings *WarningTracker
@@ -149,15 +152,8 @@ func ReconcileModulePackage(
 
 	patcher := patch.NewSerialPatcher(&pkg, params.Client)
 
-	if pkg.Spec.Suspend {
-		log.Info("Reconciliation is suspended")
-		status.MarkSuspended(&pkg)
-		pkg.Status.ObservedGeneration = pkg.Generation
-		params.EventRecorder.Eventf(&pkg, nil, corev1.EventTypeNormal, status.SuspendedReason, "Suspend", "Reconciliation is suspended")
-		if err := patchModulePackageStatus(ctx, patcher, &pkg); err != nil {
-			return ctrl.Result{}, err
-		}
-		return ctrl.Result{}, nil
+	if ends, err := packageEndsSuspended(ctx, params, patcher, &pkg); ends {
+		return ctrl.Result{}, err
 	}
 
 	reportPackageResume(ctx, params.EventRecorder, &pkg)
@@ -436,6 +432,13 @@ func ReconcileModulePackage(
 		return ctrl.Result{RequeueAfter: packageRequeue(healthRequeue(v, pkg.Status.LastAppliedAt, time.Now()), interval)}, nil
 	}
 
+	// As a ModuleInstance does: the render may have waited for minutes, so the
+	// annotation is asked again before the first write.
+	if ends, err := packageSuspendedMeanwhile(ctx, params, &pkg); ends {
+		skipCommit = true
+		return ctrl.Result{}, err
+	}
+
 	applyedResult, fail := applyAndPruneModulePackage(ctx, params, patcher, &pkg, converted, identities, guarded,
 		conditionsAtStart, &phases)
 	if fail != nil {
@@ -459,6 +462,57 @@ func ReconcileModulePackage(
 	applyHealth(&pkg, v)
 	now := metav1.Now()
 	return ctrl.Result{RequeueAfter: packageRequeue(healthRequeue(v, &now, now.Time), interval)}, nil
+}
+
+// suspensionOf says whether pkg is suspended, and why.
+func (p *ModulePackageParams) suspensionOf(ctx context.Context, pkg *releasesv1alpha1.ModulePackage) (Suspension, error) {
+	return SuspensionOf(ctx, p.Client, managerReader(p.APIReader, p.Client), pkg.Namespace, pkg.Spec.Suspend)
+}
+
+// packageEndsSuspended is endsSuspended for a ModulePackage.
+func packageEndsSuspended(
+	ctx context.Context,
+	params *ModulePackageParams,
+	patcher *patch.SerialPatcher,
+	pkg *releasesv1alpha1.ModulePackage,
+) (bool, error) {
+	suspension, err := params.suspensionOf(ctx, pkg)
+	if err != nil {
+		return true, err
+	}
+	if err := params.pruneRule().record(ctx, params.EventRecorder, pkg, pkg.Spec.Prune, &pkg.Status.Prune,
+		func() error { return patcher.Patch(ctx, pkg) }); err != nil {
+		return true, err
+	}
+	if !suspension.Suspended {
+		return false, nil
+	}
+	logf.FromContext(ctx).Info("Reconciliation is suspended", "cause", suspension.Message)
+	reportSuspension(params.EventRecorder, pkg, pkg.Status.Conditions, suspension)
+	status.MarkSuspended(pkg, suspension.Message)
+	pkg.Status.ObservedGeneration = pkg.Generation
+	return true, patchModulePackageStatus(ctx, patcher, pkg)
+}
+
+// packageSuspendedMeanwhile is suspendedMeanwhile for a ModulePackage.
+func packageSuspendedMeanwhile(
+	ctx context.Context,
+	params *ModulePackageParams,
+	pkg *releasesv1alpha1.ModulePackage,
+) (bool, error) {
+	suspension, err := params.suspensionOf(ctx, pkg)
+	if err != nil || !suspension.ByNamespace {
+		return err != nil, err
+	}
+	var stored releasesv1alpha1.ModulePackage
+	if err := params.Client.Get(ctx, client.ObjectKeyFromObject(pkg), &stored); err != nil {
+		return true, client.IgnoreNotFound(err)
+	}
+	if !stored.DeletionTimestamp.IsZero() {
+		return true, nil
+	}
+	_, err = packageEndsSuspended(ctx, params, patch.NewSerialPatcher(&stored, params.Client), &stored)
+	return true, err
 }
 
 // takeReconcileRequest records the reconcile request of pkg as acted on and
@@ -979,17 +1033,8 @@ func applyAndPruneModulePackage(
 	// Prune.
 	phases.pruneRan = true
 	outcome := Applied
-	if !pkg.Spec.Prune {
-		reportUnpruned(params.EventRecorder, pkg, staleSet)
-	}
-	if pkg.Spec.Prune && len(staleSet) > 0 {
-		var pruneResult *apply.PruneResult
-		staleSet, pruneErr := withoutShared(ctx, managerReader(params.APIReader, params.Client),
-			params.EventRecorder, pkg, "Prune", applyClient, identities.Prune, staleSet)
-		if pruneErr == nil {
-			pruneResult, pruneErr = apply.Prune(ctx, applyClient, identities.Prune, staleSet,
-				apply.PruneOptions{DeleteData: pkg.Spec.DataPolicy.DeletesClaims()})
-		}
+	if len(staleSet) > 0 {
+		pruneResult, pruned, pruneErr := prunePackage(ctx, params, pkg, applyClient, identities.Prune, staleSet)
 		if pruneErr != nil {
 			phases.pruneFailed = true
 			dropAbsent(ctx, recordedApplyReader(pkg.Status.ApplyStartedAt, reader), params.Client.RESTMapper(),
@@ -1005,7 +1050,9 @@ func applyAndPruneModulePackage(
 		reportKeptClaims(params.EventRecorder, pkg, "Prune", pruneResult.Kept)
 		reportLeftBehind(ctx, params.Client, params.EventRecorder, pkg, "Prune", pruneResult.Left)
 		reportInvalidMarks(params.EventRecorder, pkg, "Prune", pruneResult.InvalidMarks)
-		outcome = pruneOutcome(pruneResult)
+		if pruned {
+			outcome = pruneOutcome(pruneResult)
+		}
 	}
 
 	return &applyPruneResult{
@@ -1013,6 +1060,35 @@ func applyAndPruneModulePackage(
 		tasks: recordTasks(pkg.Status.Tasks, converted.tasks,
 			slices.Concat(judgedObjects(guard.letGo), guarded.unrecorded)),
 	}, nil
+}
+
+// prunePackage deletes what left the render of pkg, when pruneRule, which
+// reads the namespace live, says so. Else it reports the objects and why they
+// stay, and pruned is false.
+func prunePackage(
+	ctx context.Context,
+	params *ModulePackageParams,
+	pkg *releasesv1alpha1.ModulePackage,
+	c client.Client,
+	identities []string,
+	staleSet []releasesv1alpha1.InventoryEntry,
+) (result *apply.PruneResult, pruned bool, err error) {
+	prune, err := params.pruneRule().beforeDelete(ctx, pkg.Namespace, pkg.Spec.Prune)
+	if err != nil {
+		return nil, false, err
+	}
+	if !prune.Value {
+		reportUnpruned(params.EventRecorder, pkg, staleSet, keptBecause(prune, pkg.Namespace))
+		return &apply.PruneResult{}, false, nil
+	}
+	staleSet, err = withoutShared(ctx, params.pruneRule(), managerReader(params.APIReader, params.Client),
+		params.EventRecorder, pkg, "Prune", c, identities, staleSet)
+	if err != nil {
+		return nil, false, err
+	}
+	result, err = apply.Prune(ctx, c, identities, staleSet,
+		apply.PruneOptions{DeleteData: pkg.Spec.DataPolicy.DeletesClaims()})
+	return result, true, err
 }
 
 // reportPackageResume logs and emits the Resumed event when pkg was suspended
@@ -1276,6 +1352,14 @@ func removeModulePackageFinalizer(ctx context.Context, c client.Client, pkg *rel
 // branch.
 func handleModulePackageDeletion(ctx context.Context, params *ModulePackageParams, pkg *releasesv1alpha1.ModulePackage) (ctrl.Result, error) {
 	patcher := patch.NewSerialPatcher(pkg, params.Client)
+	// Asked again on each recheck, so that a no ends a deletion that waits.
+	prune, unknown := params.pruneRule().beforeDelete(ctx, pkg.Namespace, pkg.Spec.Prune)
+	if unknown == nil {
+		if err := recordPrune(params.EventRecorder, pkg, &pkg.Status.Prune, prune,
+			func() error { return patchModulePackageDeletionStatus(ctx, patcher, pkg) }); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
 	var forget func(context.Context, client.Reader) ([]releasesv1alpha1.InventoryEntry, error)
 	if pkg.Status.ApplyStartedAt != nil {
 		forget = func(ctx context.Context, reader client.Reader) ([]releasesv1alpha1.InventoryEntry, error) {
@@ -1286,7 +1370,7 @@ func handleModulePackageDeletion(ctx context.Context, params *ModulePackageParam
 	}
 	leave := func(ctx context.Context, live client.Reader) ([]releasesv1alpha1.InventoryEntry, error) {
 		entries := inventoryEntries(pkg.Status.Inventory)
-		kept, err := withoutShared(ctx, managerReader(params.APIReader, params.Client), params.EventRecorder, pkg,
+		kept, err := withoutShared(ctx, params.pruneRule(), managerReader(params.APIReader, params.Client), params.EventRecorder, pkg,
 			"Delete", live, recordedIdentities(pkg.Status.InstanceUUID, pkg.Status.PreviousInstanceUUID), entries)
 		if err != nil || len(kept) == len(entries) {
 			return entries, err
@@ -1306,7 +1390,8 @@ func handleModulePackageDeletion(ctx context.Context, params *ModulePackageParam
 	}, deletionTarget{
 		obj:            pkg,
 		kind:           "ModulePackage",
-		prune:          pkg.Spec.Prune,
+		prune:          prune.Value,
+		pruneUnknown:   unknown,
 		deleteData:     pkg.Spec.DataPolicy.DeletesClaims(),
 		serviceAccount: pkg.Spec.ServiceAccountName,
 		entries:        inventoryEntries(pkg.Status.Inventory),

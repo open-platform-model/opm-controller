@@ -62,7 +62,7 @@ var cleanupKinds = []cleanupKind{
 		name: "ModuleInstance",
 		object: func(f cleanupFixture) conditions.Setter {
 			mi := deletingMR(f.sa, f.annotation)
-			mi.Spec.Prune, mi.Spec.DataPolicy = f.prune, f.dataPolicy
+			mi.Spec.Prune, mi.Spec.DataPolicy = new(f.prune), f.dataPolicy
 			mi.Status.InstanceUUID = cleanupUUID
 			mi.Status.Inventory.Entries = f.entries
 			mi.Status.Conditions = f.conditions
@@ -79,7 +79,7 @@ var cleanupKinds = []cleanupKind{
 		name: "ModulePackage",
 		object: func(f cleanupFixture) conditions.Setter {
 			pkg := deletingModulePackage(f.sa, f.annotation)
-			pkg.Spec.Prune, pkg.Spec.DataPolicy = f.prune, f.dataPolicy
+			pkg.Spec.Prune, pkg.Spec.DataPolicy = new(f.prune), f.dataPolicy
 			pkg.Status.InstanceUUID = cleanupUUID
 			pkg.Status.Inventory.Entries = f.entries
 			pkg.Status.Conditions = f.conditions
@@ -132,6 +132,9 @@ type requestLog struct {
 }
 
 func isInventoryObject(obj client.Object) bool {
+	if partial, ok := obj.(*metav1.PartialObjectMetadata); ok && partial.Kind == "Namespace" {
+		return false
+	}
 	switch obj.(type) {
 	case *releasesv1alpha1.ModuleInstance, *releasesv1alpha1.ModulePackage, *corev1.ServiceAccount, *corev1.Namespace:
 		return false

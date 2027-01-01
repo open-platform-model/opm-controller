@@ -95,3 +95,32 @@ var _ = Describe("--instance-reconcile-interval", func() {
 		Expect(d).To(Equal(10 * time.Minute))
 	})
 })
+
+var _ = Describe("--default-prune", func() {
+	parse := func(args ...string) (bool, error) {
+		fs := flag.NewFlagSet("test", flag.ContinueOnError)
+		fs.SetOutput(GinkgoWriter)
+		var prune bool
+		registerDefaultPruneFlag(fs, &prune)
+		Expect(fs.Lookup("default-prune")).NotTo(BeNil(), "the parameter exists")
+		err := fs.Parse(args)
+		return prune, err
+	}
+
+	DescribeTable("is a boolean that is false when it is not given",
+		func(want bool, args ...string) {
+			prune, err := parse(args...)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(prune).To(Equal(want))
+		},
+		Entry("not given", false),
+		Entry("given", true, "--default-prune"),
+		Entry("given as true", true, "--default-prune=true"),
+		Entry("given as false", false, "--default-prune=false"),
+	)
+
+	It("refuses a value that is no boolean", func() {
+		_, err := parse("--default-prune=ture")
+		Expect(err).To(HaveOccurred())
+	})
+})
