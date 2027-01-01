@@ -183,8 +183,9 @@ which the object renders again. Its only status write is the `Healthy`
 judgement: it reads the objects in `status.inventory` (and, under
 impersonation, the ServiceAccount) through the identity that applied them,
 and patches the `Healthy` condition alone, only when the judgement changed it. A skipped ModuleInstance requeues when health asks
-for it (half the time since `lastAppliedAt`, 5 seconds to 2 minutes, while it
-has not rolled out; 30 minutes after a Deployment's progress deadline), and
+for it (every 5 to 10 seconds while it is not healthy, in the 10 minutes after
+an apply, an undo of an edit or a requested reconcile, and then every 2 minutes,
+or every 30 when a Job failed or a Deployment is past its progress deadline), and
 otherwise on `--instance-reconcile-interval` (see "What reconciles a healthy
 ModuleInstance"); a skipped ModulePackage requeues on its `spec.interval`, or
 sooner when health asks for it.
@@ -193,9 +194,8 @@ Every health requeue of an object that has not rolled out renders when the
 skip cannot apply: with `--drift-render-interval=0`, and while
 `status.lastAppliedInputs` is unset because the key is incomplete (a Platform
 without `status.packageIdentity`, for example). A `NoOp` does not move
-`lastAppliedAt`, so such an object renders from every 5 seconds just after the
-apply, settling at every 2 minutes about four minutes later, until it rolls
-out.
+`lastAppliedAt`, so such an object renders every 5 to 10 seconds for 10 minutes
+after the apply, and then every 2 minutes, until it rolls out.
 
 `status.lastAppliedInputs` is written on a successful apply and on a `NoOp`
 that rendered, from the platform identity and skew policy the render itself
@@ -277,6 +277,9 @@ What the periodic reconcile does depends on the render skip above:
 | --- | --- | --- |
 | Less than `--drift-render-interval` | Skips the render and judges health | One uncached read per inventory object; no render slot; a status write only when `Healthy` changed |
 | More | Renders, runs drift detection, restores missing objects, judges health | One render slot for one render, one dry-run per rendered object, one status write (`renderedAt`), one `Normal` event |
+
+The times of an undo and of a request are kept in memory, so after a start of the
+controller only the last apply counts.
 
 So `Healthy` of an unchanged instance is at most one reconcile interval old.
 `Drifted` is at most the drift render interval plus one reconcile interval
@@ -383,8 +386,8 @@ only `--drift-render-interval` asked for changes nothing.
 - The source is resolved before an edit is looked at. When it serves another
   artifact than the last render came from, that one is rendered and applied, and
   no old value is written. An edit fetches nothing.
-- While the source or a package in `spec.dependsOn` is not `Ready`, no edit goes
-  back. That happens when the wait ends.
+- While the source, or a package in `spec.dependsOn` without `waitFor: Healthy`,
+  is not `Ready`, no edit goes back. That happens when the wait ends.
 - A reconcile that renders still fails when an object cannot be read.
 
 #### Edits that are only reported
@@ -414,6 +417,19 @@ back, and `Drifted` stays as the last comparison left it.
 `--instance-reconcile-interval` for that instance, also when the flag is `0`. Up
 to 10 percent are added at random. A ModulePackage is looked at every
 `spec.interval`, 5 minutes unless set.
+
+#### While a new version waits
+
+A package in `spec.dependsOn` with `waitFor: Healthy` that is not healthy holds
+back only what is new. The reconcile goes on with the last applied render in the
+place of the new one: it compares, undoes and restores as always, and records
+nothing about the version that waits. A new artifact is not downloaded. An apply
+that began goes on.
+
+The last render is kept only with `Report` or `Undo`, and only in memory. Without
+it, as after a start of the controller during the wait, health is judged and
+nothing else happens until the wait ends. With the setting `Drifted` is `Unknown`
+then, with the reason `DependencyNotHealthy`.
 
 ### A field that is left alone
 

@@ -19,7 +19,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -174,19 +173,9 @@ func ReconcileModulePackage(
 	pending := takeReconcileRequest(&pkg)
 
 	// Check dependsOn before any other work.
-	if blocker, checkErr := checkDependsOn(ctx, params.Client, &pkg); checkErr != nil {
-		status.MarkNotReady(&pkg, status.DependenciesNotReadyReason, "%s", checkErr)
-		params.EventRecorder.Eventf(&pkg, nil, corev1.EventTypeWarning, status.DependenciesNotReadyReason, "DependsOn", "%s", checkErr)
-		pkg.Status.ObservedGeneration = pkg.Generation
-		_ = patchModulePackageStatus(ctx, patcher, &pkg)
-		return ctrl.Result{RequeueAfter: interval}, nil
-	} else if blocker != "" {
-		msg := fmt.Sprintf("spec.dependsOn: waiting for ModulePackage %s to be Ready", blocker)
-		status.MarkNotReady(&pkg, status.DependenciesNotReadyReason, "%s", msg)
-		params.EventRecorder.Eventf(&pkg, nil, corev1.EventTypeNormal, status.DependenciesNotReadyReason, "DependsOn", "%s", msg)
-		pkg.Status.ObservedGeneration = pkg.Generation
-		_ = patchModulePackageStatus(ctx, patcher, &pkg)
-		return ctrl.Result{RequeueAfter: interval}, nil
+	wait, res, done := waitForDependencies(ctx, patcher, undo, app)
+	if done {
+		return res, nil
 	}
 
 	var (
@@ -225,11 +214,18 @@ func ReconcileModulePackage(
 		// it as lastAppliedInputs; a failure or a panic does not.
 		renderedInputs *status.RenderInputKey
 
+		// keptKey is the digest of the key that an undo keeps the render under.
+		keptKey string
+
 		// adopted is the number of rendered objects the apply verdict let go
 		// in this attempt (adopted by another instance). The message of
 		// Ready=True states it.
 		adopted int
 	)
+
+	// The skip below reads the conditions as the last attempt left them, not
+	// the transient Reconciling this attempt sets later.
+	conditionsAtStart := slices.Clone(pkg.Status.Conditions)
 
 	// A panic is recovered first: the outcome is still its zero value, NoOp,
 	// so without this branch the commit would mark a panicking reconcile
@@ -255,6 +251,7 @@ func ReconcileModulePackage(
 			recordNoOpVersion(&pkg.Status.LastAppliedVersion, renderedVersion)
 			recordNoOpVersion(&pkg.Status.LastAppliedModulePath, renderedPath)
 			recordInputs(&pkg.Status.LastAppliedInputs, noOpInputs(params.DriftRenderInterval, renderedInputs), now)
+			wait.mark(conditionsAtStart, true)
 			if err := patchModulePackageStatus(ctx, patcher, &pkg); err != nil {
 				log.Error(err, "Failed to patch NoOp status")
 			}
@@ -295,6 +292,7 @@ func ReconcileModulePackage(
 		}
 
 		updateModulePackageFailureCounters(&pkg.Status, outcome, phases)
+		wait.mark(conditionsAtStart, reconciled)
 
 		if retryAfter > 0 {
 			t := metav1.NewTime(time.Now().Add(retryAfter))
@@ -308,9 +306,6 @@ func ReconcileModulePackage(
 		}
 	}()
 
-	// The skip below reads the conditions as the last attempt left them, not
-	// the transient Reconciling this attempt sets now.
-	conditionsAtStart := slices.Clone(pkg.Status.Conditions)
 	status.MarkReconciling(&pkg, "Progressing", "Reconciliation in progress")
 
 	applyFail := func(fail *phaseFail) {
@@ -359,35 +354,52 @@ func ReconcileModulePackage(
 			&pkg, conditionsAtStart, pkg.Status.ObservedGeneration, pending, waitErr)
 	}
 
-	// Asked before the fetch, which a package that waits would repeat.
-	if err := params.RenderSlots.Busy(renderKey("ModulePackage", pkg.Namespace, pkg.Name)); err != nil {
-		return noRender(err)
+	lastApplied := status.DigestSet{
+		Source:    pkg.Status.LastAppliedSourceDigest,
+		Config:    pkg.Status.LastAppliedConfigDigest,
+		Render:    pkg.Status.LastAppliedRenderDigest,
+		Inventory: inventoryDigestModulePackage(pkg.Status.Inventory),
 	}
 
-	// Phase 2 to 5: fetch and extract the artifact, navigate to spec.path, load
-	// CUE, detect the kind and render.
-	held := &heldEvents{to: params.EventRecorder}
-	converted, fail, waitErr := fetchAndRenderPackage(ctx, params, held, &pkg, artifactRef, interval)
-	if waitErr != nil {
-		return noRender(waitErr)
-	}
-	if fail != nil {
-		if res, done := undo.renderFailed(ctx, patcher, slices.Clone(conditionsAtStart), fail.cause()); done {
+	// A new artifact that waits for another package is not even downloaded.
+	var converted *convertedRender
+	wait.decide(digests.Source, func() bool { return digests.Source != lastApplied.Source })
+	if !wait.held {
+		var (
+			waitErr error
+			skipped *ctrl.Result
+		)
+		converted, fail, skipped, waitErr = renderPackageOrSkip(ctx, params, patcher, undo, &pkg, artifactRef, interval, conditionsAtStart)
+		switch {
+		case waitErr != nil:
+			return noRender(waitErr)
+		case skipped != nil:
 			renderSkipped = true
-			return res, nil
+			return *skipped, nil
+		case fail != nil:
+			applyFail(fail)
+			return ctrl.Result{RequeueAfter: retryAfter}, nil
 		}
-	}
-	held.release()
-	if fail != nil {
-		applyFail(fail)
-		return ctrl.Result{RequeueAfter: retryAfter}, nil
-	}
 
-	computeModulePackageDigests(converted, &digests)
+		computeModulePackageDigests(converted, &digests)
+		key := renderedKey(digests.Source, digests.Config, converted.result, params.ControllerVersion, params.LibraryVersion)
+		renderedInputs, keptKey = &key, keyDigest(&key)
+		wait.decide(digests.Source, func() bool { return !status.IsNoOp(digests, lastApplied) })
+	}
+	// What waits is replaced by the last applied render, so that its objects are
+	// looked after as always.
+	if wait.held {
+		kept := wait.lastRender()
+		if kept == nil {
+			skipCommit = true
+			return wait.judgeOnly(ctx, patcher, conditionsAtStart), nil
+		}
+		converted, renderedInputs, keptKey = kept.converted(), nil, kept.key
+		digests.Source = lastApplied.Source
+		computeModulePackageDigests(converted, &digests)
+	}
 	renderedVersion = &converted.result.ModuleVersion
 	renderedPath = &converted.result.ModulePath
-	key := renderedKey(digests.Source, digests.Config, converted.result, params.ControllerVersion, params.LibraryVersion)
-	renderedInputs = &key
 
 	// Decide what this render's identity means for the recorded ones, as a
 	// ModuleInstance does. A third identity while an earlier change is not
@@ -403,12 +415,6 @@ func ReconcileModulePackage(
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
 
-	lastApplied := status.DigestSet{
-		Source:    pkg.Status.LastAppliedSourceDigest,
-		Config:    pkg.Status.LastAppliedConfigDigest,
-		Render:    pkg.Status.LastAppliedRenderDigest,
-		Inventory: inventoryDigestModulePackage(pkg.Status.Inventory),
-	}
 	// An identity change that is not settled is never a NoOp, and neither is a
 	// reconcile after an apply that did not succeed.
 	digestsUnchanged := lastApplyOfPackage(&pkg.Status).keepsNoOp(identities.keepsNoOp(status.IsNoOp(digests, lastApplied)))
@@ -449,9 +455,9 @@ func ReconcileModulePackage(
 		// Judged before the deferred NoOp commit, which patches it.
 		v := judgePackageHealth(ctx, params, &pkg, inventoryEntries(pkg.Status.Inventory))
 		applyHealth(&pkg, v)
-		undo.keep(renderedInputs, converted)
+		undo.keep(keptKey, converted)
 		return ctrl.Result{RequeueAfter: undo.requeue(
-			packageRequeue(healthRequeue(v, pkg.Status.LastAppliedAt, time.Now()), interval))}, nil
+			packageRequeue(healthRequeue(v, undo.followedSince(pkg.Status.LastAppliedAt), time.Now()), interval))}, nil
 	}
 
 	applyedResult, fail := applyAndPruneModulePackage(ctx, params, patcher, &pkg, converted, identities, guarded,
@@ -477,8 +483,40 @@ func ReconcileModulePackage(
 	v := judgeHealth(ctx, applyedResult.healthReader, newEntries)
 	applyHealth(&pkg, v)
 	now := metav1.Now()
-	undo.keep(renderedInputs, converted)
+	undo.keep(keptKey, converted)
 	return ctrl.Result{RequeueAfter: undo.requeue(packageRequeue(healthRequeue(v, &now, now.Time), interval))}, nil
+}
+
+// renderPackageOrSkip is phase 2 to 5: fetch and extract the artifact, navigate
+// to spec.path, load CUE, detect the kind and render. It returns an error when
+// no render slot is free, and the result of the reconcile when a render failed
+// that only an undo needed (undoRun.renderFailed).
+func renderPackageOrSkip(
+	ctx context.Context,
+	params *ModulePackageParams,
+	patcher *patch.SerialPatcher,
+	undo *undoRun,
+	pkg *releasesv1alpha1.ModulePackage,
+	artifactRef *opmsource.ArtifactRef,
+	interval time.Duration,
+	start []metav1.Condition,
+) (*convertedRender, *phaseFail, *ctrl.Result, error) {
+	// Asked before the fetch, which a package that waits would repeat.
+	if err := params.RenderSlots.Busy(renderKey("ModulePackage", pkg.Namespace, pkg.Name)); err != nil {
+		return nil, nil, nil, err
+	}
+	later := &heldEvents{to: params.EventRecorder}
+	converted, fail, waitErr := fetchAndRenderPackage(ctx, params, later, pkg, artifactRef, interval)
+	if waitErr != nil {
+		return nil, nil, nil, waitErr
+	}
+	if fail != nil {
+		if res, done := undo.renderFailed(ctx, patcher, slices.Clone(start), fail.cause()); done {
+			return nil, nil, &res, nil
+		}
+	}
+	later.release()
+	return converted, fail, nil, nil
 }
 
 // takeReconcileRequest records the reconcile request of pkg as acted on and
@@ -1232,39 +1270,6 @@ func resolvePackagePath(root, relPath string) (string, error) {
 		return "", fmt.Errorf("stat instance.cue: %w", err)
 	}
 	return target, nil
-}
-
-// checkDependsOn verifies all referenced ModulePackage CRs are Ready=True.
-// Returns ("", nil) when dependencies satisfied or none declared.
-// Returns (name, nil) with the first blocking dependency when not ready.
-// Returns ("", err) when a dependency references a different namespace or
-// another hard error occurs.
-func checkDependsOn(
-	ctx context.Context,
-	c client.Client,
-	pkg *releasesv1alpha1.ModulePackage,
-) (string, error) {
-	if len(pkg.Spec.DependsOn) == 0 {
-		return "", nil
-	}
-	for _, dep := range pkg.Spec.DependsOn {
-		if dep.Namespace != "" && dep.Namespace != pkg.Namespace {
-			return "", fmt.Errorf("dependency %s/%s: cross-namespace dependencies are not supported", dep.Namespace, dep.Name)
-		}
-		var other releasesv1alpha1.ModulePackage
-		key := types.NamespacedName{Name: dep.Name, Namespace: pkg.Namespace}
-		if err := c.Get(ctx, key, &other); err != nil {
-			if client.IgnoreNotFound(err) == nil {
-				return fmt.Sprintf("%s/%s (not found)", pkg.Namespace, dep.Name), nil
-			}
-			return "", fmt.Errorf("getting dependency %s/%s: %w", pkg.Namespace, dep.Name, err)
-		}
-		ready := apimeta.FindStatusCondition(other.Status.Conditions, status.ReadyCondition)
-		if ready == nil || ready.Status != metav1.ConditionTrue {
-			return fmt.Sprintf("%s/%s", pkg.Namespace, dep.Name), nil
-		}
-	}
-	return "", nil
 }
 
 // updateModulePackageFailureCounters applies counter increments and resets for a

@@ -29,7 +29,8 @@
 
 **Decision**: a package that was never applied does nothing until the wait ends. One that was applied goes on as always as long as its render gives what was applied. When a new artifact is served, or the render differs, the new version waits.
 **How**: the last render, which an undo keeps in memory, takes the place of the new one in that reconcile. So comparing, undoing and creating deleted objects work as always, and the record of the last apply stays. A new artifact is not downloaded while it waits.
-**Limits**: without `Report` or `Undo` there is no kept render, so while a version waits only `Healthy` is judged. The same holds after a restart of the controller during the wait, because the source does not serve the earlier artifact any more.
+**An apply that began goes on**, also when the other package turns unhealthy meanwhile, because half of a version is no state to wait in.
+**Limits**: without `Report` or `Undo` there is no kept render, so while a version waits only `Healthy` is judged. The same holds after a restart of the controller during the wait, because the source does not serve the earlier artifact any more. `Drifted` is `Unknown` then, so that nobody reads `InSync`.
 
 ### `Ready` and `Reconciling`
 
@@ -45,7 +46,7 @@ spec:
       waitFor: Healthy   # Ready (default) or Healthy
 ```
 
-Reconcile phases: before Source (a package that waits for `Ready`), after Source (one that was never applied, or whose source serves a new artifact), before Plan (a render that differs). Status: `Healthy=False/JobFailed`, `Reconciling=True/DependencyNotHealthy`.
+Reconcile phases: before Source (a package that waits for `Ready`, or that was never applied), after Source (one whose source serves a new artifact), before Plan (a render that differs). Status: `Healthy=False/JobFailed`, `Reconciling=True/DependencyNotHealthy`.
 
 ## Risks / Trade-offs
 

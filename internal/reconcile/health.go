@@ -3,6 +3,7 @@ package reconcile
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,13 @@ const (
 	healthRequeueFloor   = 5 * time.Second
 	healthRequeueCeiling = 2 * time.Minute
 
+	// healthFollowed is how long an instance that is not healthy is followed
+	// closely after an apply, an undo or a request, and healthFollowedCeiling
+	// bounds the requeue then. It leaves the reads 5 of the 15 seconds that
+	// Healthy may be late.
+	healthFollowed        = 10 * time.Minute
+	healthFollowedCeiling = 10 * time.Second
+
 	// healthMessageObjects is how many not-ready objects a message names.
 	healthMessageObjects = 5
 )
@@ -54,8 +62,8 @@ const (
 	healthNoRequeue healthRequeueClass = iota
 	// healthBackoff: not rolled out yet, or not readable; ask again soon.
 	healthBackoff
-	// healthStalled: a Deployment is past its progress deadline; ask again
-	// at the stalled recheck interval.
+	// healthStalled: a Job failed or a Deployment is past its progress
+	// deadline; ask again at the stalled recheck interval.
 	healthStalled
 )
 
@@ -92,6 +100,7 @@ func judgeHealth(ctx context.Context, r client.Reader, entries []releasesv1alpha
 
 	var (
 		statuses   []health.Status
+		failedJobs []string
 		stalled    []string
 		notReady   []string
 		absent     int
@@ -112,11 +121,14 @@ func judgeHealth(ctx context.Context, r client.Reader, entries []releasesv1alpha
 		default:
 			s := health.Evaluate(rd.obj)
 			statuses = append(statuses, s)
-			switch {
-			case health.ProgressDeadlineExceeded(rd.obj):
-				stalled = append(stalled, fmt.Sprintf("%s (%s)", name, s))
+			named := fmt.Sprintf("%s (%s)", name, s)
+			switch reason, _ := health.Failed(rd.obj); {
+			case reason == health.ReasonJobFailed:
+				failedJobs = append(failedJobs, named)
+			case reason != "":
+				stalled = append(stalled, named)
 			case !health.IsHealthy(s):
-				notReady = append(notReady, fmt.Sprintf("%s (%s)", name, s))
+				notReady = append(notReady, named)
 			}
 		}
 	}
@@ -125,6 +137,9 @@ func judgeHealth(ctx context.Context, r client.Reader, entries []releasesv1alpha
 	counts := fmt.Sprintf("%d/%d objects ready", ready, total)
 
 	switch {
+	case len(failedJobs) > 0:
+		return healthVerdict{metav1.ConditionFalse, status.JobFailedReason,
+			counts + ": " + nameObjects(slices.Concat(failedJobs, stalled, notReady)), healthStalled, absentJob, forbidden, absent > 0}
 	case len(stalled) > 0:
 		return healthVerdict{metav1.ConditionFalse, status.ProgressDeadlineExceededReason,
 			counts + ": " + nameObjects(append(stalled, notReady...)), healthStalled, absentJob, forbidden, absent > 0}
@@ -224,25 +239,32 @@ func nameObjects(names []string) string {
 		strings.Join(names[:healthMessageObjects], ", "), len(names)-healthMessageObjects)
 }
 
-// healthRequeue is how long a reconcile waits before judging again. A verdict
-// that is not rolled out yet asks again after half the time since the last
-// apply, between healthRequeueFloor and healthRequeueCeiling: quickly just
-// after an apply, and settling at the ceiling for a long rollout. It needs no
-// counter, so it survives a restart. A stalled Deployment waits the stalled
-// recheck interval, and a rolled-out or empty inventory asks for no requeue:
-// the caller then requeues on its own interval (instanceRequeue,
-// packageRequeue).
-func healthRequeue(v healthVerdict, lastAppliedAt *metav1.Time, now time.Time) time.Duration {
-	switch v.requeue {
-	case healthStalled:
-		return StalledRecheckInterval
-	case healthBackoff:
-		if lastAppliedAt == nil || lastAppliedAt.After(now) {
-			return healthRequeueFloor
-		}
-		return min(max(now.Sub(lastAppliedAt.Time)/2, healthRequeueFloor), healthRequeueCeiling)
-	default:
+// healthRequeue is how long a reconcile waits before judging again. since is
+// the time of the last apply, undo or request (Undo.followedSince). A verdict
+// that is not healthy asks again after half the time since then, at least
+// healthRequeueFloor and at most healthFollowedCeiling, for healthFollowed.
+// After that one that is not rolled out yet settles at healthRequeueCeiling,
+// and a failed Job or a stalled Deployment waits the stalled recheck interval.
+// A rolled-out or empty inventory asks for no requeue: the caller then
+// requeues on its own interval (instanceRequeue, packageRequeue).
+func healthRequeue(v healthVerdict, since *metav1.Time, now time.Time) time.Duration {
+	if v.requeue == healthNoRequeue {
 		return 0
+	}
+	if since == nil || since.After(now) {
+		if v.requeue == healthStalled {
+			return StalledRecheckInterval
+		}
+		return healthRequeueFloor
+	}
+	age := now.Sub(since.Time)
+	switch {
+	case age < healthFollowed:
+		return min(max(age/2, healthRequeueFloor), healthFollowedCeiling)
+	case v.requeue == healthStalled:
+		return StalledRecheckInterval
+	default:
+		return min(age/2, healthRequeueCeiling)
 	}
 }
 
