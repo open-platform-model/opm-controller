@@ -82,6 +82,9 @@ type ModuleInstanceParams struct {
 	// ModuleInstance has an empty spec.serviceAccountName. Empty disables
 	// the default and preserves the controller-client fallback.
 	DefaultServiceAccount string
+	// DefaultPrune is the manager's --default-prune: whether the objects are
+	// deleted when neither spec.prune nor the namespace says something.
+	DefaultPrune bool
 	// Warnings remembers each instance's last render warnings so RenderWarning
 	// events are emitted on transition only. Nil emits every non-empty set.
 	Warnings *WarningTracker
@@ -298,8 +301,8 @@ func ReconcileModuleInstance(
 	patcher := patch.NewSerialPatcher(&mi, params.Client)
 
 	// Suspend check — runs before deferred status commit to preserve existing status fields.
-	if mi.Spec.Suspend {
-		return ctrl.Result{}, handleSuspend(ctx, params, patcher, &mi, reconcileStart)
+	if ends, err := endsSuspended(ctx, params, patcher, &mi, reconcileStart); ends {
+		return ctrl.Result{}, err
 	}
 
 	reportResume(ctx, params.EventRecorder, &mi)
@@ -736,10 +739,15 @@ func ReconcileModuleInstance(
 		return ctrl.Result{RequeueAfter: instanceRequeue(healthRequeue(v, mi.Status.LastAppliedAt, time.Now()), params.ReconcileInterval)}, nil
 	}
 
-	var previousEntries []releasesv1alpha1.InventoryEntry
-	if mi.Status.Inventory != nil {
-		previousEntries = mi.Status.Inventory.Entries
+	// The render may have waited for its slot for minutes. When the namespace
+	// was suspended meanwhile, or cannot be read, nothing is written and
+	// nothing of this attempt is recorded.
+	if ends, err := suspendedMeanwhile(ctx, params, &mi, reconcileStart); ends {
+		skipCommit = true
+		return ctrl.Result{}, err
 	}
+
+	previousEntries := inventoryEntries(mi.Status.Inventory)
 	staleSet := staleEntries(previousEntries, converted.entries)
 
 	// Read through the identity that applies, after a failed apply or prune.
@@ -804,11 +812,11 @@ func ReconcileModuleInstance(
 	// the cluster.
 	newEntries = withoutEntries(withoutEntries(converted.entries, expired), judgedObjects(letGo))
 
-	// Phase 6: Prune stale resources (only if spec.prune=true and apply succeeded).
+	// Phase 6: Prune stale resources, if pruneRule says so and the apply succeeded.
 	phases.pruneRan = true
 	var pruneDeleted int
-	outcome, reconciled, pruneDeleted, err = pruneStaleResources(ctx, &mi, applyClient,
-		managerReader(params.APIReader, params.Client), identities.Prune, staleSet, effectiveSA, params.EventRecorder)
+	outcome, reconciled, pruneDeleted, err = pruneStaleResources(ctx, params, &mi, applyClient,
+		identities.Prune, staleSet, effectiveSA)
 	if retry, msg, failed := pruneFailure(err, reconciled, reconcileFailureCount(mi.Status.FailureCounters)); failed {
 		phases.pruneFailed = true
 		dropAbsent(ctx, recordedApplyReader(mi.Status.ApplyStartedAt, reader), params.Client.RESTMapper(),
@@ -1449,7 +1457,8 @@ func handleNotReconciled(
 // keeps such a finalizer. On a live instance the gate records
 // a single Ready=Unknown/ManagedExternally acknowledgement and nothing else: no
 // observedGeneration (no reconcile happened) and no CLI-written status
-// (inventory, lastApplied*, instanceUUID). The patcher snapshots the object
+// (inventory, lastApplied*, instanceUUID). It removes status.prune, which
+// says what the controller does. The patcher snapshots the object
 // before MarkManagedExternally mutates only the conditions, so CLI-written
 // fields are identical in snapshot and current and are never patched. The
 // static message makes the write idempotent across repeated wake-ups.
@@ -1475,6 +1484,7 @@ func handleCLIOwned(
 	log.Info("ModuleInstance is managed externally by the CLI, skipping reconciliation")
 	patcher := patch.NewSerialPatcher(mi, params.Client)
 	status.MarkManagedExternally(mi)
+	mi.Status.Prune = nil
 	params.EventRecorder.Eventf(mi, nil, corev1.EventTypeNormal, status.ManagedExternallyReason, "Reconcile", "ModuleInstance is managed externally by the CLI")
 	return patcher.Patch(ctx, mi,
 		patch.WithOwnedConditions{
@@ -1554,24 +1564,83 @@ func handleOwnInstance(
 	)
 }
 
+// suspensionOf says whether mi is suspended, and why.
+func (p *ModuleInstanceParams) suspensionOf(ctx context.Context, mi *releasesv1alpha1.ModuleInstance) (Suspension, error) {
+	return SuspensionOf(ctx, p.Client, managerReader(p.APIReader, p.Client), mi.Namespace, mi.Spec.Suspend)
+}
+
+// endsSuspended reports whether the reconcile ends here: because mi is
+// suspended, which it records, or because that cannot be known, with the error.
+// It records status.prune first, which a suspended instance reports too.
+func endsSuspended(
+	ctx context.Context,
+	params *ModuleInstanceParams,
+	patcher *patch.SerialPatcher,
+	mi *releasesv1alpha1.ModuleInstance,
+	reconcileStart time.Time,
+) (bool, error) {
+	suspension, err := params.suspensionOf(ctx, mi)
+	if err != nil {
+		return true, err
+	}
+	if err := params.pruneRule().record(ctx, params.EventRecorder, mi, mi.Spec.Prune, &mi.Status.Prune,
+		func() error { return patcher.Patch(ctx, mi) }); err != nil {
+		return true, err
+	}
+	if !suspension.Suspended {
+		return false, nil
+	}
+	return true, handleSuspend(ctx, params, patcher, mi, suspension, reconcileStart)
+}
+
+// suspendedMeanwhile is the second look at the annotation of the namespace,
+// right before the first write. It reports true when the annotation suspends
+// now, and then marks the instance as a suspended one, or when the namespace
+// cannot be read, with the error. The instance is read
+// anew for that: this attempt has changed mi in memory, and its reconcile
+// request has to stay pending.
+func suspendedMeanwhile(
+	ctx context.Context,
+	params *ModuleInstanceParams,
+	mi *releasesv1alpha1.ModuleInstance,
+	reconcileStart time.Time,
+) (bool, error) {
+	suspension, err := params.suspensionOf(ctx, mi)
+	if err != nil || !suspension.ByNamespace {
+		return err != nil, err
+	}
+	var stored releasesv1alpha1.ModuleInstance
+	if err := params.Client.Get(ctx, client.ObjectKeyFromObject(mi), &stored); err != nil {
+		return true, client.IgnoreNotFound(err)
+	}
+	if !stored.DeletionTimestamp.IsZero() {
+		// Its deletion has its own reconcile, which suspend does not hold.
+		return true, nil
+	}
+	// Released again since the look above, it is not marked: the watch
+	// reconciles it.
+	_, err = endsSuspended(ctx, params, patch.NewSerialPatcher(&stored, params.Client), &stored, reconcileStart)
+	return true, err
+}
+
 // handleSuspend records the suspended state for a controller-owned instance:
 // Ready=False/Suspended (clearing Reconciling/Stalled), the observed generation,
-// and a Suspend event. It runs before the deferred status commit so the existing
+// and the events of reportSuspension. It runs before the deferred status commit so the existing
 // status fields (inventory, lastApplied*, history) are preserved untouched.
 func handleSuspend(
 	ctx context.Context,
 	params *ModuleInstanceParams,
 	patcher *patch.SerialPatcher,
 	mi *releasesv1alpha1.ModuleInstance,
+	suspension Suspension,
 	reconcileStart time.Time,
 ) error {
-	log := logf.FromContext(ctx)
-	log.Info("Reconciliation is suspended")
+	logf.FromContext(ctx).Info("Reconciliation is suspended", "cause", suspension.Message)
 	// Before the acknowledgement of a CLI-managed time is overwritten.
 	forgetForeignModulePath(&mi.Status, mi.Status.Conditions)
-	status.MarkSuspended(mi)
+	reportSuspension(params.EventRecorder, mi, mi.Status.Conditions, suspension)
+	status.MarkSuspended(mi, suspension.Message)
 	mi.Status.ObservedGeneration = mi.Generation
-	params.EventRecorder.Eventf(mi, nil, corev1.EventTypeNormal, status.SuspendedReason, "Suspend", "Reconciliation is suspended")
 	if patchErr := patcher.Patch(ctx, mi,
 		patch.WithOwnedConditions{
 			Conditions: []string{
@@ -1599,6 +1668,14 @@ func handleDeletion(
 	mi *releasesv1alpha1.ModuleInstance,
 ) (ctrl.Result, error) {
 	patcher := patch.NewSerialPatcher(mi, params.Client)
+	// Asked again on each recheck, so that a no ends a deletion that waits.
+	prune, unknown := params.pruneRule().beforeDelete(ctx, mi.Namespace, mi.Spec.Prune)
+	if unknown == nil {
+		if err := recordPrune(params.EventRecorder, mi, &mi.Status.Prune, prune,
+			func() error { return patchDeletionStatus(ctx, patcher, mi) }); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
 	var forget func(context.Context, client.Reader) ([]releasesv1alpha1.InventoryEntry, error)
 	if mi.Status.ApplyStartedAt != nil {
 		forget = func(ctx context.Context, reader client.Reader) ([]releasesv1alpha1.InventoryEntry, error) {
@@ -1609,7 +1686,7 @@ func handleDeletion(
 	}
 	leave := func(ctx context.Context, live client.Reader) ([]releasesv1alpha1.InventoryEntry, error) {
 		entries := inventoryEntries(mi.Status.Inventory)
-		kept, err := withoutShared(ctx, managerReader(params.APIReader, params.Client), params.EventRecorder, mi,
+		kept, err := withoutShared(ctx, params.pruneRule(), managerReader(params.APIReader, params.Client), params.EventRecorder, mi,
 			"Delete", live, recordedIdentities(mi.Status.InstanceUUID, mi.Status.PreviousInstanceUUID), entries)
 		if err != nil || len(kept) == len(entries) {
 			return entries, err
@@ -1629,7 +1706,8 @@ func handleDeletion(
 	}, deletionTarget{
 		obj:            mi,
 		kind:           "ModuleInstance",
-		prune:          mi.Spec.Prune,
+		prune:          prune.Value,
+		pruneUnknown:   unknown,
 		deleteData:     mi.Spec.DataPolicy.DeletesClaims(),
 		serviceAccount: mi.Spec.ServiceAccountName,
 		entries:        inventoryEntries(mi.Status.Inventory),
@@ -1705,30 +1783,40 @@ func removeFinalizer(ctx context.Context, c client.Client, mi *releasesv1alpha1.
 	return c.Patch(ctx, mi, mergePatch)
 }
 
-// pruneStaleResources runs Phase 6: prune stale resources if spec.prune is true and stale resources exist.
+// pruneStaleResources runs Phase 6: prune stale resources if there are any and
+// pruneRule, which reads the namespace live, says that they are deleted. While
+// that cannot be known nothing is deleted, and the error is a failed prune.
 // identities are the ones the status held when the apply started, most recent
-// first (identityPlan.Prune). Emits prune events via the provided recorder. Returns the outcome, whether reconcile succeeded,
+// first (identityPlan.Prune). Emits prune events. Returns the outcome, whether reconcile succeeded,
 // the number of resources deleted, and any error.
 func pruneStaleResources(
 	ctx context.Context,
+	params *ModuleInstanceParams,
 	mi *releasesv1alpha1.ModuleInstance,
 	c client.Client,
-	// owners lists the instances an ownership message names, as the
-	// controller itself: c may be impersonated.
-	owners client.Reader,
 	identities []string,
 	staleSet []releasesv1alpha1.InventoryEntry,
 	effectiveSA string,
-	recorder events.EventRecorder,
 ) (Outcome, bool, int, error) {
-	if !mi.Spec.Prune {
-		reportUnpruned(recorder, mi, staleSet)
-	}
-	if !mi.Spec.Prune || len(staleSet) == 0 {
+	if len(staleSet) == 0 {
 		return Applied, true, 0, nil
 	}
+	recorder := params.EventRecorder
+	prune, err := params.pruneRule().beforeDelete(ctx, mi.Namespace, mi.Spec.Prune)
+	if err != nil {
+		recorder.Eventf(mi, nil, corev1.EventTypeWarning, status.PruneFailedReason, "Prune", "%s", err)
+		status.MarkNotReady(mi, status.PruneFailedReason, "%s", err)
+		return FailedTransient, false, 0, err
+	}
+	if !prune.Value {
+		reportUnpruned(recorder, mi, staleSet, keptBecause(prune, mi.Namespace))
+		return Applied, true, 0, nil
+	}
+	// owners lists the instances an ownership message names, as the
+	// controller itself: c may be impersonated.
+	owners := managerReader(params.APIReader, params.Client)
 	log := logf.FromContext(ctx)
-	staleSet, err := withoutShared(ctx, owners, recorder, mi, "Prune", c, identities, staleSet)
+	staleSet, err = withoutShared(ctx, params.pruneRule(), owners, recorder, mi, "Prune", c, identities, staleSet)
 	if err != nil {
 		status.MarkNotReady(mi, status.PruneFailedReason, "%s", err)
 		return FailedTransient, false, 0, err
@@ -1861,14 +1949,11 @@ func reportInvalidMarks(recorder events.EventRecorder, obj runtime.Object, actio
 }
 
 // reportUnpruned emits one LeftBehind event that names the objects that left
-// the render while spec.prune is off. The new inventory does not hold them, so
+// the render while nothing is deleted, and why. The new inventory does not hold them, so
 // this is the only place that says which they were.
-func reportUnpruned(recorder events.EventRecorder, obj runtime.Object, stale []releasesv1alpha1.InventoryEntry) {
-	if len(stale) == 0 {
-		return
-	}
+func reportUnpruned(recorder events.EventRecorder, obj runtime.Object, stale []releasesv1alpha1.InventoryEntry, because string) {
 	recorder.Eventf(obj, nil, corev1.EventTypeNormal, status.LeftBehindReason, "Prune",
-		"%s", status.EventNote(status.UnprunedNote(stale)))
+		"%s", status.EventNote(status.UnprunedNote(stale, because)))
 }
 
 // stallsOnIdentity reports whether an identity that could not be built ends

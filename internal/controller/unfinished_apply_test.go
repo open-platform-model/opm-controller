@@ -115,7 +115,7 @@ var _ = Describe("An apply that did not succeed", func() {
 	instance := func(name string) types.NamespacedName {
 		nn := createPeriodicInstance(ctx, name)
 		mi := get(nn)
-		mi.Spec.Prune = true
+		mi.Spec.Prune = new(true)
 		Expect(k8sClient.Update(ctx, mi)).To(Succeed())
 		return nn
 	}
@@ -328,7 +328,7 @@ var _ = Describe("An apply that did not succeed", func() {
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: periodicNamespace},
 			Spec: releasesv1alpha1.ModulePackageSpec{
 				SourceRef: releasesv1alpha1.SourceReference{Kind: opmsource.SourceKindOCIRepository, Name: src.Name},
-				Path:      "app", Interval: metav1.Duration{Duration: time.Minute}, Prune: true,
+				Path:      "app", Interval: metav1.Duration{Duration: time.Minute}, Prune: new(true),
 			},
 		}
 		Expect(k8sClient.Create(ctx, pkg)).To(Succeed())

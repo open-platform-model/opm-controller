@@ -82,7 +82,7 @@ func TestMarkSuspended(t *testing.T) {
 	MarkReconciling(obj, "Progressing", "working")
 	MarkStalled(obj, RenderFailedReason, "render error")
 
-	MarkSuspended(obj)
+	MarkSuspended(obj, "Reconciliation is suspended")
 
 	assert.True(t, conditions.IsFalse(obj, ReadyCondition))
 	assert.Equal(t, SuspendedReason, conditions.GetReason(obj, ReadyCondition))
@@ -295,7 +295,7 @@ func TestReadyHelpers_LeaveHealthyAlone(t *testing.T) {
 		"MarkReady":       func(o *releasesv1alpha1.ModuleInstance) { MarkReady(o, "applied") },
 		"MarkReconciling": func(o *releasesv1alpha1.ModuleInstance) { MarkReconciling(o, "Progressing", "working") },
 		"MarkStalled":     func(o *releasesv1alpha1.ModuleInstance) { MarkStalled(o, RenderFailedReason, "bad") },
-		"MarkSuspended":   func(o *releasesv1alpha1.ModuleInstance) { MarkSuspended(o) },
+		"MarkSuspended":   func(o *releasesv1alpha1.ModuleInstance) { MarkSuspended(o, "suspended") },
 		"MarkNotReady":    func(o *releasesv1alpha1.ModuleInstance) { MarkNotReady(o, ApplyFailedReason, "bad") },
 	}
 	for name, mark := range marks {

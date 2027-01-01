@@ -79,7 +79,7 @@ var _ = Describe("Recovery of a stalled deletion (manager-driven)", func() {
 			},
 			Spec: releasesv1alpha1.ModuleInstanceSpec{
 				Module:             releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
-				Prune:              true,
+				Prune:              new(true),
 				ServiceAccountName: saName,
 			},
 		}

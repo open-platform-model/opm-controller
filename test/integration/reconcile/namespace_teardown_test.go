@@ -55,6 +55,11 @@ func (failingMapper) RESTMapping(schema.GroupKind, ...string) (*apimeta.RESTMapp
 	return nil, errors.New("discovery failed")
 }
 
+func isNamespace(obj client.Object) bool {
+	_, ok := obj.(*corev1.Namespace)
+	return ok
+}
+
 // namespaceForbidden answers a read of a Namespace with Forbidden, as the API
 // server does for a controller installed without that right.
 type namespaceForbidden struct{ client.Reader }
@@ -62,7 +67,7 @@ type namespaceForbidden struct{ client.Reader }
 func (r namespaceForbidden) Get(
 	ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption,
 ) error {
-	if _, ok := obj.(*corev1.Namespace); ok {
+	if _, isMeta := obj.(*metav1.PartialObjectMetadata); isMeta || isNamespace(obj) {
 		return apierrors.NewForbidden(schema.GroupResource{Resource: "namespaces"}, key.Name, nil)
 	}
 	return r.Reader.Get(ctx, key, obj, opts...)
@@ -99,7 +104,7 @@ var _ = Describe("Deleting an instance in a terminating namespace", func() {
 			ObjectMeta: metav1.ObjectMeta{Name: nn.Name, Namespace: ns, Finalizers: []string{opmreconcile.FinalizerName}},
 			Spec: releasesv1alpha1.ModuleInstanceSpec{
 				Module:             releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
-				Prune:              true,
+				Prune:              new(true),
 				ServiceAccountName: serviceAccount,
 			},
 		}
@@ -289,7 +294,7 @@ var _ = Describe("Deleting an instance in a terminating namespace", func() {
 			ObjectMeta: metav1.ObjectMeta{Name: "pkg", Namespace: ns, Finalizers: []string{opmreconcile.FinalizerName}},
 			Spec: releasesv1alpha1.ModulePackageSpec{
 				SourceRef: releasesv1alpha1.SourceReference{Kind: opmsource.SourceKindOCIRepository, Name: "none"},
-				Path:      "releases/app", Prune: true, ServiceAccountName: "went-first",
+				Path:      "releases/app", Prune: new(true), ServiceAccountName: "went-first",
 			},
 		}
 		Expect(k8sClient.Create(ctx, pkg)).To(Succeed())
@@ -415,14 +420,15 @@ var _ = Describe("Deleting an instance in a terminating namespace", func() {
 		Expect(ready()).To(BeNil(), "nothing is judged without the namespace")
 	})
 
-	It("behaves as before when it may not read the namespace", func() {
+	It("holds the deletion when it may not read the namespace", func() {
 		params.APIReader = namespaceForbidden{k8sClient}
 		seed("gone-sa", configMapEntry())
 		teardown()
 
-		reconcile()
+		_, err := opmreconcile.ReconcileModuleInstance(ctx, params, ctrl.Request{NamespacedName: nn})
 
-		Expect(ready().Reason).To(Equal(status.DeletionSAMissingReason))
+		Expect(apierrors.IsForbidden(err)).To(BeTrue(), "got %v", err)
+		Expect(ready()).To(BeNil(), "nothing is judged without the namespace")
 	})
 })
 
