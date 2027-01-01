@@ -36,6 +36,10 @@ With `Report`, `Drifted` SHALL become `True` with reason `DriftDetected` within 
 - **WHEN** a Service is deleted
 - **THEN** `Drifted` names it as deleted, and it is created again when the instance renders the next time
 
+#### Scenario: A port and something else
+- **WHEN** another program changed a port of the Deployment, so that Kubernetes refuses the comparison, and it is scaled with `kubectl`
+- **THEN** `Drifted` names the port and `.spec.replicas`, and with `Undo` so does `DriftUndone`
+
 #### Scenario: From Report to Undo
 - **WHEN** the field is set from `Report` to `Undo`
 - **THEN** what was reported goes back

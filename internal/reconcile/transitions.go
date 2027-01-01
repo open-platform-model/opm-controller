@@ -162,11 +162,17 @@ func (a *applyContext) run(
 // reportUnknownFields emits one Warning event for each object that names
 // fields to leave alone which do not exist.
 func reportUnknownFields(recorder events.EventRecorder, obj runtime.Object, objects []apply.Unmanaged) {
+	var notes []string
 	for _, o := range objects {
 		if text := o.Unknown(); text != "" {
-			recorder.Eventf(obj, nil, corev1.EventTypeWarning, status.UnmanagedFieldNotFoundReason, "Apply",
-				"%s", status.EventNote(text))
+			notes = append(notes, text)
 		}
+	}
+	// One event, because the recorder joins two of the same reason and keeps
+	// the text of the first only.
+	if len(notes) > 0 {
+		recorder.Eventf(obj, nil, corev1.EventTypeWarning, status.UnmanagedFieldNotFoundReason, "Apply",
+			"%s", status.EventNote(strings.Join(notes, "; ")))
 	}
 }
 

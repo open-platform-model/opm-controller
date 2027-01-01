@@ -460,6 +460,29 @@ var _ = Describe("An apply over an object that names fields", func() {
 					Expect(rec.withReason(status.UnmanagedFieldNotFoundReason)).To(BeEmpty())
 				})
 
+				It("a typing error of a component once, and not a field that only one of its objects has", func() {
+					name := "unm-component-" + kind.short
+					service := func(port int) *kernel.Compiled {
+						return ownedObject("v1", "Service", name, fmt.Sprintf(
+							`metadata: annotations: %q: %q, spec: {selector: app: "shop", ports: [{name: "http", port: %d}]}`,
+							labels.AnnotationUnmanagedFields, replicasField+"\n"+misspelt, port))
+					}
+					DeferCleanup(func() {
+						Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &corev1.Service{ObjectMeta: named(name)}))).To(Succeed())
+					})
+					s := install(name, shopAt(name, "nginx:1", 3, replicasField, misspelt), service(80))
+					rec.events = nil
+
+					s.reconcile(rendered(shopAt(name, "nginx:2", 3, replicasField, misspelt), service(81)))
+
+					s.expectReady()
+					events := rec.withReason(status.UnmanagedFieldNotFoundReason)
+					Expect(events).To(HaveLen(1), "the recorder joins two and keeps one text")
+					Expect(events[0].note).To(And(
+						ContainSubstring("Deployment "+namespace+"/"+name), ContainSubstring("Service "+namespace+"/"+name),
+						ContainSubstring(fmt.Sprintf("%q", misspelt)), Not(ContainSubstring(fmt.Sprintf("%q", replicasField)))))
+				})
+
 				It("which lines name no field, and goes on without them", func() {
 					name := "unm-lines-" + kind.short
 					s := install(name, shopAt(name, "nginx:1", 3))
@@ -672,8 +695,10 @@ var _ = Describe("Undoing edits of an object that names fields (manager-driven)"
 			deleteNow(deploymentOf(name))
 
 			Eventually(replicasOf(name), undoWithin, undoPoll).Should(Equal(int32(3)))
+			Eventually(func(g Gomega) {
+				g.Expect(s.drift(g).Message).NotTo(ContainSubstring(replicasField))
+			}, undoWithin, undoPoll).Should(Succeed())
 			expectLeft(s, undoWithin)
-			Expect(s.drift(Default).Message).NotTo(ContainSubstring(replicasField))
 		})
 
 		It("puts an edit of a StatefulSet back whose named volume was moved", func() {

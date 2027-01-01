@@ -3,6 +3,8 @@ package apply
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	fluxssa "github.com/fluxcd/pkg/ssa"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/open-platform-model/library/opm/k8s/fieldowner"
 	"github.com/open-platform-model/library/opm/k8s/health"
+	"github.com/open-platform-model/library/opm/k8s/labels"
 )
 
 // DriftedResource identifies a single resource that has drifted from desired state.
@@ -181,7 +184,8 @@ func (r *DriftResult) compare(
 		return nil
 	}
 	if live, held := heldByAnother(ctx, rm.Client(), asked, err); len(held) > 0 {
-		r.Resources = append(r.Resources, driftedResource(live, changedOf(held)))
+		fields := append(changedOf(held), changedBeside(ctx, rm.Client(), live, asked, held, withAdditions)...)
+		r.Resources = append(r.Resources, driftedResource(live, fields))
 		log.V(1).Info("Drift detected, the dry run was refused for a list entry of another program", "refusal", err.Error())
 		return nil
 	}
@@ -251,6 +255,46 @@ func heldByAnother(
 	}
 	move, _ := takeoverFrom(live, obj, refusal, func(string) bool { return true })
 	return live, move.Fields
+}
+
+// changedBeside returns the fields that differ beside the list entries held,
+// for which the API server refuses the dry run of obj. It asks about obj with
+// the live value of the lists they are in. What else differs in those lists is
+// not told. When that is refused too it returns nothing.
+func changedBeside(
+	ctx context.Context, c client.Client, live, obj *unstructured.Unstructured, held []fieldowner.TakenField, withAdditions bool,
+) []ChangedField {
+	lists := make([]string, len(held))
+	for i, f := range held {
+		lists[i] = f.Field
+		if at := strings.LastIndex(f.Field, "["); at > 0 {
+			lists[i] = f.Field[:at]
+		}
+	}
+	marked := obj.DeepCopy()
+	annotations := map[string]string{labels.AnnotationUnmanagedFields: strings.Join(lists, "\n")}
+	maps.Copy(annotations, withoutKey(obj.GetAnnotations(), labels.AnnotationUnmanagedFields))
+	marked.SetAnnotations(annotations)
+	kept, _ := keepUnmanaged(live, marked)
+	if kept == marked {
+		return nil
+	}
+	kept.SetAnnotations(obj.GetAnnotations())
+	_, fields, err := changedFields(ctx, c, kept, withAdditions)
+	if err != nil {
+		logf.FromContext(ctx).V(1).Info("Could not tell the fields that differ beside the entry", "reason", err.Error())
+	}
+	return slices.DeleteFunc(fields, func(f ChangedField) bool {
+		return slices.ContainsFunc(lists, func(list string) bool {
+			return f.Field == list || strings.HasPrefix(f.Field, list+"[")
+		})
+	})
+}
+
+func withoutKey(m map[string]string, key string) map[string]string {
+	out := maps.Clone(m)
+	delete(out, key)
+	return out
 }
 
 // Restorable returns the missing resources that a reconcile with unchanged

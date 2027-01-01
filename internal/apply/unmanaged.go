@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	fluxssa "github.com/fluxcd/pkg/ssa"
@@ -67,6 +68,48 @@ func firstOf(fields []string) string {
 	return text
 }
 
+// withoutComponentLines takes from notes the lines that one object does not
+// have and another object of its component has: a module can set the
+// annotation only on the component, which gives it to each of its objects.
+// notes are those of all objects of the render. An object that is not there yet
+// is taken to have each line.
+func withoutComponentLines(notes []Unmanaged) []Unmanaged {
+	type key struct{ component, line string }
+	found := map[key]bool{}
+	for _, n := range notes {
+		for _, line := range renderedLines(n.Object) {
+			if !slices.Contains(n.NotFound, line) {
+				found[key{componentOf(n.Object), line}] = true
+			}
+		}
+	}
+	out := make([]Unmanaged, 0, len(notes))
+	for _, n := range notes {
+		rendered := renderedLines(n.Object)
+		n.NotFound = slices.DeleteFunc(slices.Clone(n.NotFound), func(line string) bool {
+			return slices.Contains(rendered, line) && found[key{componentOf(n.Object), line}]
+		})
+		if len(n.Differs)+len(n.NotFound) > 0 {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func componentOf(obj *unstructured.Unstructured) string { return obj.GetLabels()[labels.ComponentName] }
+
+// renderedLines are the lines of the annotation in a render, as KeepUnmanaged
+// returns them.
+func renderedLines(obj *unstructured.Unstructured) []string {
+	var lines []string
+	for line := range strings.Lines(obj.GetAnnotations()[labels.AnnotationUnmanagedFields]) {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
 func namesFields(obj *unstructured.Unstructured) bool {
 	return obj != nil && obj.GetAnnotations()[labels.AnnotationUnmanagedFields] != ""
 }
@@ -105,6 +148,7 @@ func keepAll(
 		}
 		live, err := readLive(ctx, reader, obj)
 		if apierrors.IsNotFound(err) || meta.IsNoMatchError(err) {
+			notes = append(notes, Unmanaged{Object: obj})
 			continue
 		}
 		if err != nil {
