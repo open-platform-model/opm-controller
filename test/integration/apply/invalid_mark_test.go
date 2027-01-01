@@ -3,6 +3,7 @@ package apply_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync/atomic"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -28,8 +29,12 @@ func invalidMark(kind, name, value string) apply.InvalidMark {
 	if kind == "Job" {
 		object.Group = "batch"
 	}
-	return apply.InvalidMark{Object: object, Value: value}
+	value, inModule := strings.CutSuffix(value, inModule)
+	return apply.InvalidMark{Object: object, Value: value, InModule: inModule}
 }
+
+// inModule ends the value of a wrong mark that only the module has.
+const inModule = " in the module"
 
 var _ = Describe("The plan of an apply and a keep mark with a wrong value", func() {
 	create := func(obj client.Object) {
@@ -59,11 +64,12 @@ var _ = Describe("The plan of an apply and a keep mark with a wrong value", func
 		},
 		Entry("in the cluster", "im-live", "ture", noMark, "ture"),
 		Entry("in the render", "im-render", noMark, "True", "True"),
-		Entry("in both", "im-both", "ture", "True", "True"),
-		Entry("in the render over an allowed one", "im-over", "true", "ture", "ture"),
+		Entry("in both", "im-both", "ture", "True", "ture"),
+		Entry("in the render over an allowed one", "im-over", "true", "ture", "ture"+inModule),
+		Entry("in the render over false by hand", "im-over-false", "false", "ture", "ture"),
 		Entry("an empty one", "im-empty", "", noMark, ""),
 		Entry("with a space", "im-space", "true ", noMark, "true "),
-		Entry("corrected to true by the render", "im-true", "ture", "true"),
+		Entry("set by hand over the true of the render", "im-true", "ture", "true", "ture"),
 		Entry("set by hand over the false of the render", "im-false", "ture", "false", "ture"),
 		Entry("true", "im-allowed-true", "true", noMark),
 		Entry("false", "im-allowed-false", "false", noMark),
@@ -117,7 +123,7 @@ var _ = Describe("The plan of an apply and a keep mark with a wrong value", func
 
 	// The app brings a webhook whose server is down, so the dry run gives no
 	// answer and the apply goes on.
-	DescribeTable("names the rendered value, else the live one, when the dry run gives no answer",
+	DescribeTable("names the value that the object will have when the dry run gives no answer",
 		func(name, live, rendered string, want ...string) {
 			create(newUnstructuredConfigMap(name, nil))
 			markByHand(newUnstructuredConfigMap(name, nil), live)
@@ -145,8 +151,9 @@ var _ = Describe("The plan of an apply and a keep mark with a wrong value", func
 			}
 		},
 		Entry("only in the cluster", "im-silent-live", "ture", noMark, "ture"),
-		Entry("in the render over an allowed one", "im-silent-over", "true", "True", "True"),
-		Entry("corrected by the render", "im-silent-true", "ture", "true"),
+		Entry("only in the render", "im-silent-render", noMark, "True", "True"),
+		Entry("in the render over an allowed one", "im-silent-over", "true", "True", "True"+inModule),
+		Entry("set by hand over the true of the render", "im-silent-true", "ture", "true", "ture"),
 	)
 
 	It("sends no request more for a marked object than for one without a mark", func() {
@@ -250,6 +257,33 @@ var _ = Describe("The plan of an apply and a keep mark with a wrong value", func
 
 			Expect(got.Replace).To(HaveLen(1), "the wrong mark does not hold a changed task")
 			Expect(got.InvalidMarks).To(BeEmpty(), "the mark goes with the old Job")
+		})
+
+		// The new Job is another object, so nothing that stands on the old one
+		// holds back what the module writes.
+		for _, c := range []struct{ name, byHand, rendered string }{
+			{"im-job-new-true", "ture", "true"}, {"im-job-new-false", "true", "false"},
+		} {
+			It("gives the new Job the value of the module: "+c.name, func() {
+				finished(c.name)
+				markByHand(job(c.name, "busybox:1"), c.byHand)
+
+				got := plan(false, withMark(job(c.name, "busybox:2"), c.rendered))
+
+				Expect(got.Replace).To(HaveLen(1))
+				Expect(got.Apply).To(HaveLen(1))
+				Expect(got.Apply[0].GetAnnotations()).To(HaveKeyWithValue(keepMark, c.rendered))
+				Expect(got.InvalidMarks).To(BeEmpty())
+			})
+		}
+
+		It("names the value of the module for one that is left as it is", func() {
+			finished("im-job-left-module")
+
+			got := plan(true, withMark(job("im-job-left-module", "busybox:2"), "ture"))
+
+			Expect(got.Apply).To(BeEmpty())
+			Expect(got.InvalidMarks).To(Equal([]apply.InvalidMark{invalidMark("Job", "im-job-left-module", "ture"+inModule)}))
 		})
 
 		It("names the mark that the render brings to one that is replaced", func() {

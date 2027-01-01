@@ -14,7 +14,7 @@ These are the moments in which the value matters and the objects are read anyway
 Kubernetes merges events of one object with the same reason, type and action into a series and keeps the first text. One event for each object would show only the first object.
 
 ### The value that counts at an apply is the one after it
-The dry run of the check returns the object as the apply will leave it, so its annotation is judged. That is right also when the render takes its own wrong value away, which a comparison of the live and the rendered object cannot see. Where the dry run gives no answer and the apply goes on, the rendered value counts, else the live one. A Job that is left as it is has its live value, and a replaced one only the rendered value.
+The dry run of the check returns the object as the apply will leave it, so its annotation is judged. That is right also when the render takes its own wrong value away, which a comparison of the live and the rendered object cannot see. Where the dry run gives no answer and the apply goes on, the rendered value counts, else the live one. A Job that is left as it is has its live value, and a replaced one only the rendered value. When the value after the apply is allowed, because a mark set by hand stays, and the rendered one is not, the event names the rendered one with "in the module" behind it: the module author must still hear of it.
 
 ### The apply reports it before the write ends
 The event is sent also when the write fails afterwards, because the wrong value is there in any case. An apply that is refused before the first write sends none: it did not touch the object, and the refusal of a forced recreate names the value itself.
@@ -36,6 +36,7 @@ Apply, Prune and the deletion cleanup. Source, Render and Status: none.
 type InvalidMark struct {
 	Object ownership.Object
 	Value  string // as written in the cluster or in the render
+	InModule bool // only the render has it
 }
 // Plan.InvalidMarks, PruneResult.InvalidMarks []InvalidMark
 // ClassifyKeptClaims returns them as its third value

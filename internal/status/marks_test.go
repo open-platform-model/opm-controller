@@ -46,6 +46,20 @@ func TestInvalidMarkNote(t *testing.T) {
 		}
 	})
 
+	t.Run("where the value stands decides what is said of the object", func(t *testing.T) {
+		const head = `The annotation opmodel.dev/keep has a value that is not allowed on `
+		module := WrongMark{Object: "Cluster/shop/shop-db", Value: "False", InModule: true}
+		want := head + `1 object(s): Cluster/shop/shop-db has "False" in the module. Allowed are "true" and "false".`
+		if got := note(t, []WrongMark{module}); got != want {
+			t.Errorf("note =\n%s\nwant\n%s", got, want)
+		}
+		want = head + `2 object(s): Cluster/shop/shop-db has "False" in the module; ConfigMap/shop/a has "ture". ` +
+			`Allowed are "true" and "false". Each object with such a value in the cluster is kept until it is corrected.`
+		if got := note(t, []WrongMark{module, {Object: "ConfigMap/shop/a", Value: "ture"}}); got != want {
+			t.Errorf("note =\n%s\nwant\n%s", got, want)
+		}
+	})
+
 	t.Run("each object with its own value, also an empty one", func(t *testing.T) {
 		got := note(t, []WrongMark{{Object: "ConfigMap/shop/a", Value: "True"}, {Object: "ClusterRole/b", Value: ""}})
 		for _, want := range []string{`ConfigMap/shop/a has "True"`, `ClusterRole/b has ""`} {

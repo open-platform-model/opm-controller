@@ -24,12 +24,22 @@ The controller MUST emit one `Warning` event with reason `InvalidMark` on a Modu
 - **THEN** the claim stays, and the `InvalidMark` event names it
 
 ### Requirement: The value after the apply decides about the InvalidMark event
-At an apply the controller MUST judge the value that the object has afterwards, as the check before the first write shows it. A value that the apply corrects or takes away gives no event.
+At an apply the controller MUST judge the value that the object has afterwards, as the check before the first write shows it. When that one is allowed or missing and the rendered value is not allowed, it MUST name the rendered value as one in the module. A value that the apply corrects or takes away gives no event.
 
 #### Scenario: The render corrects the value
-- **GIVEN** an object with the value `ture` in the cluster and a render that sets `true`
+- **GIVEN** an object whose value `ture` came from an earlier render, and a new render that sets `true`
 - **WHEN** the render is applied
 - **THEN** no `InvalidMark` event is emitted
+
+#### Scenario: A wrong value in the module under a mark set by hand
+- **GIVEN** an object that a user marked `true` by hand, and a render that sets `False`
+- **WHEN** the render is applied
+- **THEN** the annotation is still `true`, and the `InvalidMark` event says that the object has `"False"` in the module
+
+#### Scenario: A wrong value in the cluster and in the module
+- **GIVEN** an object that a user marked `ture` by hand, and a render that sets `False`
+- **WHEN** the render is applied
+- **THEN** the `InvalidMark` event names the object once, with `"ture"`
 
 #### Scenario: The render takes its own wrong value away
 - **GIVEN** an object whose value `ture` came from an earlier render, and a new render without the annotation
@@ -65,11 +75,19 @@ A value that is not allowed MUST NOT change `Ready`, the outcome of the reconcil
 - **THEN** the message of `ApplyFailed` names the value and the two allowed ones, and no `InvalidMark` event is emitted
 
 ### Requirement: The InvalidMark message names objects, values and the allowed ones
-The message MUST state the count, MUST name each object with its value in quotes, and MUST name `true` and `false`. It MUST name at most ten objects and then the number of the rest, MUST cut a value after 40 characters, MUST stay on one line, and MUST fit an event.
+The message MUST state the count, MUST name each object with its value in quotes, and MUST name `true` and `false`. It MUST name at most ten objects and then the number of the rest, MUST cut a value after 40 characters, MUST stay on one line, and MUST fit an event. It MUST say that an object is kept until the value is corrected only of an object that has the value in the cluster.
 
 #### Scenario: One object
 - **WHEN** one Cluster `shop/shop-db` has the value `ture`
 - **THEN** the message is `The annotation opmodel.dev/keep has a value that is not allowed on 1 object(s): Cluster/shop/shop-db has "ture". Allowed are "true" and "false". Each object is kept until it is corrected.`
+
+#### Scenario: One object with the value in the module only
+- **WHEN** the module writes `False` on the Cluster `shop/shop-db`, which has `true` in the cluster
+- **THEN** the message is `The annotation opmodel.dev/keep has a value that is not allowed on 1 object(s): Cluster/shop/shop-db has "False" in the module. Allowed are "true" and "false".`
+
+#### Scenario: Values in the cluster and in the module
+- **WHEN** one object has a wrong value in the cluster and another one only in the module
+- **THEN** the message ends with `Each object with such a value in the cluster is kept until it is corrected.`
 
 #### Scenario: Twelve objects
 - **WHEN** twelve objects have a wrong value

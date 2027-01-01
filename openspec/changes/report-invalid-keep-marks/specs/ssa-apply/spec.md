@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: The plan of an apply names the keep marks with a wrong value
-The check before the first write MUST return every object of the apply list whose `opmodel.dev/keep` value after the apply is neither `true` nor `false`, with the value as written. That MUST include a Job that the apply leaves as it is. The library MUST decide which value is allowed. The check MUST send no further request for it.
+The check before the first write MUST return every object of the apply list whose `opmodel.dev/keep` value after the apply, or else in the render, is neither `true` nor `false`, with the value as written and whether only the module has it. That MUST include a Job that the apply leaves as it is. The library MUST decide which value is allowed. The check MUST send no further request for it.
 
 #### Scenario: A Job that is left as it is
 - **GIVEN** a finished Job marked with the value `ture` whose task did not change and whose update the API server refuses

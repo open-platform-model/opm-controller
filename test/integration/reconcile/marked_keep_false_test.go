@@ -1,9 +1,13 @@
 package reconcile_test
 
 import (
+	"fmt"
+	"strconv"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
@@ -176,6 +180,44 @@ var _ = Describe("An object that is marked by hand while its module writes false
 				Expect(s.rec.withReason("InvalidMark")).To(Equal([]recordedEvent{invalidMarkEvent("Delete", "ConfigMap", object)}))
 			})
 
+			for _, last := range []string{"false", ""} {
+				It("keeps the mark through a wrong value of the module, and then through "+strconv.Quote(last), func() {
+					s, object, version := subject("typo" + last)
+					s.apply(version("one", "false"))
+					annotateByHand(object, "true")
+					before := liveConfigMapNamed(object).UID
+					s.rec.events = nil
+					expectMark := func(value string) {
+						GinkgoHelper()
+						expectReady(s)
+						expectValue(object, value)
+						cm := liveConfigMapNamed(object)
+						Expect(cm.Annotations).To(HaveKeyWithValue(keepMark, "true"))
+						Expect(markManagers(cm)).To(Equal([]string{kubectlAnnotate}))
+					}
+
+					s.apply(version("two", "False"))
+
+					expectMark("two")
+					Expect(s.rec.withReason("InvalidMark")).To(Equal([]recordedEvent{{
+						eventType: corev1.EventTypeWarning, reason: "InvalidMark", action: "Apply",
+						note: "The annotation opmodel.dev/keep has a value that is not allowed on 1 object(s): ConfigMap/" +
+							namespace + "/" + object + ` has "False" in the module. Allowed are "true" and "false".`,
+					}}))
+					s.mustReconcile()
+					expectNotDrifted(s, "under the wrong value of the module")
+
+					s.rec.events = nil
+					s.apply(version("three", last))
+					expectMark("three")
+					Expect(s.rec.withReason("InvalidMark")).To(BeEmpty())
+
+					s.requestDelete()
+					s.reconcileUntilGone()
+					Expect(liveConfigMapNamed(object).UID).To(Equal(before))
+				})
+			}
+
 			It("is not deleted and created again under forceConflicts", func() {
 				s, object, version := subject("force")
 				immutable := func(value string) *render.RenderResult {
@@ -226,15 +268,18 @@ var _ = Describe("An object that is marked by hand while its module writes false
 	}
 
 	// Only a ModuleInstance has a drift check.
-	for _, value := range []string{"true", "ture"} {
-		It("is no drift with the value "+value+", and another change of it is", func() {
-			object := "false-drift-" + value
+	for i, c := range []struct{ value, rendered string }{
+		{"true", "false"}, {"ture", "false"}, {"true", "False"}, {"ture", "true"},
+	} {
+		value := c.value
+		It("is no drift with the value "+value+" over "+c.rendered+", and another change of it is", func() {
+			object := fmt.Sprintf("false-drift-%d", i)
 			s := newInstanceSubject(object, "")
 			DeferCleanup(func() {
 				s.forceRemove()
 				removeConfigMaps(object)
 			})
-			s.apply(withKeep(withData(renderOf([]string{object}, nil), object, "one", false), object, "false"))
+			s.apply(withKeep(withData(renderOf([]string{object}, nil), object, "one", false), object, c.rendered))
 			expectReady(s)
 			expectNotDrifted(s, "after the first apply")
 			annotateByHand(object, value)

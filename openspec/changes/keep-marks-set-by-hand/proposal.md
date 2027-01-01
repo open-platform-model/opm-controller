@@ -1,11 +1,12 @@
 ## Why
 
-A module can write `opmodel.dev/keep: "false"` on an object. An apply then overwrites a `true` that a user set by hand with `kubectl annotate`, because the controller applies with force. The user believes that the object is safe, and the next delete removes it.
+A module can write `opmodel.dev/keep: "false"` on an object, or a value that is not allowed, such as `False`. An apply then overwrites a `true` that a user set by hand with `kubectl annotate`, because the controller applies with force. The user believes that the object is safe, and the next delete removes it. After a wrong value, a later version of the module that writes `false` does the same.
 
 ## What Changes
 
-- A mark that a user set by hand wins over the `false` of a module. The apply leaves the annotation as it is, and only a user takes it off again.
+- A mark that a user set by hand wins over any other value of a module. The apply leaves the annotation as it is, and only a user takes it off again.
 - A `true` that came from an earlier version of the module is still taken off when a new version says `false`.
+- `InvalidMark` still names a wrong value of the module under such a mark, and says that it stands in the module.
 - The mark that stays is not drift: `Drifted` does not become `True` because of it.
 - The page about deletion and pruning says so.
 
