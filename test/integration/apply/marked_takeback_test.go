@@ -84,6 +84,23 @@ var _ = Describe("A marked object with a list entry in the way", func() {
 		Expect(markOf(name)).To(Equal("true"))
 	})
 
+	It("gets the true of the module when a wrong mark is taken off between the check and the takeover", func() {
+		const name = "mt-between-off"
+		edited(name, noMark, kubectlEdit)
+		markByHand(webWorkload(name, 80), "ture")
+		requests.beforeTakeover = func(client.Object) {
+			requests.beforeTakeover = nil
+			changeBy("kubectl-annotate", webWorkload(name, 80),
+				`[{"op":"remove","path":"/metadata/annotations/opmodel.dev~1keep"}]`)
+		}
+
+		_, err := applying{client: requests}.run(withMark(webWorkload(name, 9090), "true"))
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(portsOf(name)).To(ConsistOf("http=9090"))
+		Expect(markOf(name)).To(Equal("true"))
+	})
+
 	DescribeTable("names a wrong value as it is after the apply, once",
 		func(name, installed, byHand, rendered string, want ...string) {
 			edited(name, installed, kubectlEdit)
@@ -97,12 +114,16 @@ var _ = Describe("A marked object with a list entry in the way", func() {
 			values := make([]string, 0, len(got.InvalidMarks))
 			for _, mark := range got.InvalidMarks {
 				Expect(mark.Object.Name).To(Equal(name))
+				if mark.InModule {
+					mark.Value += inModule
+				}
 				values = append(values, mark.Value)
 			}
 			Expect(values).To(ConsistOf(want))
 		},
 		Entry("set by hand", "mt-wrong-hand", noMark, "ture", noMark, "ture"),
 		Entry("set by hand over false", "mt-wrong-false", "false", "ture", "false", "ture"),
+		Entry("in the module, under a mark set by hand", "mt-wrong-module", noMark, "true", "False", "False"+inModule),
 		Entry("brought by the render", "mt-wrong-render", noMark, noMark, "ture", "ture"),
 		Entry("taken away by the render that brought it", "mt-wrong-gone", "ture", noMark, noMark),
 		Entry("an allowed one", "mt-right", noMark, "true", noMark),

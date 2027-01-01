@@ -3,6 +3,7 @@ package apply
 import (
 	"context"
 	"fmt"
+	"maps"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -56,6 +57,10 @@ type InvalidMark struct {
 
 	// Value is the value as written in the cluster or in the render.
 	Value string
+
+	// InModule says that only the render has the value: the object in the
+	// cluster has an allowed one or none.
+	InModule bool
 }
 
 // markedKept returns the error for obj when the annotations of one of the
@@ -87,18 +92,34 @@ func invalidMarks(obj ownership.Object, annotations map[string]string) []Invalid
 	return []InvalidMark{{Object: obj, Value: value}}
 }
 
-// withoutLostMark returns rendered as an apply sends it: without its keep
-// annotation when that says "false" and the apply would take off a mark that a
-// user set by hand, or when live could not be read (unread), so that nobody
-// knows whether there is one. No annotation means the same as "false". The
-// library says who set a mark. rendered itself is never changed, so the digest
-// of the render and the inventory stay.
-func withoutLostMark(live, rendered *unstructured.Unstructured, unread bool) *unstructured.Unstructured {
-	if !rendersNoMark(rendered) {
-		return rendered
+// invalidMarksAfter returns the wrong mark of an apply of rendered that leaves
+// the object with the annotations after: the value in the cluster, and only
+// when that one is allowed the value of the render, which the apply left out.
+func invalidMarksAfter(rendered *unstructured.Unstructured, after map[string]string) []InvalidMark {
+	obj := objectOf(rendered)
+	if marks := invalidMarks(obj, after); len(marks) > 0 {
+		return marks
 	}
-	input := fieldowner.Input{Live: live, Rendered: rendered, Managers: fieldManagers()}
-	if !unread && !fieldowner.KeepSetByHand(input) {
+	marks := invalidMarks(obj, rendered.GetAnnotations())
+	for i := range marks {
+		marks[i].InModule = true
+	}
+	return marks
+}
+
+// withoutLostMark returns rendered as an apply sends it: without its keep
+// annotation when the apply would take over a mark that a user set by hand.
+// The library says so, whatever value the render has. When live could not be
+// read (unread), nobody knows whether there is such a mark: then only a
+// "false" is left out, which means the same as no annotation, because without
+// any other value the object could lose the mark of the module. rendered itself
+// is never changed, so the digest of the render and the inventory stay.
+func withoutLostMark(live, rendered *unstructured.Unstructured, unread bool) *unstructured.Unstructured {
+	lost := unread && rendersNoMark(rendered)
+	if !unread {
+		lost = fieldowner.KeepSetByHand(fieldowner.Input{Live: live, Rendered: rendered, Managers: fieldManagers()})
+	}
+	if !lost {
 		return rendered
 	}
 	return withoutKeep(rendered)
@@ -108,9 +129,9 @@ func withoutLostMark(live, rendered *unstructured.Unstructured, unread bool) *un
 // the cluster: withoutLostMark, and also without a "false" that the live object
 // lacks, which is what an apply that could not read the object leaves. c reads
 // the live object with managed fields. Nothing is read when the render does
-// not say "false".
+// not have the annotation.
 func AsApplied(ctx context.Context, c client.Reader, resource *unstructured.Unstructured) (*unstructured.Unstructured, error) {
-	if !rendersNoMark(resource) {
+	if _, set := resource.GetAnnotations()[labels.AnnotationKeep]; !set {
 		return resource, nil
 	}
 	live := &unstructured.Unstructured{}
@@ -121,7 +142,7 @@ func AsApplied(ctx context.Context, c client.Reader, resource *unstructured.Unst
 	case err != nil:
 		return nil, err
 	}
-	if _, set := live.GetAnnotations()[labels.AnnotationKeep]; !set {
+	if _, set := live.GetAnnotations()[labels.AnnotationKeep]; !set && rendersNoMark(resource) {
 		return withoutKeep(resource), nil
 	}
 	return withoutLostMark(live, resource, false), nil
@@ -150,9 +171,14 @@ type renderedMarksKey struct{}
 // keepRenderedMarks returns a context under which the resource manager's
 // client knows which of resources are marked to stay: it is handed the live
 // object only, and the version that brings the mark must not delete the
-// object. Only Apply calls it.
+// object. It adds to the marks that ctx already has. Plan.Run calls it with the
+// render, which also has the marks that the apply leaves out, and Apply with
+// what it is given.
 func keepRenderedMarks(ctx context.Context, resources []*unstructured.Unstructured) context.Context {
 	marked := map[ownership.Object]map[string]string{}
+	if before, ok := ctx.Value(renderedMarksKey{}).(map[ownership.Object]map[string]string); ok {
+		maps.Copy(marked, before)
+	}
 	for _, resource := range resources {
 		if annotations := resource.GetAnnotations(); ownership.MarkedKeep(annotations) {
 			marked[objectOf(resource)] = annotations

@@ -3,6 +3,8 @@ package apply_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"sync/atomic"
 
 	fluxssa "github.com/fluxcd/pkg/ssa"
@@ -73,6 +75,97 @@ func failingReads(name string, err error) (client.WithWatch, *atomic.Int32) {
 		},
 	}), reads
 }
+
+// Each step is an apply of a version of the module. A mark that somebody set by
+// hand must outlast them all.
+var _ = Describe("A mark set by hand under the versions of a module", func() {
+	for i, c := range []struct {
+		byHand   string
+		versions []string
+	}{
+		{"true", []string{"False", "false"}},
+		{"true", []string{"False", noMark}},
+		{"true", []string{"yes", "true", "false"}},
+		{"true", []string{"", "false", noMark}},
+		{"ture", []string{"true", "false"}},
+		{"ture", []string{"true", noMark}},
+		{"true", []string{"true", "False", "false"}},
+	} {
+		It(fmt.Sprintf("stays %q through %q", c.byHand, c.versions), func() {
+			name := fmt.Sprintf("mv-%d", i)
+			DeferCleanup(func() {
+				Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, newUnstructuredConfigMap(name, nil)))).To(Succeed())
+			})
+			rm := apply.NewResourceManager(k8sClient, "opm-controller")
+			version := func(value, keep string) *apply.Plan {
+				GinkgoHelper()
+				render := moduleConfigMap(name, value, keep)
+				plan, err := apply.Preflight(ctx, k8sClient, k8sClient, apply.PreflightInput{
+					Resources: []*unstructured.Unstructured{render},
+				})
+				Expect(err).NotTo(HaveOccurred())
+				_, _, err = plan.Run(ctx, k8sClient, k8sClient, rm, apply.ApplyOptions{})
+				Expect(err).NotTo(HaveOccurred())
+				Expect(liveConfigMap(name).Data).To(HaveKeyWithValue("key", value))
+				drift, err := apply.DetectDrift(ctx, rm, []*unstructured.Unstructured{render})
+				Expect(err).NotTo(HaveOccurred())
+				Expect(drift.Drifted).To(BeFalse(), "a mark that the apply leaves is no drift")
+				return plan
+			}
+			version("installed", noMark)
+			markByHand(newUnstructuredConfigMap(name, nil), c.byHand)
+			for step, keep := range c.versions {
+				plan := version(fmt.Sprint(step), keep)
+				Expect(keepOf(name)).To(Equal(c.byHand), "after the version with %q", keep)
+				switch {
+				case c.byHand == "ture":
+					Expect(plan.InvalidMarks).To(ConsistOf(invalidMark("ConfigMap", name, "ture")))
+				case slices.Contains([]string{"true", "false", noMark}, keep):
+					Expect(plan.InvalidMarks).To(BeEmpty())
+				default:
+					Expect(plan.InvalidMarks).To(ConsistOf(invalidMark("ConfigMap", name, keep+inModule)))
+				}
+			}
+		})
+	}
+
+	It("is drift when the mark of the module was taken off", func() {
+		for i, keep := range []string{"true", "ture", "false"} {
+			name := fmt.Sprintf("mv-off-%d", i)
+			rm := apply.NewResourceManager(k8sClient, "opm-controller")
+			render := []*unstructured.Unstructured{moduleConfigMap(name, "one", keep)}
+			_, err := apply.Apply(ctx, rm, render, apply.ApplyOptions{})
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(func() {
+				Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, newUnstructuredConfigMap(name, nil)))).To(Succeed())
+			})
+			Expect(k8sClient.Patch(ctx, newUnstructuredConfigMap(name, nil), client.RawPatch(types.MergePatchType,
+				[]byte(`{"metadata":{"annotations":{"`+keepMark+`":null}}}`)), client.FieldOwner("kubectl-annotate"))).To(Succeed())
+
+			drift, err := apply.DetectDrift(ctx, rm, render)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(drift.Drifted).To(Equal(keep != "false"), "the module writes %q", keep)
+		}
+	})
+
+	It("gives way to the module when it says false, which marks nothing", func() {
+		const name = "mv-false"
+		DeferCleanup(func() {
+			Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, newUnstructuredConfigMap(name, nil)))).To(Succeed())
+		})
+		Expect(k8sClient.Create(ctx, newUnstructuredConfigMap(name, nil))).To(Succeed())
+		markByHand(newUnstructuredConfigMap(name, nil), "false")
+		plan, err := apply.Preflight(ctx, k8sClient, k8sClient, apply.PreflightInput{
+			Resources: []*unstructured.Unstructured{moduleConfigMap(name, "new", "true")},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		rm := apply.NewResourceManager(k8sClient, "opm-controller")
+		_, _, err = plan.Run(ctx, k8sClient, k8sClient, rm, apply.ApplyOptions{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(keepOf(name)).To(Equal("true"))
+	})
+})
 
 var _ = Describe("A module that writes opmodel.dev/keep false", func() {
 	var rm *fluxssa.ResourceManager
@@ -219,6 +312,8 @@ var _ = Describe("A module that writes opmodel.dev/keep false", func() {
 			Entry("a server error, a typing error by hand", "mf-hook-typo",
 				withWebhook, serverError, "ture", "false", "ture", "ture"),
 			Entry("a server error, no mark", "mf-hook-none", withWebhook, serverError, noMark, "false", noMark),
+			Entry("a server error, a typing error by hand and true in the module", "mf-hook-typo-true",
+				withWebhook, serverError, "ture", "true", "true"),
 			Entry("a server error, the module writes true", "mf-hook-true", withWebhook, serverError, noMark, "true", "true"),
 			Entry("no right, marked by hand", "mf-role-hand", withRole, forbidden, "true", "false", "true"),
 			Entry("no right, the module writes true", "mf-role-true", withRole, forbidden, noMark, "true", "true"),
@@ -297,7 +392,7 @@ var _ = Describe("A module that writes opmodel.dev/keep false", func() {
 			Expect(err.Error()).To(ContainSubstring(name))
 		})
 
-		It("reads an object once more only when its render says false", func() {
+		It("reads an object once more only when its render has the annotation", func() {
 			counting, reads := failingReads("", nil)
 			countingManager := apply.NewResourceManager(counting, "opm-controller")
 			sent := func(name, keep string) int32 {
@@ -312,9 +407,9 @@ var _ = Describe("A module that writes opmodel.dev/keep false", func() {
 			}
 			plain := sent("md-reads-none", noMark)
 			Expect(plain).To(BeEquivalentTo(1), "the read that the diff sends itself")
-			Expect(sent("md-reads-true", "true")).To(Equal(plain))
-			Expect(sent("md-reads-typo", "ture")).To(Equal(plain))
-			Expect(sent("md-reads-false", "false")).To(BeNumerically("<=", plain+1))
+			for _, value := range []string{"true", "ture", "false"} {
+				Expect(sent("md-reads-"+value, value)).To(BeNumerically("<=", plain+1))
+			}
 		})
 	})
 })

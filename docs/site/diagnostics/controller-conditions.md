@@ -94,7 +94,7 @@ When a new version no longer renders an object and `spec.prune` is not true, the
 
 ## A keep mark with a wrong value
 
-`InvalidMark` is the reason of a `Warning` event on a ModuleInstance or a ModulePackage. It is not a condition, and `Ready` does not change. An object of the instance has the annotation `opmodel.dev/keep` with another value than `true` or `false`. The controller keeps the object and writes the event at each apply, prune and delete that meets it. The event names the object and the value. Correct the value with `kubectl annotate --overwrite`, or in the module when the module sets it. See [Deletion and pruning](/docs/operating/deletion-and-pruning/).
+`InvalidMark` is the reason of a `Warning` event on a ModuleInstance or a ModulePackage. It is not a condition, and `Ready` does not change. An object of the instance has the annotation `opmodel.dev/keep` with another value than `true` or `false`. The controller keeps the object and writes the event at each apply, prune and delete that meets it. The event names the object and the value. With `in the module` behind the value, only the module writes it: the object itself has a right value that somebody set by hand, and that one decides. Correct the value with `kubectl annotate --overwrite`, or in the module when the module sets it. See [Deletion and pruning](/docs/operating/deletion-and-pruning/).
 
 <!-- Check against: opm-controller/internal/status/marks.go, opm-controller/internal/reconcile/moduleinstance.go -->
 

@@ -1854,7 +1854,7 @@ func reportInvalidMarks(recorder events.EventRecorder, obj runtime.Object, actio
 		if mark.Object.Namespace != "" {
 			name = mark.Object.Kind + "/" + mark.Object.Namespace + "/" + mark.Object.Name
 		}
-		named[i] = status.WrongMark{Object: name, Value: mark.Value}
+		named[i] = status.WrongMark{Object: name, Value: mark.Value, InModule: mark.InModule}
 	}
 	recorder.Eventf(obj, nil, corev1.EventTypeWarning, status.InvalidMarkReason, action,
 		"%s", status.InvalidMarkNote(named))

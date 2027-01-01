@@ -208,9 +208,9 @@ kubectl annotate clusters.postgresql.cnpg.io guestbook-db -n club opmodel.dev/ke
 
 From then on the controller does not delete the object: not with the ModuleInstance or ModulePackage, and not when a new version no longer has it. The mark counts more than `spec.prune: true`, and on a PersistentVolumeClaim more than `spec.dataPolicy: Delete`. It works for every kind, except for a `TransformerRegistration` in a namespace that is deleted. A module author can write the same annotation into the module. Mark the objects themselves: a mark on the ModuleInstance or ModulePackage does nothing.
 
-A mark that you set with `kubectl` stays on the object when the controller applies a new version or a changed setting. It also stays when the module itself writes `opmodel.dev/keep: "false"`: only you take it off again, with `kubectl annotate <object> opmodel.dev/keep-`. Where the module writes the annotation, add `--overwrite` to the first command. A `true` that came from the module goes when a new version says `false`.
+A mark that you set with `kubectl` stays on the object when the controller applies a new version or a changed setting. It also stays when the module itself writes another value, such as `opmodel.dev/keep: "false"`: only you take it off again, with `kubectl annotate <object> opmodel.dev/keep-`. Where the module writes the annotation, add `--overwrite` to the first command. A `true` that came from the module goes when a new version says `false`.
 
-One case differs. When the module already marks the object `true` and you set `true` too, `kubectl` changes nothing, and Kubernetes does not record that you want the mark. A later version that says `false`, or no longer sets the mark, then takes it off. To hold the mark yourself, take it off and set it again. The same happens to your mark when a version of the module writes a wrong value over it: the `InvalidMark` event below names it. Do not set a mark while the controller applies a new version that says `false`: that apply can still overwrite it. Look at the object afterwards.
+One case differs. When the module already marks the object `true` and you set `true` too, `kubectl` changes nothing, and Kubernetes does not record that you want the mark. A later version that says `false`, or no longer sets the mark, then takes it off. To hold the mark yourself, take it off and set it again. Do not set a mark, or take one off, while the controller applies a new version that writes the annotation: that apply does not always see your change. Look at the object afterwards.
 
 The controller reports what stayed in one `Normal` event:
 
@@ -231,6 +231,8 @@ Only `true` and `false` are allowed, in small letters, and `false` is the same a
 ```text
 Warning  InvalidMark  The annotation opmodel.dev/keep has a value that is not allowed on 1 object(s): Cluster/club/guestbook-db has "ture". Allowed are "true" and "false". Each object is kept until it is corrected.
 ```
+
+When the wrong value stands in the module and your own mark on the object is right, the event says `has "False" in the module`. Your mark stays and the object is kept. Correct the value in the module.
 
 The mark does not stop everything:
 

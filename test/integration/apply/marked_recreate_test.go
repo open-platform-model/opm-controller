@@ -188,6 +188,25 @@ var _ = Describe("Apply with force and an object marked with opmodel.dev/keep", 
 		Expect(after.UID).To(Equal(before.UID))
 	})
 
+	It("is not deleted when the module marks it and a wrong mark is taken off between the check and the write", func() {
+		create(desiredImmutableConfigMap("mr-off", "old"))
+		markByHand(newUnstructuredConfigMap("mr-off", nil), "ture")
+		before := liveConfigMap("mr-off")
+		// The data is the same, so the check passes. Then the object is another one.
+		plan, err := preflight(k8sClient, nil, withMark(desiredImmutableConfigMap("mr-off", "old"), "true"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(plan.Apply[0].GetAnnotations()).NotTo(HaveKey(keepMark), "the mark by hand stays")
+		Expect(k8sClient.Delete(ctx, before)).To(Succeed())
+		Expect(k8sClient.Create(ctx, desiredImmutableConfigMap("mr-off", "other"))).To(Succeed())
+		before = liveConfigMap("mr-off")
+
+		_, _, err = plan.Run(ctx, k8sClient, k8sClient, rm, force)
+
+		Expect(deletes.names()).To(BeEmpty())
+		expectMarkedKept(err, "ConfigMap", "mr-off")
+		Expect(liveConfigMap("mr-off").UID).To(Equal(before.UID))
+	})
+
 	It("is not deleted when it is marked between the check and the write", func() {
 		create(desiredImmutableConfigMap("mr-late", "old"))
 		before := liveConfigMap("mr-late")

@@ -73,8 +73,8 @@ type PreflightInput struct {
 // Plan is the outcome of a preflight that refused nothing.
 type Plan struct {
 	// Apply is the apply list without the Jobs that are left as they are. An
-	// object whose rendered "false" would take off a keep mark that a user set
-	// by hand is in it as a copy without that annotation.
+	// object whose render would take over a keep mark that a user set by hand
+	// is in it as a copy without that annotation.
 	Apply []*unstructured.Unstructured
 
 	// Replace are the live Jobs to delete before the apply.
@@ -84,6 +84,9 @@ type Plan struct {
 	// is not allowed after the apply, a Job that is left as it is included.
 	// TakeBack adds the objects that it takes something over on.
 	InvalidMarks []InvalidMark
+
+	// rendered are the objects as the render has them, by position in Apply.
+	rendered []*unstructured.Unstructured
 
 	// live are the objects that exist, by position in Apply.
 	live []*unstructured.Unstructured
@@ -250,15 +253,16 @@ func Preflight(ctx context.Context, reader client.Reader, c client.Client, in Pr
 			refused.Messages = append(refused.Messages, r.message)
 			refused.errs = append(refused.errs, r.err)
 		case r.leave:
-			plan.InvalidMarks = append(plan.InvalidMarks, invalidMarks(objectOf(in.Resources[i]), r.annotations)...)
+			plan.InvalidMarks = append(plan.InvalidMarks, invalidMarksAfter(in.Resources[i], r.annotations)...)
 		default:
 			if r.open == nil {
 				// TakeBack names the mark of an open object, from the dry run
 				// that the API server then answers.
-				plan.InvalidMarks = append(plan.InvalidMarks, invalidMarks(objectOf(in.Resources[i]), r.annotations)...)
+				plan.InvalidMarks = append(plan.InvalidMarks, invalidMarksAfter(in.Resources[i], r.annotations)...)
 			}
 			plan.inTurns = plan.inTurns || r.accepted
 			plan.Apply = append(plan.Apply, r.send)
+			plan.rendered = append(plan.rendered, in.Resources[i])
 			plan.live = append(plan.live, r.live)
 			plan.open = append(plan.open, r.open)
 			plan.heldBy = append(plan.heldBy, r.heldBy)
@@ -345,6 +349,7 @@ func judgeBeforeApply(
 		return noVerdict(obj, err)
 	}
 
+	rendered := obj
 	obj = withoutLostMark(result.live, obj, unread)
 	result.send = obj
 	result.annotations = expectedAnnotations(result.live, obj)
@@ -372,7 +377,7 @@ func judgeBeforeApply(
 	case !refuses(err):
 		return noVerdict(obj, err)
 	case result.live != nil && isJob(obj) && isImmutableField(err):
-		return judgeChangedJob(ctx, c, in, around, obj, result.live, err)
+		return judgeChangedJob(ctx, c, in, around, rendered, result.live, err)
 	case result.live != nil && !isJob(obj) && in.Force && ssaerrors.IsImmutableError(err):
 		if kept := markedKept(objectOf(obj), err, result.live.GetAnnotations(), obj.GetAnnotations()); kept != nil {
 			result.message, result.err = kept.Error()+heldByNote(heldBy), kept
@@ -481,6 +486,8 @@ func noVerdict(obj *unstructured.Unstructured, err error) preflight {
 }
 
 // judgeChangedJob decides about a live Job the API server refuses to update.
+// obj is the Job as the render has it: a new one gets the mark of the module,
+// whatever somebody set by hand on the old one.
 func judgeChangedJob(
 	ctx context.Context,
 	c client.Client,
@@ -630,6 +637,7 @@ func (p *Plan) Run(
 	if len(p.Settled()) < len(p.Apply) {
 		return done, nil, errStillTaken
 	}
+	ctx = keepRenderedMarks(ctx, p.rendered)
 	if !p.inTurns {
 		for i := range p.Apply {
 			if err := p.prepare(ctx, reader, c, i, &done); err != nil {

@@ -22,17 +22,33 @@ type WrongMark struct {
 
 	// Value is the value as written.
 	Value string
+
+	// InModule says that the module writes the value and the object in the
+	// cluster does not have it, because somebody set another one by hand.
+	InModule bool
 }
 
 // InvalidMarkNote is the note of an InvalidMark event: how many objects have a
-// value that is not allowed, each with its value, and the allowed ones. It
-// names at most ten objects, and fewer when they would take the note past the
-// event note limit; the rest is a count.
+// value that is not allowed, each with its value, and the allowed ones. It says
+// that an object is kept until the value is corrected only of those that have
+// it in the cluster. It names at most ten objects, and fewer when they would
+// take the note past the event note limit; the rest is a count.
 func InvalidMarkNote(marks []WrongMark) string {
-	const allowed = ` Allowed are "true" and "false". Each object is kept until it is corrected.`
+	allowed, inModule := ` Allowed are "true" and "false".`, 0
 	named := make([]string, len(marks))
 	for i, mark := range marks {
 		named[i] = mark.Object + " has " + QuoteMark(mark.Value)
+		if mark.InModule {
+			named[i] += " in the module"
+			inModule++
+		}
+	}
+	switch inModule {
+	case 0:
+		allowed += " Each object is kept until it is corrected."
+	case len(marks):
+	default:
+		allowed += " Each object with such a value in the cluster is kept until it is corrected."
 	}
 	head := fmt.Sprintf("The annotation %s has a value that is not allowed on %d object(s): ", labels.AnnotationKeep, len(marks))
 	return listMessagesWithin(eventNoteLimit-len(allowed), head, named) + allowed

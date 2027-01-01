@@ -98,9 +98,9 @@ var _ = Describe("The InvalidMark event", func() {
 				expectReady(s)
 			})
 
-			It("goes by the value that the render sets", func() {
+			It("names the value that the object has, and else the one in the module", func() {
 				s, name := subject("render")
-				names := []string{name("to-true"), name("over-false"), name("to-wrong"), name("hand")}
+				names := []string{name("over-true"), name("over-false"), name("to-wrong"), name("hand")}
 				added := name("added")
 				DeferCleanup(func() { removeConfigMaps(append(names, added)...) })
 				s.apply(renderOf(names, nil))
@@ -117,16 +117,19 @@ var _ = Describe("The InvalidMark event", func() {
 				s.apply(withKeep(next, added, "ture"))
 
 				expectReady(s)
-				Expect(liveConfigMapNamed(names[0]).Annotations).To(HaveKeyWithValue(keepMark, "true"))
+				Expect(liveConfigMapNamed(names[0]).Annotations).To(HaveKeyWithValue(keepMark, "ture"))
+				Expect(liveConfigMapNamed(names[2]).Annotations).To(HaveKeyWithValue(keepMark, "true"))
 				Expect(invalid(s)).To(HaveLen(1), "one event for all objects")
 				note := invalid(s)[0].note
-				Expect(note).To(ContainSubstring("on 4 object(s)"))
-				Expect(note).To(ContainSubstring("ConfigMap/" + namespace + "/" + names[2] + ` has "wrong"`))
+				Expect(note).To(ContainSubstring("on 5 object(s)"))
+				Expect(note).To(ContainSubstring("ConfigMap/" + namespace + "/" + names[2] + ` has "wrong" in the module`))
 				Expect(note).To(ContainSubstring("ConfigMap/" + namespace + "/" + names[3] + ` has "typo"`))
 				Expect(note).To(ContainSubstring("ConfigMap/" + namespace + "/" + added + ` has "ture"`))
-				Expect(note).NotTo(ContainSubstring(names[0]), "the render corrected it")
-				Expect(note).To(ContainSubstring("ConfigMap/"+namespace+"/"+names[1]+` has "ture"`),
-					"a value set by hand stays over the false of the render")
+				for _, n := range names[:2] {
+					Expect(note).To(ContainSubstring("ConfigMap/"+namespace+"/"+n+` has "ture"`),
+						"a value set by hand stays over what the render has")
+				}
+				Expect(strings.Count(note, "in the module")).To(Equal(1))
 			})
 
 			It("is one for twelve objects, with a very long value among them", func() {

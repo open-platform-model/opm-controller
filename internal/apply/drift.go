@@ -66,7 +66,7 @@ type DriftResult struct {
 // unchanged resources are neither.
 //
 // Each resource is compared as an apply would send it (AsApplied), so a keep
-// mark that a user set by hand over a rendered "false" is no drift.
+// mark that a user set by hand over another value of the render is no drift.
 //
 // A resource whose dry run the API server refuses because another program
 // holds a list entry that the render does not have is drifted too, whichever
@@ -74,7 +74,7 @@ type DriftResult struct {
 //
 // The identity is the one of rm's client. DetectDrift sends a read of its own
 // after such a refusal, and before the diff only for an object whose render
-// sets the keep annotation to "false": the caller hands it objects the apply
+// sets the keep annotation: the caller hands it objects the apply
 // guard (Guard) read through the same identity. Flux's Diff reads
 // each object and drops the error of that read, so an identity that may patch
 // but not get would be given a verdict against an object it never saw; the
