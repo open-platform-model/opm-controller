@@ -2,6 +2,7 @@ package reconcile_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -48,6 +49,8 @@ const (
 	undoWithin = 5 * time.Second
 	// undoSettles bounds what is no undo: a reconcile, or a watch that closes.
 	undoSettles = 20 * time.Second
+	// firstPause is how long the second undo of the same value waits.
+	firstPause = 10 * time.Second
 	// undoNever is how long a value is observed that must not go back.
 	undoNever = 2 * time.Second
 	undoPoll  = 50 * time.Millisecond
@@ -58,6 +61,7 @@ const (
 
 // wireRequest is one request as the API server received it.
 type wireRequest struct {
+	at                         time.Time
 	method, path, user, accept string
 	watch, dryRun              bool
 }
@@ -76,6 +80,7 @@ func (t *wireTap) config() *rest.Config {
 		return roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			query := req.URL.Query()
 			seen := wireRequest{
+				at:     time.Now(),
 				method: req.Method, path: req.URL.Path,
 				user: req.Header.Get("Impersonate-User"), accept: req.Header.Get("Accept"),
 				watch: query.Has("watch"), dryRun: query.Has("dryRun"),
@@ -220,6 +225,20 @@ type controllerProcess struct {
 // a change wakes an instance that is healthy: no interval is set.
 func startController(of func(version string) ([]*kernel.Compiled, error)) *controllerProcess {
 	GinkgoHelper()
+	return startControllerWith(controllerSettings{}, of)
+}
+
+// controllerSettings are flags of the controller. An interval of zero is none
+// for the reconciles, and long for the renders.
+type controllerSettings struct {
+	limits            opmreconcile.UndoLimits
+	reconcile, render time.Duration
+}
+
+func startControllerWith(
+	settings controllerSettings, of func(version string) ([]*kernel.Compiled, error),
+) *controllerProcess {
+	GinkgoHelper()
 	p := &controllerProcess{tap: &wireTap{}, renderer: &versionRenderer{of: of}}
 	restConfig := p.tap.config()
 	skipNameValidation := true
@@ -241,7 +260,9 @@ func startController(of func(version string) ([]*kernel.Compiled, error)) *contr
 		Renderer:            p.renderer,
 		ControllerVersion:   "v1.0.0-test",
 		LibraryVersion:      "v1.0.0-test.library",
-		DriftRenderInterval: 30 * time.Minute,
+		DriftRenderInterval: cmp.Or(settings.render, 30*time.Minute),
+		ReconcileInterval:   settings.reconcile,
+		DriftLimits:         settings.limits,
 	}).SetupWithManager(mgr)).To(Succeed())
 
 	mgrCtx, cancelManager := context.WithCancel(ctx)
@@ -273,6 +294,15 @@ func undoInstance(
 	of func(version string) ([]*kernel.Compiled, error), remove ...client.Object,
 ) *undoSubject {
 	GinkgoHelper()
+	return undoInstanceWith(controllerSettings{}, name, correction, serviceAccount, of, remove...)
+}
+
+func undoInstanceWith(
+	settings controllerSettings,
+	name string, correction releasesv1alpha1.DriftCorrection, serviceAccount string,
+	of func(version string) ([]*kernel.Compiled, error), remove ...client.Object,
+) *undoSubject {
+	GinkgoHelper()
 	createUndoPlatform()
 	mi := &releasesv1alpha1.ModuleInstance{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace, Finalizers: []string{opmreconcile.FinalizerName}},
@@ -293,7 +323,7 @@ func undoInstance(
 				client.PropagationPolicy(metav1.DeletePropagationBackground)))).To(Succeed())
 		}
 	})
-	s := &undoSubject{controllerProcess: startController(of), nn: nn}
+	s := &undoSubject{controllerProcess: startControllerWith(settings, of), nn: nn}
 	s.waitReady()
 	return s
 }
@@ -575,10 +605,11 @@ var _ = Describe("Undoing a changed value (manager-driven)", func() {
 		It("puts the same value back again after a second edit", func() {
 			const name = "undo-twice"
 			undoSettings(name)
-			for range 2 {
-				editKey(kubectlEdit, name, "one")
-				expectBack(name)
-			}
+			editKey(kubectlEdit, name, "one")
+			expectBack(name)
+
+			editKey(kubectlEdit, name, "one")
+			Eventually(keyOf(name, "one"), firstPause+undoWithin, undoPoll).Should(Equal(asRendered))
 		})
 
 		It("names all fields of one object in one event, and a later edit in another", func() {
@@ -699,8 +730,8 @@ var _ = Describe("Undoing a changed value (manager-driven)", func() {
 			again := startController(always(settings(name, asRendered)))
 			Eventually(keyOf(name, "one"), undoSettles, undoPoll).Should(Equal(asRendered))
 
-			editKey(kubectlEdit, name, "one")
-			expectBack(name)
+			editKey(kubectlEdit, name, "two")
+			Eventually(keyOf(name, "two"), undoWithin, undoPoll).Should(Equal(asRendered))
 			Expect(again.renderer.count()).To(Equal(1))
 		})
 

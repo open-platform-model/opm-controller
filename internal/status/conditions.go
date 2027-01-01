@@ -100,7 +100,11 @@ const (
 	DriftCheckForbiddenReason = "DriftCheckForbidden"
 	// DriftUndoneReason is the event for an object whose changed values were
 	// put back.
-	DriftUndoneReason       = "DriftUndone"
+	DriftUndoneReason = "DriftUndone"
+	// DriftUndoGivenUpReason: Drifted=True, an object was changed again after
+	// each undo and is not put back any more. Ready is not moved. Also the
+	// reason of the Warning event.
+	DriftUndoGivenUpReason  = "DriftUndoGivenUp"
 	ManagedExternallyReason = "ManagedExternally"
 	// SelfManagementRefusedReason: Ready=False, Stalled=True, the instance
 	// deploys the controller itself and its owner is absent or controller. The

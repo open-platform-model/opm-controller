@@ -48,14 +48,26 @@ const (
 // Undo puts nothing back.
 type Undo struct {
 	watcher *livewatch.Watcher
+	limits  UndoLimits
 
 	mu      sync.Mutex
 	renders map[types.NamespacedName]*keptRender
 }
 
+// UndoLimits says when undoing the same again ends. Zero values mean the defaults.
+type UndoLimits struct {
+	// MaxTries is how often one object is put back, 20 by default.
+	MaxTries int
+	// MaxPause is the longest pause between two tries, one hour by default.
+	MaxPause time.Duration
+	// HeldFor is how long a value has to hold until its tries are forgotten,
+	// one hour by default.
+	HeldFor time.Duration
+}
+
 // NewUndo returns an Undo that learns of edits from watcher.
-func NewUndo(watcher *livewatch.Watcher) *Undo {
-	return &Undo{watcher: watcher, renders: map[types.NamespacedName]*keptRender{}}
+func NewUndo(watcher *livewatch.Watcher, limits UndoLimits) *Undo {
+	return &Undo{watcher: watcher, limits: limits, renders: map[types.NamespacedName]*keptRender{}}
 }
 
 // keptRender is the last render that the cluster confirmed.
