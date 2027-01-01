@@ -736,9 +736,9 @@ func ReconcileModuleInstance(
 		// Judged before the deferred NoOp commit, which patches it.
 		v := judgeHealthAs(ctx, params, &mi, applyClient, impErr, inventoryEntries(mi.Status.Inventory))
 		applyHealth(&mi, v)
-		undo.keep(renderedInputs, converted)
+		undo.keep(keyDigest(renderedInputs), converted)
 		return ctrl.Result{RequeueAfter: undo.requeue(
-			instanceRequeue(healthRequeue(v, mi.Status.LastAppliedAt, time.Now()), intervalOf(params, &mi)))}, nil
+			instanceRequeue(healthRequeue(v, undo.followedSince(mi.Status.LastAppliedAt), time.Now()), intervalOf(params, &mi)))}, nil
 	}
 
 	var previousEntries []releasesv1alpha1.InventoryEntry
@@ -835,7 +835,7 @@ func ReconcileModuleInstance(
 	// now, so the health requeue counts from now: it is the floor.
 	v := judgeHealth(ctx, reader, newEntries)
 	applyHealth(&mi, v)
-	undo.keep(renderedInputs, converted)
+	undo.keep(keyDigest(renderedInputs), converted)
 	now := metav1.Now()
 	return ctrl.Result{RequeueAfter: undo.requeue(
 		instanceRequeue(healthRequeue(v, &now, now.Time), intervalOf(params, &mi)))}, nil

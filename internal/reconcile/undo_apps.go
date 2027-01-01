@@ -167,7 +167,7 @@ func (i undoInstance) judgeSkipped(
 	applyHealth(i.mi, v)
 	patchSkipped(ctx, patcher, i.mi)
 	return ctrl.Result{RequeueAfter: instanceRequeue(
-		healthRequeue(v, i.mi.Status.LastAppliedAt, time.Now()), intervalOf(i.params, i.mi))}, true
+		healthRequeue(v, i.params.Undo.followedSince(client.ObjectKeyFromObject(i.mi), i.mi.Status.LastAppliedAt), time.Now()), intervalOf(i.params, i.mi))}, true
 }
 
 type undoPackage struct {
@@ -183,6 +183,10 @@ type undoPackage struct {
 	// source is resolved.
 	sourceDigest   string
 	sourceRecorded bool
+
+	// waited says that a version of the package waited when the reconcile
+	// began. Only a render tells whether it still does.
+	waited bool
 }
 
 func newUndoPackage(params *ModulePackageParams, pkg *releasesv1alpha1.ModulePackage) *undoPackage {
@@ -191,6 +195,7 @@ func newUndoPackage(params *ModulePackageParams, pkg *releasesv1alpha1.ModulePac
 		interval = DefaultModulePackageInterval
 	}
 	return &undoPackage{params: params, pkg: pkg, interval: interval,
+		waited:  waitsForHealthy(pkg.Status.Conditions),
 		pending: pkg.Annotations[releasesv1alpha1.AnnotationReconcileRequestedAt] != pkg.Status.LastHandledReconcileAt}
 }
 
@@ -211,7 +216,7 @@ func (p *undoPackage) requested() bool { return p.pending }
 func (p *undoPackage) applied() lastApplied {
 	s := &p.pkg.Status
 	return lastApplied{identity: s.InstanceUUID, inventory: inventoryEntries(s.Inventory), tasks: s.Tasks,
-		observedGeneration: s.ObservedGeneration, unfinished: lastApplyOfPackage(s).unfinished() || !p.sourceRecorded}
+		observedGeneration: s.ObservedGeneration, unfinished: lastApplyOfPackage(s).unfinished() || !p.sourceRecorded || p.waited}
 }
 
 func (p *undoPackage) looksEvery() time.Duration { return p.interval }
@@ -232,7 +237,7 @@ func (p *undoPackage) renderKey(ctx context.Context) func() status.RenderInputKe
 // revision that moved without its digest renders once, so that the status
 // names it.
 func (p *undoPackage) renderSkippable(ctx context.Context) bool {
-	return p.sourceRecorded && !p.pending && packageRenderSkippable(ctx, p.params, p.pkg, p.sourceDigest)
+	return p.sourceRecorded && !p.pending && !p.waited && packageRenderSkippable(ctx, p.params, p.pkg, p.sourceDigest)
 }
 
 // judgeSkipped returns false for a refused read and for an object of the
@@ -258,7 +263,7 @@ func (p *undoPackage) judgeSkipped(
 	applyHealth(p.pkg, v)
 	patchSkipped(ctx, patcher, p.pkg)
 	return ctrl.Result{RequeueAfter: packageRequeue(
-		healthRequeue(v, p.pkg.Status.LastAppliedAt, time.Now()), p.interval)}, true
+		healthRequeue(v, p.params.Undo.followedSince(client.ObjectKeyFromObject(p.pkg), p.pkg.Status.LastAppliedAt), time.Now()), p.interval)}, true
 }
 
 // without calls do while the conditions of the package are those of start, as

@@ -174,8 +174,8 @@ func (r *ModulePackageReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 //     referencing ModulePackages) — only when those Flux source CRDs are
 //     installed; see fluxSourceCRDsInstalled.
 //
-//   - ModulePackage CRs (second): one that turns Ready re-enqueues the
-//     packages that list it in spec.dependsOn (mapToDependents).
+//   - ModulePackage CRs (second): one that turns Ready or healthy re-enqueues
+//     the packages that list it in spec.dependsOn (mapToDependents).
 //
 //   - Platform (cluster singleton) — a create or delete, or an update that moves a
 //     field a package render consumes (platformConsumedFieldsChanged, shared with
@@ -214,7 +214,7 @@ func (r *ModulePackageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(
 			&releasesv1alpha1.ModulePackage{},
 			handler.EnqueueRequestsFromMapFunc(r.mapToDependents),
-			builder.WithPredicates(becameReady()),
+			builder.WithPredicates(becameReadyOrHealthy()),
 		)
 
 	// The Flux source CRDs are an optional dependency: the ModulePackage source
@@ -293,18 +293,24 @@ func fluxSourceCRDsInstalled(mgr ctrl.Manager) bool {
 	return true
 }
 
-// becameReady passes the update by which a package turns Ready.
-func becameReady() predicate.Predicate {
-	ready := func(obj client.Object) bool {
+// becameReadyOrHealthy passes the update by which a package turns Ready, or
+// healthy as spec.dependsOn asks it.
+func becameReadyOrHealthy() predicate.Predicate {
+	state := func(obj client.Object) (ready, healthy bool) {
 		pkg, ok := obj.(*releasesv1alpha1.ModulePackage)
-		return ok && apimeta.IsStatusConditionTrue(pkg.Status.Conditions, status.ReadyCondition)
+		if !ok {
+			return false, false
+		}
+		return apimeta.IsStatusConditionTrue(pkg.Status.Conditions, status.ReadyCondition), opmreconcile.PackageHealthy(pkg)
 	}
 	return predicate.Funcs{
 		CreateFunc:  func(event.CreateEvent) bool { return false },
 		DeleteFunc:  func(event.DeleteEvent) bool { return false },
 		GenericFunc: func(event.GenericEvent) bool { return false },
 		UpdateFunc: func(e event.UpdateEvent) bool {
-			return !ready(e.ObjectOld) && ready(e.ObjectNew)
+			wasReady, wasHealthy := state(e.ObjectOld)
+			ready, healthy := state(e.ObjectNew)
+			return (ready && !wasReady) || (healthy && !wasHealthy)
 		},
 	}
 }
@@ -321,7 +327,7 @@ func (r *ModulePackageReconciler) mapToDependents(ctx context.Context, obj clien
 	var reqs []reconcile.Request
 	for i := range list.Items {
 		pkg := &list.Items[i]
-		if slices.ContainsFunc(pkg.Spec.DependsOn, func(dep fluxmeta.NamespacedObjectReference) bool {
+		if slices.ContainsFunc(pkg.Spec.DependsOn, func(dep releasesv1alpha1.DependencyReference) bool {
 			return dep.Name == obj.GetName() && (dep.Namespace == "" || dep.Namespace == pkg.Namespace)
 		}) {
 			reqs = append(reqs, requestFor(pkg))

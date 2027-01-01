@@ -43,6 +43,14 @@ An entry of `spec.dependsOn` SHALL take an optional `waitFor` with the values `R
 - **WHEN** the referenced package is `Ready=True` and `Healthy=False`
 - **THEN** an entry with `waitFor: Healthy` is not met, and one without `waitFor` is
 
+#### Scenario: One entry of each kind is not met
+- **WHEN** one entry waits for `Ready`, another one for `Healthy`, and neither is met
+- **THEN** the ModulePackage reports `DependenciesNotReady` and names the first one
+
+#### Scenario: Another namespace
+- **WHEN** an entry with `waitFor: Healthy` names a package of another namespace
+- **THEN** it is refused with `DependenciesNotReady`, as an entry without `waitFor` is
+
 ### Requirement: A package is installed when the other one is healthy
 While an entry with `waitFor: Healthy` is not met, a ModulePackage that was never applied MUST NOT be rendered or applied. It SHALL have `Reconciling=True` and `Ready=Unknown`, both with the reason `DependencyNotHealthy` and a message that names the package it waits for.
 
@@ -53,7 +61,7 @@ While an entry with `waitFor: Healthy` is not met, a ModulePackage that was neve
 - **AND** the shop is installed without any further action when the database is healthy
 
 ### Requirement: Only a new version waits
-While an entry with `waitFor: Healthy` is not met, a ModulePackage that was applied SHALL go on being reconciled as long as its source and its render give what was applied. When they give something else, that version MUST NOT be applied: `Reconciling` SHALL be `True` with the reason `DependencyNotHealthy` and name the package it waits for, and `Ready` SHALL keep its value. The version SHALL be applied when the entry is met.
+While an entry with `waitFor: Healthy` is not met, a ModulePackage that was applied SHALL go on being reconciled as long as its source and its render give what was applied. When they give something else, that version MUST NOT be applied: `Reconciling` SHALL be `True` with the reason `DependencyNotHealthy` and name the package it waits for, and `Ready` SHALL keep its value. The version SHALL be applied when the entry is met. An apply of a version that began before SHALL go on.
 
 #### Scenario: A crash later
 - **GIVEN** an installed shop that depends on a database with `waitFor: Healthy`
@@ -68,3 +76,8 @@ While an entry with `waitFor: Healthy` is not met, a ModulePackage that was appl
 #### Scenario: The new version is taken back
 - **WHEN** the source serves the applied artifact again before the database is healthy
 - **THEN** `Reconciling` is gone
+
+#### Scenario: An apply that failed halfway
+- **GIVEN** a new version of the shop of which an apply failed
+- **WHEN** the database turns not healthy and the apply is tried again
+- **THEN** the version is applied

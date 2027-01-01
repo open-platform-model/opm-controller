@@ -92,6 +92,15 @@ type fight struct {
 	reported, again bool
 }
 
+// lastUndo is when an object was last put back, zero for never.
+func (f *fights) lastUndo() time.Time {
+	var last time.Time
+	for _, one := range f.objects {
+		last = later(last, one.last)
+	}
+	return last
+}
+
 // deletedField stands for the whole object in the counts.
 const deletedField = "deleted"
 

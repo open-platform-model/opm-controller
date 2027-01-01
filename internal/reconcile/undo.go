@@ -55,12 +55,15 @@ type Undo struct {
 	mu      sync.Mutex
 	renders map[types.NamespacedName]*keptRender
 	fights  map[types.NamespacedName]*fights
+	// requests is when a reconcile of each app was last asked for.
+	requests map[types.NamespacedName]time.Time
 }
 
 // NewUndo returns an Undo that learns of edits from watcher.
 func NewUndo(watcher *livewatch.Watcher, limits UndoLimits) *Undo {
 	return &Undo{watcher: watcher, limits: limits,
-		renders: map[types.NamespacedName]*keptRender{}, fights: map[types.NamespacedName]*fights{}}
+		renders: map[types.NamespacedName]*keptRender{}, fights: map[types.NamespacedName]*fights{},
+		requests: map[types.NamespacedName]time.Time{}}
 }
 
 // keptRender is the last render that the cluster confirmed.
@@ -70,14 +73,67 @@ type keptRender struct {
 	generation int64
 	resources  []*unstructured.Unstructured
 	tasks      []releasesv1alpha1.TaskRecord
+	entries    []releasesv1alpha1.InventoryEntry
+	// digest is the render digest, and version and path are those of the
+	// rendered module.
+	digest, version, path string
 
 	// keptAt is when the render was kept, and comparedAt when every object of
 	// it was last compared. Zero asks for it again.
 	keptAt, comparedAt time.Time
 }
 
-// Forget closes the watches of an instance and drops its render.
+// Forget drops everything about an instance that is gone.
 func (u *Undo) Forget(name types.NamespacedName) {
+	if u == nil {
+		return
+	}
+	u.stop(name)
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	delete(u.requests, name)
+}
+
+// requested remembers that somebody asked for a reconcile of an instance.
+func (u *Undo) requested(name types.NamespacedName, now time.Time) {
+	if u == nil {
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.requests[name] = now
+}
+
+// followedSince is the latest of the last apply of an instance, the last undo
+// of an edit and the last request. Health is followed closely from then on.
+func (u *Undo) followedSince(name types.NamespacedName, lastApplied *metav1.Time) *metav1.Time {
+	if u == nil {
+		return lastApplied
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	since := u.requests[name]
+	if f := u.fights[name]; f != nil {
+		since = later(since, f.lastUndo())
+	}
+	if lastApplied != nil {
+		since = later(since, lastApplied.Time)
+	}
+	if since.IsZero() {
+		return nil
+	}
+	return &metav1.Time{Time: since}
+}
+
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+// stop closes the watches of an instance and drops its render.
+func (u *Undo) stop(name types.NamespacedName) {
 	if u == nil {
 		return
 	}
@@ -175,9 +231,12 @@ func startUndo(app undoApp) *undoRun {
 	u := &undoRun{app: app, env: app.env(), name: client.ObjectKeyFromObject(app.object()),
 		healthy: apimeta.IsStatusConditionTrue(app.object().GetConditions(), status.HealthyCondition)}
 	u.on, u.report = undoes(app)
+	if app.requested() {
+		u.env.undo.requested(u.name, time.Now())
+	}
 	switch {
 	case !u.on:
-		u.env.undo.Forget(u.name)
+		u.env.undo.stop(u.name)
 	case app.requested() || u.env.undo.fightsOf(u.name).report != u.report:
 		u.env.undo.beginAnew(u.name, u.report)
 	}
@@ -211,6 +270,18 @@ func (u *undoRun) withoutRender(ctx context.Context, patcher *patch.SerialPatche
 	u.env.undo.watcher.Quiet(u.name)
 	u.onlyForUndo = u.app.renderSkippable(ctx)
 	return ctrl.Result{}, false
+}
+
+// lastRender is the kept render when it has the digest of the last applied
+// one, and nil else.
+func (u *undoRun) lastRender(appliedDigest string) *keptRender {
+	if !u.on {
+		return nil
+	}
+	if kept := u.env.undo.kept(u.name); kept != nil && kept.digest == appliedDigest {
+		return kept
+	}
+	return nil
 }
 
 // skipRender skips the render of app when its inputs are unchanged and its
@@ -775,11 +846,11 @@ func (u *undoRun) putBack(
 // keep keeps the render that the cluster holds now, for the edits to come, and
 // says in Drifted what is left.
 // When its objects could not be read, the next reconcile renders again.
-func (u *undoRun) keep(key *status.RenderInputKey, render *convertedRender) {
+func (u *undoRun) keep(key string, render *convertedRender) {
 	if !u.on {
 		return
 	}
-	if u.unread || !key.Complete() {
+	if u.unread || key == "" {
 		u.env.undo.drop(u.name)
 		return
 	}
@@ -791,9 +862,15 @@ func (u *undoRun) keep(key *status.RenderInputKey, render *convertedRender) {
 	}
 	reportNotUndone(u.app, before, render.resources)
 	u.env.undo.keep(u.name, &keptRender{
-		key: key.Digest(), generation: u.app.object().GetGeneration(), resources: render.resources, tasks: render.tasks,
+		key: key, generation: u.app.object().GetGeneration(), resources: render.resources, tasks: render.tasks,
+		entries: render.entries, digest: render.digest, version: render.result.ModuleVersion, path: render.result.ModulePath,
 		keptAt: now, comparedAt: now,
 	})
+}
+
+// followedSince is [Undo.followedSince] of the app.
+func (u *undoRun) followedSince(lastApplied *metav1.Time) *metav1.Time {
+	return u.env.undo.followedSince(u.name, lastApplied)
 }
 
 // requeue is after, or sooner when an undo has to be tried again.

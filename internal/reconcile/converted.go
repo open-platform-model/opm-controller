@@ -31,6 +31,14 @@ type convertedRender struct {
 	tasks []releasesv1alpha1.TaskRecord
 }
 
+// converted is the render as the reconcile that made it had it.
+func (k *keptRender) converted() *convertedRender {
+	return &convertedRender{
+		result: &render.RenderResult{ModuleVersion: k.version, ModulePath: k.path},
+		digest: k.digest, resources: deepCopies(k.resources), entries: k.entries, tasks: k.tasks,
+	}
+}
+
 // conversionError is a failure to convert a rendered set. reason is the
 // condition reason the caller marks the object Stalled with.
 type conversionError struct {

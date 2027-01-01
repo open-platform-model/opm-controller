@@ -108,22 +108,36 @@ spec:
                 type: string
               dependsOn:
                 description: |-
-                  DependsOn references other ModulePackage CRs that must be Ready=True before
-                  this ModulePackage is reconciled. References are same-namespace only: an
-                  entry whose namespace is set to anything other than this ModulePackage's
-                  own is refused: the ModulePackage reports Ready=False with reason
-                  DependenciesNotReady and does not reconcile.
+                  DependsOn references other ModulePackage CRs that this ModulePackage waits
+                  for, each until it is ready or until it is healthy (waitFor). References
+                  are same-namespace only: an entry whose namespace is set to anything other
+                  than this ModulePackage's own is refused: the ModulePackage reports
+                  Ready=False with reason DependenciesNotReady and does not reconcile.
                 items:
-                  description: |-
-                    NamespacedObjectReference contains enough information to locate the referenced Kubernetes resource object in any
-                    namespace.
+                  description: DependencyReference names a ModulePackage that another
+                    one waits for.
                   properties:
                     name:
-                      description: Name of the referent.
+                      description: Name of the ModulePackage.
                       type: string
                     namespace:
-                      description: Namespace of the referent, when not specified it
-                        acts as LocalObjectReference.
+                      description: |-
+                        Namespace of the ModulePackage. Only the own namespace is allowed, which
+                        is also the default.
+                      type: string
+                    waitFor:
+                      description: |-
+                        WaitFor is what has to be true of the other ModulePackage: Ready, its
+                        objects are applied, or Healthy, they also work, as its condition Healthy
+                        says. With Ready this ModulePackage is not reconciled at all while the
+                        other one is not ready. With Healthy it is not installed before the other
+                        one is ready and healthy. Once it is installed only a new version of it
+                        waits, with the condition Reconciling and the reason DependencyNotHealthy:
+                        Ready keeps its value, and edits by hand are still put back where
+                        spec.rollout.driftCorrection asks for it. Defaults to Ready.
+                      enum:
+                      - Ready
+                      - Healthy
                       type: string
                   required:
                   - name
@@ -139,7 +153,7 @@ spec:
                   reverted until the rendered output changes, unless
                   spec.rollout.driftCorrection asks for it. A package is reconciled
                   sooner when its source turns ready or changes, and when a package it
-                  depends on turns ready. A source that is not ready and a download that
+                  depends on turns ready or healthy. A source that is not ready and a download that
                   failed are retried after a delay that starts at a few seconds and doubles,
                   and is never longer than this interval. Defaults to 5 minutes.
                 type: string

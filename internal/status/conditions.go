@@ -214,6 +214,9 @@ const (
 	InstanceFileNotFoundReason = "InstanceFileNotFound"
 	UnsupportedKindReason      = "UnsupportedKind"
 	DependenciesNotReadyReason = "DependenciesNotReady"
+	// DependencyNotHealthyReason: Reconciling=True, a package or a new version
+	// of it waits for another package to be healthy.
+	DependencyNotHealthyReason = "DependencyNotHealthy"
 	PlatformNotReadyReason     = "PlatformNotReady"
 
 	// TransformerRegistration-specific reasons (enhancement 0015: a claim
@@ -315,6 +318,8 @@ const (
 	// NotRolledOutReason: Healthy=False, an inventory object is not healthy
 	// yet or does not exist.
 	NotRolledOutReason = "NotRolledOut"
+	// JobFailedReason: Healthy=False, a Job ended in failure.
+	JobFailedReason = "JobFailed"
 	// ProgressDeadlineExceededReason: Healthy=False, a Deployment reports
 	// its rollout stalled past its progress deadline.
 	ProgressDeadlineExceededReason = "ProgressDeadlineExceeded"
