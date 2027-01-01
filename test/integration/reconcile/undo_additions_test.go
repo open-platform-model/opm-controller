@@ -145,7 +145,7 @@ func completed(name string) {
 
 func (s *undoSubject) healthy(g Gomega) bool {
 	GinkgoHelper()
-	return apimeta.IsStatusConditionTrue(s.instance(g).Status.Conditions, status.HealthyCondition)
+	return apimeta.IsStatusConditionTrue(s.app(g).GetConditions(), status.HealthyCondition)
 }
 
 // diskOf is a rendered PersistentVolumeClaim of 1Gi with the label tier.
