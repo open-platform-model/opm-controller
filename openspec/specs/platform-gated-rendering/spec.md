@@ -73,13 +73,19 @@ As in requirements "Fields that re-enqueue" and "The Platform reconciler's own s
 - **THEN** the generation bump alone enqueues no `ModuleInstance`, and the status write re-enqueues every controller-managed, unsuspended `ModuleInstance`
 
 ### Requirement: A Platform event enqueues only the controller-managed, unsuspended ModuleInstances
-As in requirement "Fields that re-enqueue": Platform create and delete events SHALL re-enqueue. The reconciler SHALL enqueue only the ModuleInstances that render against the changed Platform: those that are controller-managed (`spec.owner` absent, empty or `controller`) and not suspended. A ModuleInstance with `spec.owner: cli` or `spec.suspend: true` SHALL NOT be enqueued by a Platform event; a change to either field is a spec change and reconciles the instance through its own watch.
+As in requirement "Fields that re-enqueue": Platform create and delete events SHALL re-enqueue. The reconciler SHALL enqueue only the controller-managed ModuleInstances (`spec.owner` absent, empty or `controller`) that are not suspended, by `spec.suspend` or by the annotation `opmodel.dev/suspend` on their namespace. Their own watch, or the watch of the namespace, reconciles the others when that changes. When the namespace cannot be read, the instance SHALL be enqueued.
 
 #### Scenario: CLI-owned and suspended instances are not enqueued
 
 - **GIVEN** one `ModuleInstance` with `spec.owner: cli`, one with `spec.suspend: true` and one controller-managed instance
 - **WHEN** the Platform's `Ready` condition moves to `True` with reason `Generated`
 - **THEN** only the controller-managed instance is enqueued
+
+#### Scenario: Instances of a suspended namespace are not enqueued
+
+- **GIVEN** one controller-managed instance in a namespace with `opmodel.dev/suspend: "true"` and one in a namespace without it
+- **WHEN** the Platform's `Ready` condition moves to `True` with reason `Generated`
+- **THEN** only the instance in the second namespace is enqueued
 
 ### Requirement: The first platform build wakes what waits for it
 When a platform package is stored while none was held, the controller SHALL reconcile every ModuleInstance and ModulePackage whose render found no platform, and every one whose `Ready` reason is `PlatformNotReady`, and no other. This SHALL hold also for an object whose `PlatformNotReady` mark is written, or reaches the controller's cache, after the package was stored. A render that found no platform while one is held by the end of the attempt SHALL be retried after the shortest backoff.

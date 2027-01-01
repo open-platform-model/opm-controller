@@ -63,7 +63,7 @@ func deletingMR(saName, orphanAnnotation string) *releasesv1alpha1.ModuleInstanc
 			DeletionTimestamp: &now,
 		},
 		Spec: releasesv1alpha1.ModuleInstanceSpec{
-			Prune:              true,
+			Prune:              new(true),
 			ServiceAccountName: saName,
 		},
 		Status: releasesv1alpha1.ModuleInstanceStatus{
@@ -92,7 +92,7 @@ func deletingModulePackage(saName, orphanAnnotation string) *releasesv1alpha1.Mo
 			DeletionTimestamp: &now,
 		},
 		Spec: releasesv1alpha1.ModulePackageSpec{
-			Prune:              true,
+			Prune:              new(true),
 			ServiceAccountName: saName,
 		},
 		Status: releasesv1alpha1.ModulePackageStatus{

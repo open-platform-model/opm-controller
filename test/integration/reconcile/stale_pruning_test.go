@@ -159,7 +159,7 @@ var _ = Describe("Reconcile Stale Pruning", func() {
 					Path:    "opmodel.dev/test/module",
 					Version: "v0.1.0",
 				},
-				Prune:  false,
+				Prune:  new(false),
 				Values: &releasesv1alpha1.RawValues{},
 			},
 		}

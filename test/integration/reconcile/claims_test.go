@@ -276,7 +276,7 @@ func createClaimInstance(
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
 		Spec: releasesv1alpha1.ModuleInstanceSpec{
 			Module:     releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
-			Prune:      prune,
+			Prune:      new(prune),
 			DataPolicy: policy,
 		},
 	}
@@ -505,7 +505,7 @@ var _ = Describe("PersistentVolumeClaims of a ModuleInstance", func() {
 				Spec: releasesv1alpha1.ModuleInstanceSpec{
 					Owner:  tc.startOwner,
 					Module: releasesv1alpha1.ModuleReference{Path: "opmodel.dev/test/module", Version: "v0.1.0"},
-					Prune:  true,
+					Prune:  new(true),
 				},
 			}
 			Expect(k8sClient.Create(ctx, mi)).To(Succeed())
@@ -840,7 +840,7 @@ var _ = Describe("PersistentVolumeClaims of a ModulePackage", func() {
 				SourceRef:  releasesv1alpha1.SourceReference{Kind: opmsource.SourceKindOCIRepository, Name: sourceName},
 				Path:       "releases/app",
 				Interval:   metav1.Duration{Duration: time.Minute},
-				Prune:      true,
+				Prune:      new(true),
 				DataPolicy: policy,
 			},
 		}

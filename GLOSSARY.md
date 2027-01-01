@@ -109,8 +109,16 @@ One version of an instance that was applied: its module, module version and valu
 _Avoid_: Snapshot, backup, release, history entry
 
 **Prune**:
-Deleting inventory entries that the new render no longer produces, when `spec.prune` is true. It runs only after apply succeeds.
+Deleting inventory entries that the new render no longer produces, when the prune decision is yes. It runs only after apply succeeds.
 _Avoid_: garbage collection, cleanup (cleanup is the finalizer path)
+
+**Prune decision**:
+Whether the controller deletes the objects of an app, reported in `status.prune`. `spec.prune`, the annotation `opmodel.dev/prune` on the namespace of the app and `--default-prune` decide it, and a "no" wins.
+_Avoid_: effective prune, prune policy
+
+**Suspended**:
+An app that the controller does not apply, because `spec.suspend` is true or its namespace has the annotation `opmodel.dev/suspend`. A deletion goes on.
+_Avoid_: paused, disabled
 
 **Safety exclusion**:
 The rule that prune never deletes a Namespace or a CustomResourceDefinition, whatever `spec.prune` says.

@@ -146,7 +146,7 @@ var _ = Describe("ModulePackage Controller", func() {
 				},
 				Path:      path,
 				Interval:  metav1.Duration{Duration: time.Minute},
-				Prune:     true,
+				Prune:     new(true),
 				Suspend:   suspend,
 				DependsOn: dependsOn,
 			},

@@ -331,9 +331,9 @@ func TestTurningPruneOffReleasesAWaitingDeletion(t *testing.T) {
 		}
 		switch o := obj.(type) {
 		case *releasesv1alpha1.ModuleInstance:
-			o.Spec.Prune = false
+			o.Spec.Prune = new(false)
 		case *releasesv1alpha1.ModulePackage:
-			o.Spec.Prune = false
+			o.Spec.Prune = new(false)
 		}
 		if err := run.base.Update(context.Background(), obj); err != nil {
 			t.Fatal(err)
@@ -527,6 +527,18 @@ func (r *cleanupRun) failServiceAccountRead(err error) {
 	r.env.apiReader = interceptor.NewClient(r.base, interceptor.Funcs{
 		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
 			if _, ok := obj.(*corev1.ServiceAccount); ok {
+				return err
+			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+	})
+}
+
+// failNamespaceRead answers every read of a namespace's annotations with err.
+func (r *cleanupRun) failNamespaceRead(err error) {
+	r.env.apiReader = interceptor.NewClient(r.base, interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if _, ok := obj.(*metav1.PartialObjectMetadata); ok {
 				return err
 			}
 			return c.Get(ctx, key, obj, opts...)
@@ -827,6 +839,13 @@ func TestFailingRechecksAreReportedAndBecomeBlocked(t *testing.T) {
 			run.failServiceAccountRead(apierrors.NewServiceUnavailable("injected"))
 			return run
 		},
+	}
+	causes["the namespace cannot be read"] = func(t *testing.T, kind cleanupKind) *cleanupRun {
+		run := newCleanupRun(t, kind, cleanupFixture{prune: true, sa: "deploy-sa",
+			entries:    []releasesv1alpha1.InventoryEntry{configMapEntry("a")},
+			conditions: waitRecord(status.DeletionInProgressReason)}, nil, nil, ownedConfigMap("a", holdFinalizer))
+		run.failNamespaceRead(apierrors.NewServiceUnavailable("injected"))
+		return run
 	}
 	for name, build := range causes {
 		forEachCleanupKind(t, func(t *testing.T, kind cleanupKind) {
