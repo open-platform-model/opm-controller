@@ -22,6 +22,8 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	"github.com/open-platform-model/opm-controller/internal/reconcile"
 )
 
 var _ = Describe("validateDriftRenderInterval", func() {
@@ -94,4 +96,44 @@ var _ = Describe("--instance-reconcile-interval", func() {
 		Expect(fs.Parse(nil)).To(Succeed())
 		Expect(d).To(Equal(10 * time.Minute))
 	})
+})
+
+var _ = Describe("The limits of undoing", func() {
+	const triesFlag, pauseFlag = "--drift-max-tries", "--drift-max-pause"
+
+	// limitsOf starts as the controller does with args.
+	limitsOf := func(args ...string) (reconcile.UndoLimits, error) {
+		GinkgoHelper()
+		fs := flag.NewFlagSet("test", flag.ContinueOnError)
+		fs.SetOutput(GinkgoWriter)
+		var limits reconcile.UndoLimits
+		registerDriftLimitFlags(fs, &limits)
+		Expect(fs.Parse(args)).To(Succeed())
+		return limits, validateDriftLimits(limits)
+	}
+
+	It("are 20 tries and one hour without a flag", func() {
+		limits, err := limitsOf()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(limits.MaxTries).To(Equal(20))
+		Expect(limits.MaxPause).To(Equal(time.Hour))
+	})
+
+	It("are what the flags say", func() {
+		limits, err := limitsOf(triesFlag+"=1", pauseFlag+"=15s")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(limits.MaxTries).To(Equal(1))
+		Expect(limits.MaxPause).To(Equal(15 * time.Second))
+	})
+
+	DescribeTable("refuse a wrong value and name its flag",
+		func(flagName, value string) {
+			_, err := limitsOf(flagName + "=" + value)
+			Expect(err).To(MatchError(ContainSubstring(flagName)))
+		},
+		Entry("no try", triesFlag, "0"),
+		Entry("fewer than none", triesFlag, "-1"),
+		Entry("no pause", pauseFlag, "0s"),
+		Entry("a pause below zero", pauseFlag, "-1s"),
+	)
 })

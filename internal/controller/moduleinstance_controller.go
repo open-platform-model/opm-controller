@@ -113,6 +113,10 @@ type ModuleInstanceReconciler struct {
 	// periodic requeue.
 	ReconcileInterval time.Duration
 
+	// DriftLimits are the manager's --drift-max-tries and --drift-max-pause:
+	// when putting the same edit back again ends. Zero values mean the defaults.
+	DriftLimits opmreconcile.UndoLimits
+
 	// warnings remembers each instance's last render warnings so RenderWarning
 	// events are emitted on transition only (enhancement 0019).
 	warnings opmreconcile.WarningTracker
@@ -211,7 +215,7 @@ func (r *ModuleInstanceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err := mgr.Add(watcher); err != nil {
 		return fmt.Errorf("adding the watches of applied objects: %w", err)
 	}
-	r.undo = opmreconcile.NewUndo(watcher)
+	r.undo = opmreconcile.NewUndo(watcher, r.DriftLimits)
 	b := ctrl.NewControllerManagedBy(mgr).
 		WatchesRawSource(editedObjects(watcher)).
 		WatchesRawSource(platformBuilt(r.ClaimSources.Store.Subscribe(), &r.waiters, r.waitingForPlatform))

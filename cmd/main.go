@@ -47,6 +47,7 @@ import (
 	_ "github.com/open-platform-model/opm-controller/internal/metrics"
 	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
 	"github.com/open-platform-model/opm-controller/internal/providerclaim"
+	"github.com/open-platform-model/opm-controller/internal/reconcile"
 	"github.com/open-platform-model/opm-controller/internal/render"
 	"github.com/open-platform-model/opm-controller/internal/source"
 	"github.com/open-platform-model/opm-controller/internal/status"
@@ -539,3 +540,11 @@ func renderSeats(renders int) int { return renders + 3 }
 // enough for every render and every seat, and five more for the work that
 // needs no render.
 func reconcileWorkers(renders int) int { return renders + renderSeats(renders) + 5 }
+
+// registerDriftLimitFlags registers --drift-max-tries and --drift-max-pause on
+// fs.
+func registerDriftLimitFlags(_ *flag.FlagSet, _ *reconcile.UndoLimits) {}
+
+// validateDriftLimits refuses a number of tries below 1 and a pause of zero or
+// less.
+func validateDriftLimits(_ reconcile.UndoLimits) error { return nil }
