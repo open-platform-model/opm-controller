@@ -26,8 +26,8 @@ type undoApp interface {
 	object() waitingObject
 	rollout() *releasesv1alpha1.RolloutSpec
 	// active reports whether the controller may change the objects of the app
-	// now.
-	active() bool
+	// now. An error means that this is not known (SuspensionOf).
+	active(ctx context.Context) (bool, error)
 	// requested reports whether somebody asked for a reconcile that was not
 	// acted on before this one.
 	requested() bool
@@ -100,9 +100,12 @@ func (i undoInstance) object() waitingObject { return i.mi }
 
 func (i undoInstance) rollout() *releasesv1alpha1.RolloutSpec { return i.mi.Spec.Rollout }
 
-func (i undoInstance) active() bool {
-	_, own := isOwnInstance(i.mi)
-	return !own && i.mi.Spec.Owner != releasesv1alpha1.OwnerCLI && !i.mi.Spec.Suspend && i.mi.DeletionTimestamp.IsZero()
+func (i undoInstance) active(ctx context.Context) (bool, error) {
+	if _, own := isOwnInstance(i.mi); own || i.mi.Spec.Owner == releasesv1alpha1.OwnerCLI || !i.mi.DeletionTimestamp.IsZero() {
+		return false, nil
+	}
+	suspension, err := i.params.suspensionOf(ctx, i.mi)
+	return err == nil && !suspension.Suspended, err
 }
 
 func (i undoInstance) requested() bool {
@@ -210,7 +213,13 @@ func (p *undoPackage) object() waitingObject { return p.pkg }
 
 func (p *undoPackage) rollout() *releasesv1alpha1.RolloutSpec { return p.pkg.Spec.Rollout }
 
-func (p *undoPackage) active() bool { return !p.pkg.Spec.Suspend && p.pkg.DeletionTimestamp.IsZero() }
+func (p *undoPackage) active(ctx context.Context) (bool, error) {
+	if !p.pkg.DeletionTimestamp.IsZero() {
+		return false, nil
+	}
+	suspension, err := p.params.suspensionOf(ctx, p.pkg)
+	return err == nil && !suspension.Suspended, err
+}
 
 func (p *undoPackage) requested() bool { return p.pending }
 
@@ -257,8 +266,8 @@ func (p *undoPackage) judgeSkipped(
 	if buildErr == nil {
 		v = judgeHealth(ctx, readerOf(p, applyClient), entries)
 	}
-	compared, _ := undoes(p)
-	if v.forbidden || v.absentJob || (v.absent && !compared) {
+	compared, _, err := undoes(ctx, p)
+	if err != nil || v.forbidden || v.absentJob || (v.absent && !compared) {
 		return ctrl.Result{}, false
 	}
 	applyHealth(p.pkg, v)

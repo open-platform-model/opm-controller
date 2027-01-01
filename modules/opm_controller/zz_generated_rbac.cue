@@ -19,7 +19,11 @@ package opm_controller
 		}, {
 			apiGroups: [""]
 			resources: ["namespaces"]
-			verbs: ["get"]
+			verbs: [
+				"get",
+				"list",
+				"watch",
+			]
 		}, {
 			apiGroups: [""]
 			resources: ["serviceaccounts"]

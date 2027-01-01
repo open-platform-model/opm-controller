@@ -27,6 +27,7 @@ import (
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	"github.com/open-platform-model/library/opm/kernel"
 	"golang.org/x/time/rate"
+	corev1 "k8s.io/api/core/v1"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -76,6 +77,10 @@ type ModulePackageReconciler struct {
 	// an empty spec.serviceAccountName. Resolved in the ModulePackage's own
 	// namespace. Empty disables the default.
 	DefaultServiceAccount string
+	// DefaultPrune is the manager's --default-prune: whether the objects of a
+	// ModulePackage are deleted when neither its spec.prune nor its namespace
+	// says something.
+	DefaultPrune bool
 
 	// Kernel is the shared, long-lived library Kernel constructed once at
 	// manager startup. It is the injection seam later enhancement-0001 slices
@@ -156,6 +161,7 @@ func (r *ModulePackageReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		RenderSlots:           r.RenderSlots,
 		RenderTimeout:         r.RenderTimeout,
 		DefaultServiceAccount: r.DefaultServiceAccount,
+		DefaultPrune:          r.DefaultPrune,
 		Warnings:              &r.warnings,
 		ControllerVersion:     r.ControllerVersion,
 		LibraryVersion:        r.LibraryVersion,
@@ -176,6 +182,9 @@ func (r *ModulePackageReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 //
 //   - ModulePackage CRs (second): one that turns Ready or healthy re-enqueues
 //     the packages that list it in spec.dependsOn (mapToDependents).
+//
+//   - Namespace (metadata only) — a change of what its suspend or prune
+//     annotation means re-enqueues its packages (mapNamespaceToModulePackages).
 //
 //   - Platform (cluster singleton) — a create or delete, or an update that moves a
 //     field a package render consumes (platformConsumedFieldsChanged, shared with
@@ -215,6 +224,12 @@ func (r *ModulePackageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			&releasesv1alpha1.ModulePackage{},
 			handler.EnqueueRequestsFromMapFunc(r.mapToDependents),
 			builder.WithPredicates(becameReadyOrHealthy()),
+		).
+		Watches(
+			&corev1.Namespace{},
+			handler.EnqueueRequestsFromMapFunc(r.mapNamespaceToModulePackages),
+			builder.WithPredicates(namespaceMarksChanged()),
+			builder.OnlyMetadata,
 		)
 
 	// The Flux source CRDs are an optional dependency: the ModulePackage source

@@ -78,7 +78,7 @@ The controller SHALL keep the objects of the last render of a ModuleInstance wit
 - **THEN** the object ends as the new version renders it, and never as the old one did after the new one was applied
 
 ### Requirement: An instance that is not the controller's to change is left alone
-The controller MUST NOT put anything back in a ModuleInstance that is suspended, is being deleted or belongs to the CLI, and MUST stop to watch its objects. After it resumes, the instance SHALL be compared again.
+The controller MUST NOT put anything back in a ModuleInstance that is suspended, by `spec.suspend` or by the annotation `opmodel.dev/suspend` on its namespace, is being deleted or belongs to the CLI, and MUST stop to watch its objects. After it resumes, the instance SHALL be compared again.
 
 #### Scenario: A suspended instance keeps the edit
 - **GIVEN** a ModuleInstance with `Undo` and `spec.suspend: true`
@@ -88,6 +88,16 @@ The controller MUST NOT put anything back in a ModuleInstance that is suspended,
 #### Scenario: Resume puts it back
 - **WHEN** `spec.suspend` is taken off that instance
 - **THEN** the rendered count comes back
+
+#### Scenario: The namespace is suspended
+- **GIVEN** a ModuleInstance with `Undo` in a namespace with `opmodel.dev/suspend: "true"`, or with a value that is not allowed
+- **WHEN** an object of it is edited
+- **THEN** the edit stays, and it goes back when the annotation is gone
+
+#### Scenario: The namespace is suspended while an edit waits for a render
+- **GIVEN** a render that began before the annotation was set, and an edit that it would put back
+- **WHEN** the render ends after the annotation was set
+- **THEN** the edit stays
 
 #### Scenario: An instance of the CLI keeps the edit
 - **GIVEN** an instance with `Undo` whose `spec.owner` was changed to `cli`

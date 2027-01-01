@@ -100,7 +100,7 @@ var _ = Describe("Ownership guard on the apply of a ModulePackage", func() {
 				SourceRef: releasesv1alpha1.SourceReference{Kind: opmsource.SourceKindOCIRepository, Name: sourceName},
 				Path:      "releases/app",
 				Interval:  metav1.Duration{Duration: time.Minute},
-				Prune:     true,
+				Prune:     new(true),
 			},
 		}
 		Expect(k8sClient.Create(ctx, pkg)).To(Succeed())

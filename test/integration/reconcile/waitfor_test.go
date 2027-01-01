@@ -330,7 +330,7 @@ var _ = Describe("A ModulePackage that waits for a healthy one (manager-driven)"
 				<-goOn
 				return withIdentity(identityB, threePods(name+"-db"))
 			})
-			database.change(func(pkg *releasesv1alpha1.ModulePackage) { pkg.Spec.Prune = true })
+			database.change(func(pkg *releasesv1alpha1.ModulePackage) { pkg.Spec.Prune = new(true) })
 			Eventually(rendering, undoSettles, undoPoll).Should(BeClosed())
 			Expect(database.ready(Default).Status).To(Equal(metav1.ConditionTrue))
 			Expect(database.healthy(Default)).To(BeTrue())
@@ -519,7 +519,7 @@ var _ = Describe("A ModulePackage that waits for a healthy one (manager-driven)"
 		applied := judged(Default).ObservedGeneration
 
 		d.gives(firstServed, shopVersion(name, 2))
-		shop.change(func(pkg *releasesv1alpha1.ModulePackage) { pkg.Spec.Prune = true })
+		shop.change(func(pkg *releasesv1alpha1.ModulePackage) { pkg.Spec.Prune = new(true) })
 
 		Eventually(func(g Gomega) { shop.waitsFor(g, name+"-db") }, undoSettles, undoPoll).Should(Succeed())
 		Consistently(func(g Gomega) int64 { return judged(g).ObservedGeneration }, undoNever, undoPoll).Should(Equal(applied))
@@ -616,7 +616,7 @@ var _ = Describe("A ModulePackage that waits for a healthy one (manager-driven)"
 			d.gives(firstServed, func() []*kernel.Compiled { return shopVersion(name, int(version.Load()))() })
 
 			By("changing the spec, so that the controller renders")
-			shop.change(func(pkg *releasesv1alpha1.ModulePackage) { pkg.Spec.Prune = true })
+			shop.change(func(pkg *releasesv1alpha1.ModulePackage) { pkg.Spec.Prune = new(true) })
 
 			holds(shop, name+"-db", ready)
 			if correction == undo {

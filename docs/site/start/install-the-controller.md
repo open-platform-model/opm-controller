@@ -261,7 +261,7 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
-### After controller 1.7.0
+### After controller 1.8.0
 
 **An app that the controller could never change is not `Ready` any more.** After you gave an app from the CLI to the controller with `spec.owner`, it was `Ready` even when its ServiceAccount, or a policy, did not allow any change. Now `Ready` is `False` with the reason `NotTakenOver`, which names what is refused. Before you upgrade, look for apps whose objects still carry the label of the CLI:
 
@@ -278,6 +278,24 @@ An object in this list whose instance belongs to the controller shows such an ap
 **Two things are new, and off unless you turn them on.** The controller can [undo hand edits](/docs/operating/undo-hand-edits/), and a package can [wait until another one works](/docs/operating/wait-until-an-app-works/). Undoing needs `list` and `watch` for the ServiceAccount of the app. Before you turn it on, set it to `Report` and read what would go. A volume of a Deployment that you moved to another claim by hand would go back to the claim of the module.
 
 `opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too: without them the API server drops the new fields.
+
+### Controller 1.8.0
+
+**Upgrade `opm` before you let the namespace or the controller decide about deletes.** Two new settings can make the controller delete the objects of an app that does not set `spec.prune`: the annotation `opmodel.dev/prune: "true"` on a namespace, and the controller parameter `--default-prune`. `opm` 1.7.0 and older do not know them: `opm instance delete` then says that the objects stay, and the controller deletes them. So use `opm` 1.8.0 everywhere before you set one of the two. Without them, a delete does what it did before. See [Suspend or protect a namespace](/docs/operating/suspend-or-protect-a-namespace/).
+
+**Look for annotations that you have already.** From this version on, the controller reads `opmodel.dev/suspend` and `opmodel.dev/prune` on each namespace. Nothing of OPM wrote them before. To check:
+
+```sh
+kubectl get namespaces -o custom-columns='NAME:.metadata.name,SUSPEND:.metadata.annotations.opmodel\.dev/suspend,PRUNE:.metadata.annotations.opmodel\.dev/prune'
+```
+
+**The controller needs a new right.** Its role gets `list` and `watch` on namespaces. `opm controller install` grants them. If you manage the role yourself, add them first: the new controller does not run without them.
+
+**Each app gets `status.prune`.** It says whether the controller deletes objects of the app and what decided it. The text of the `LeftBehind` event for objects that a new version no longer has now names the setting that kept them. A script that matches the whole text needs a check.
+
+**The `Suspended` event comes once for each cause.** Before, the controller sent it again at each reconcile of a suspended app. Watch the condition `Ready` with the reason `Suspended` if you need the state.
+
+**Before you go back to 1.7.0,** read [Before you go back to an older controller](/docs/operating/suspend-or-protect-a-namespace/#before-you-go-back-to-an-older-controller). That version ignores the annotations. Go back with `opm controller install --version 1.7.0`, and not with the image alone.
 
 ### Controller 1.7.0
 

@@ -193,6 +193,26 @@ func (p DataPolicy) DeletesClaims() bool {
 	return p == DataPolicyDelete
 }
 
+// PruneStatus reports whether the controller deletes the objects of a
+// ModuleInstance or a ModulePackage, and what decided it.
+type PruneStatus struct {
+	// value says whether the controller deletes what a new version no longer
+	// holds, and the objects when the record is deleted.
+	// +required
+	Value bool `json:"value"`
+
+	// from says what decided: Spec for spec.prune, Namespace for the
+	// annotation opmodel.dev/prune on the namespace, or Default for the launch
+	// parameter --default-prune of the controller.
+	// +required
+	From string `json:"from"`
+
+	// message is set only when the annotation has a value that is not allowed.
+	// It names the annotation, the value and the namespace.
+	// +optional
+	Message string `json:"message,omitempty"`
+}
+
 // InventoryEntry identifies one owned Kubernetes resource.
 type InventoryEntry struct {
 	// +optional

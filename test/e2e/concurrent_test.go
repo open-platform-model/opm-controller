@@ -136,7 +136,7 @@ var _ = Describe("Controller restart", Ordered, func() {
 		}, 6*time.Minute, 5*time.Second).Should(Succeed())
 
 		mi := getRestartInstance(Default)
-		Expect(mi.Spec.Prune).To(BeTrue(), "the hello fixture prunes")
+		Expect(mi.Spec.Prune).To(HaveValue(BeTrue()), "the hello fixture prunes")
 		Expect(mi.Status.InstanceUUID).NotTo(BeEmpty())
 		rendered = mi.Status.Inventory.Entries
 		Expect(rendered).To(HaveLen(1), "hello renders one ConfigMap")

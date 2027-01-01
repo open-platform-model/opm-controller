@@ -64,6 +64,11 @@ An entry with `waitFor: Healthy` is not met while the source of the referenced p
 - **WHEN** both get a new artifact at the same moment
 - **THEN** the shop keeps its version until the database has applied its new artifact and is healthy with it
 
+#### Scenario: Two versions that came during a suspension
+- **GIVEN** both packages in a namespace that `opmodel.dev/suspend` suspends, and a new artifact for each
+- **WHEN** the annotation is taken off
+- **THEN** the shop keeps its version until the database has applied its new artifact and is healthy with it
+
 #### Scenario: The new artifact changes no object
 - **WHEN** the new artifact of the database renders the same objects
 - **THEN** the shop goes on as soon as the database has recorded it

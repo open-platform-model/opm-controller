@@ -151,6 +151,26 @@ var _ = Describe("Taking an app of the cli over (manager-driven)", func() {
 		s.waitReady()
 	})
 
+	It("says that it is suspended while its namespace is, and NotTakenOver again after it", func() {
+		const name = "handed-suspended"
+		s, t, saidReady := given(name, undo)
+		expectNotTakenOver(s)
+
+		markNamespace(namespaceSuspendKey, suspends)
+		s.expectSuspended()
+		mayDo(t, allVerbs)
+		Consistently(keyOf(name+"-a", "one"), undoNever, undoPoll).Should(Equal(byHand))
+		mayDo(t, readOnly)
+
+		markNamespace(namespaceSuspendKey, "")
+		expectNotTakenOver(s)
+		Expect(saidReady).NotTo(Receive())
+
+		mayDo(t, allVerbs)
+		expectTakenOver(name, 2*firstRetry)
+		s.waitReady()
+	})
+
 	// Objects that are compared one by one wait for each other, so a later look
 	// could find nothing that fails.
 	for _, correction := range []releasesv1alpha1.DriftCorrection{undo, report} {

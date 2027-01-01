@@ -225,20 +225,22 @@ func (u *Undo) drop(name types.NamespacedName) {
 }
 
 // undoes reports whether edits of the objects of app are looked for now, and
-// whether they are only reported and not put back.
-func undoes(app undoApp) (on, report bool) {
+// whether they are only reported and not put back. An error means that it is not
+// known whether the app is suspended.
+func undoes(ctx context.Context, app undoApp) (on, report bool, err error) {
 	setting := app.rollout()
 	if app.env().undo == nil || setting == nil {
-		return false, false
+		return false, false, nil
 	}
 	switch setting.DriftCorrection {
 	case releasesv1alpha1.DriftCorrectionUndo:
 	case releasesv1alpha1.DriftCorrectionReport:
 		report = true
 	default:
-		return false, false
+		return false, false, nil
 	}
-	return app.active(), report
+	on, err = app.active(ctx)
+	return on, report, err
 }
 
 // undoRun is the undo of one reconcile of an instance. Of an instance whose
@@ -266,15 +268,18 @@ type undoRun struct {
 }
 
 // startUndo begins the reconcile of app. It closes the watches of one whose
-// edits are not looked for (any more).
-func startUndo(app undoApp) *undoRun {
+// edits are not looked for (any more). While that is not known they stay, and
+// this reconcile puts nothing back: it ends with the same error.
+func startUndo(ctx context.Context, app undoApp) *undoRun {
 	u := &undoRun{app: app, env: app.env(), name: client.ObjectKeyFromObject(app.object()),
 		healthy: apimeta.IsStatusConditionTrue(app.object().GetConditions(), status.HealthyCondition)}
-	u.on, u.report = undoes(app)
+	var unknown error
+	u.on, u.report, unknown = undoes(ctx, app)
 	if app.requested() {
 		u.env.undo.requested(u.name, time.Now())
 	}
 	switch {
+	case unknown != nil:
 	case !u.on:
 		u.env.undo.stop(u.name)
 	case app.requested() || u.env.undo.fightsOf(u.name).report != u.report:

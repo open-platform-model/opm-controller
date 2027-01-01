@@ -149,7 +149,7 @@ func controllerPackage(counters *releasesv1alpha1.FailureCounters) *releasesv1al
 			SourceRef: releasesv1alpha1.SourceReference{Kind: opmsource.SourceKindOCIRepository, Name: "app-src"},
 			Path:      loopTestPath,
 			Interval:  metav1.Duration{Duration: time.Minute},
-			Prune:     true,
+			Prune:     new(true),
 		},
 		Status: releasesv1alpha1.ModulePackageStatus{FailureCounters: counters},
 	}

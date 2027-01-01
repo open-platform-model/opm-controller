@@ -97,15 +97,17 @@ package opm_controller
 								dataPolicy: {
 									description: """
 	DataPolicy says what the controller does with the PersistentVolumeClaims it
-	would otherwise delete under spec.prune. With Keep, or when the field is
+	would otherwise delete. With Keep, or when the field is
 	absent, the controller does not delete a PersistentVolumeClaim when it
 	prunes or when the ModuleInstance is deleted: a claim that a new render
 	no longer produces stays in the cluster and is no longer tracked, and
 	deleting the ModuleInstance leaves its claims in place. With
 	Delete, claims are pruned and deleted like any other object, and the data
 	on their volumes goes with them under the reclaim policy of the volume.
-	For pruning and deletion the field has no effect unless spec.prune is
-	true: Delete without spec.prune is accepted and prunes nothing. Claims
+	For pruning and deletion the field has no effect while status.prune says
+	that nothing is deleted. That answer can be yes without spec.prune: the
+	annotation opmodel.dev/prune on the namespace and the launch parameter
+	--default-prune can give it, and Delete then deletes the claims. Claims
 	that a StatefulSet creates from its volumeClaimTemplates are never
 	tracked and never deleted by the controller, whatever this field says.
 	A claim with the annotation opmodel.dev/keep, set to "true", stays also
@@ -195,11 +197,20 @@ package opm_controller
 									description: """
 	Prune controls whether the controller deletes what an instance no longer
 	renders. When true, the controller deletes stale resources on reconcile
-	and every applied object when the ModuleInstance is deleted. When false
-	or absent, it leaves them in place: deleting the ModuleInstance leaves
-	its applied objects running. Namespaces and CustomResourceDefinitions
-	are never deleted, and PersistentVolumeClaims are kept unless
-	spec.dataPolicy is Delete. An object with the annotation
+	and every applied object when the ModuleInstance is deleted. When false,
+	it leaves them in place: deleting the ModuleInstance leaves its applied
+	objects running.
+
+	When the field is absent, the annotation opmodel.dev/prune on the
+	namespace of the ModuleInstance decides, "true" or "false". Without the
+	annotation, the launch parameter --default-prune of the controller
+	decides, which is false unless it is set. The annotation "false" also
+	keeps the objects of a ModuleInstance that sets this field to true, and
+	so does a value of the annotation that is not allowed. status.prune
+	reports what counts.
+
+	Namespaces and CustomResourceDefinitions are never deleted, and
+	PersistentVolumeClaims are kept unless spec.dataPolicy is Delete. An object with the annotation
 	opmodel.dev/keep, set to "true", is never deleted either.
 	"""
 									type: "boolean"
@@ -559,6 +570,42 @@ package opm_controller
 	"""
 									type: "string"
 								}
+								prune: {
+									description: """
+	prune reports whether the controller deletes the objects of this
+	ModuleInstance, and what decided it. It is a report: before the controller
+	deletes, it reads the annotation of the namespace again.
+	"""
+									properties: {
+										from: {
+											description: """
+	from says what decided: Spec for spec.prune, Namespace for the
+	annotation opmodel.dev/prune on the namespace, or Default for the launch
+	parameter --default-prune of the controller.
+	"""
+											type: "string"
+										}
+										message: {
+											description: """
+	message is set only when the annotation has a value that is not allowed.
+	It names the annotation, the value and the namespace.
+	"""
+											type: "string"
+										}
+										value: {
+											description: """
+	value says whether the controller deletes what a new version no longer
+	holds, and the objects when the record is deleted.
+	"""
+											type: "boolean"
+										}
+									}
+									required: [
+										"from",
+										"value",
+									]
+									type: "object"
+								}
 								requiredContracts: {
 									description: """
 	RequiredContracts lists every contract FQN this instance's components
@@ -728,15 +775,17 @@ package opm_controller
 								dataPolicy: {
 									description: """
 	DataPolicy says what the controller does with the PersistentVolumeClaims it
-	would otherwise delete under spec.prune. With Keep, or when the field is
+	would otherwise delete. With Keep, or when the field is
 	absent, the controller does not delete a PersistentVolumeClaim when it
 	prunes or when the ModulePackage is deleted: a claim that a new render
 	no longer produces stays in the cluster and is no longer tracked, and
 	deleting the ModulePackage leaves its claims in place. With
 	Delete, claims are pruned and deleted like any other object, and the data
 	on their volumes goes with them under the reclaim policy of the volume.
-	For pruning and deletion the field has no effect unless spec.prune is
-	true: Delete without spec.prune is accepted and prunes nothing. Claims
+	For pruning and deletion the field has no effect while status.prune says
+	that nothing is deleted. That answer can be yes without spec.prune: the
+	annotation opmodel.dev/prune on the namespace and the launch parameter
+	--default-prune can give it, and Delete then deletes the claims. Claims
 	that a StatefulSet creates from its volumeClaimTemplates are never
 	tracked and never deleted by the controller, whatever this field says.
 	A claim with the annotation opmodel.dev/keep, set to "true", stays also
@@ -829,10 +878,21 @@ package opm_controller
 								}
 								prune: {
 									description: """
-	Prune enables deletion of stale resources on reconcile and of all owned
-	resources on ModulePackage deletion. Namespaces and
-	CustomResourceDefinitions are never deleted, and PersistentVolumeClaims
-	are kept unless spec.dataPolicy is Delete. An object with the annotation
+	Prune controls deletion of stale resources on reconcile and of all owned
+	resources on ModulePackage deletion. When true, the controller deletes
+	them. When false, it leaves them in place.
+
+	When the field is absent, the annotation opmodel.dev/prune on the
+	namespace of the ModulePackage decides, "true" or "false". Without the
+	annotation, the launch parameter --default-prune of the controller
+	decides, which is false unless it is set. The annotation "false" also
+	keeps the objects of a ModulePackage that sets this field to true, and
+	so does a value of the annotation that is not allowed. The annotation of
+	the namespace into which the ModulePackage installs does not count.
+	status.prune reports what counts.
+
+	Namespaces and CustomResourceDefinitions are never deleted, and
+	PersistentVolumeClaims are kept unless spec.dataPolicy is Delete. An object with the annotation
 	opmodel.dev/keep, set to "true", is never deleted either.
 	"""
 									type: "boolean"
@@ -1221,6 +1281,42 @@ package opm_controller
 	either identity counts as the instance's own.
 	"""
 									type: "string"
+								}
+								prune: {
+									description: """
+	prune reports whether the controller deletes the objects of this
+	ModulePackage, and what decided it. It is a report: before the controller
+	deletes, it reads the annotation of the namespace again.
+	"""
+									properties: {
+										from: {
+											description: """
+	from says what decided: Spec for spec.prune, Namespace for the
+	annotation opmodel.dev/prune on the namespace, or Default for the launch
+	parameter --default-prune of the controller.
+	"""
+											type: "string"
+										}
+										message: {
+											description: """
+	message is set only when the annotation has a value that is not allowed.
+	It names the annotation, the value and the namespace.
+	"""
+											type: "string"
+										}
+										value: {
+											description: """
+	value says whether the controller deletes what a new version no longer
+	holds, and the objects when the record is deleted.
+	"""
+											type: "boolean"
+										}
+									}
+									required: [
+										"from",
+										"value",
+									]
+									type: "object"
 								}
 								source: {
 									description: "Source is the resolved Flux source artifact metadata."

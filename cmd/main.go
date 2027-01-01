@@ -97,6 +97,7 @@ func main() {
 	var probeAddr string
 	var secureMetrics bool
 	var enableHTTP2 bool
+	var defaultPrune bool
 	var tlsOpts []func(*tls.Config)
 	flag.StringVar(&metricsAddr, "metrics-bind-address", "0", "The address the metrics endpoint binds to. "+
 		"Use :8443 for HTTPS or :8080 for HTTP, or leave as 0 to disable the metrics service.")
@@ -151,6 +152,7 @@ func main() {
 	registerInstanceReconcileIntervalFlag(flag.CommandLine, &instanceReconcileInterval)
 	registerRenderTimeoutFlag(flag.CommandLine, &renderTimeout)
 	registerDriftLimitFlags(flag.CommandLine, &driftLimits)
+	registerDefaultPruneFlag(flag.CommandLine, &defaultPrune)
 	flag.BoolVar(&enableHTTP2, "enable-http2", false,
 		"If set, HTTP/2 will be enabled for the metrics and webhook servers")
 	opts := zap.Options{
@@ -361,6 +363,7 @@ func main() {
 		},
 		ClaimSources:          providerclaim.Sources{Catalogs: k, Store: platformStore},
 		DefaultServiceAccount: defaultServiceAccount,
+		DefaultPrune:          defaultPrune,
 		Kernel:                k,
 		Workers:               reconcileWorkers(maxConcurrentRenders),
 		RenderSlots:           renderSlots,
@@ -388,6 +391,7 @@ func main() {
 			RuntimeName: labels.ManagedByController,
 		},
 		DefaultServiceAccount: defaultServiceAccount,
+		DefaultPrune:          defaultPrune,
 		Kernel:                k,
 		Workers:               reconcileWorkers(maxConcurrentRenders),
 		RenderSlots:           renderSlots,
@@ -527,6 +531,15 @@ func registerRenderTimeoutFlag(fs *flag.FlagSet, p *time.Duration) {
 			"at its next stage only when its current I/O honours cancellation (a dependency fetch "+
 			"inside CUE's loader does not), and its slot stays held until it returns, so "+
 			"--max-concurrent-renders still bounds memory. 0 disables the deadline.")
+}
+
+// registerDefaultPruneFlag registers --default-prune on fs.
+func registerDefaultPruneFlag(fs *flag.FlagSet, p *bool) {
+	fs.BoolVar(p, "default-prune", false,
+		"Whether the controller deletes the objects of a ModuleInstance or ModulePackage, when it is deleted "+
+			"and when a new version no longer holds them, if neither its spec.prune nor the annotation "+
+			"opmodel.dev/prune on its namespace says something. PersistentVolumeClaims also need "+
+			"spec.dataPolicy Delete.")
 }
 
 // validateRenderTimeout refuses a negative --render-timeout; zero disables

@@ -75,7 +75,7 @@ The controller can put back a value that somebody changed with `kubectl`, within
 
 6. Stop it in an emergency.
 
-   Set `spec.suspend` to `true`. The controller then leaves the whole instance alone until you remove it.
+   Set `spec.suspend` to `true`. The controller then leaves the whole instance alone until you remove it. To stop it for all apps of a namespace, [suspend the namespace](/docs/operating/suspend-or-protect-a-namespace/). Edits that you make meanwhile go back afterwards.
 
 ## Check that it worked
 
