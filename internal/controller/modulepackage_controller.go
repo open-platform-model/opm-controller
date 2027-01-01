@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -45,6 +46,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
+	"github.com/open-platform-model/opm-controller/internal/livewatch"
 	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
 	"github.com/open-platform-model/opm-controller/internal/render"
@@ -114,6 +116,12 @@ type ModulePackageReconciler struct {
 	// disables the render skip and the record of the key on a NoOp.
 	DriftRenderInterval time.Duration
 
+	// DriftLimits are ModuleInstanceReconciler.DriftLimits.
+	DriftLimits opmreconcile.UndoLimits
+
+	// undo holds the watches of the packages that report or undo edits.
+	undo *opmreconcile.Undo
+
 	// warnings remembers each package's last render warnings so RenderWarning
 	// events are emitted on transition only (enhancement 0019).
 	warnings opmreconcile.WarningTracker
@@ -153,17 +161,22 @@ func (r *ModulePackageReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		LibraryVersion:        r.LibraryVersion,
 		AwaitPlatform:         awaitPlatform(r.PlatformStore, &r.waiters, req),
 		DriftRenderInterval:   r.DriftRenderInterval,
+		Undo:                  r.undo,
 	}, req)
 }
 
 // SetupWithManager wires the controller into mgr.
 // Watches:
+//
 //   - ModulePackage CRs (primary, generation-change predicate)
+//
 //   - OCIRepository, GitRepository, Bucket (artifact-change predicate, mapped to
 //     referencing ModulePackages) — only when those Flux source CRDs are
 //     installed; see fluxSourceCRDsInstalled.
+//
 //   - ModulePackage CRs (second): one that turns Ready re-enqueues the
 //     packages that list it in spec.dependsOn (mapToDependents).
+//
 //   - Platform (cluster singleton) — a create or delete, or an update that moves a
 //     field a package render consumes (platformConsumedFieldsChanged, shared with
 //     the ModuleInstance reconciler), re-enqueues all ModulePackages via
@@ -174,13 +187,22 @@ func (r *ModulePackageReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 //     not suppress the Platform watch, whose trigger (the reconciler's status
 //     update) does not bump generation.
 //
+//   - The applied objects of the packages with spec.rollout.driftCorrection:
+//     Report or Undo, as the identity that applies them (editedObjects).
+//
 // Workers becomes the controller's MaxConcurrentReconciles, so phases outside
 // the render (apply, prune, deletion, suspend) do not queue behind renders. The
 // renders themselves are bounded by RenderSlots, one pool shared with the
 // ModuleInstance reconciler: renders share nothing (library ADR-005, ADR-007),
 // so the only bound is memory, and it holds across both kinds.
 func (r *ModulePackageReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	watcher := livewatch.New(mgr.GetRESTMapper())
+	if err := mgr.Add(watcher); err != nil {
+		return fmt.Errorf("adding the watches of applied objects: %w", err)
+	}
+	r.undo = opmreconcile.NewUndo(watcher, r.DriftLimits)
 	b := ctrl.NewControllerManagedBy(mgr).
+		WatchesRawSource(editedObjects(watcher)).
 		For(&releasesv1alpha1.ModulePackage{}, builder.WithPredicates(
 			predicate.Or(predicate.GenerationChangedPredicate{}, reconcileRequested()),
 		)).

@@ -14,6 +14,10 @@ Every requirement of this capability about a ModuleInstance SHALL hold for a Mod
 - **WHEN** its Deployment is scaled
 - **THEN** `Drifted` on the package names `.spec.replicas` and `kubectl`, and the count stays
 
+#### Scenario: A deleted Service with Report
+- **WHEN** a Service of a package with `Report` is deleted
+- **THEN** `Drifted` names it as deleted, and the next render creates it again, not the edit
+
 #### Scenario: A deleted Service
 - **WHEN** a Service of a package with `Undo` is deleted
 - **THEN** it exists again within seconds
@@ -44,12 +48,16 @@ An undo of a ModulePackage SHALL write only values of the render of the artifact
 - **THEN** the new artifact is rendered and applied, and no value of the earlier one is written
 
 ### Requirement: A package that does nothing undoes nothing
-While a ModulePackage is suspended, is being deleted, or waits for a package in `spec.dependsOn` that is not Ready, the controller MUST NOT put an edit back. When that ends the edit SHALL go back without another edit.
+While a ModulePackage is suspended, is being deleted, has a source that is not Ready or is gone, or waits for a package in `spec.dependsOn` that is not Ready, the controller MUST NOT put an edit back. When that ends the edit SHALL go back without another edit.
 
 #### Scenario: A suspended package
 - **WHEN** an object of a suspended package is edited
 - **THEN** the edit stays and `Drifted` is not `InSync`
 - **AND** it goes back after the package resumes
+
+#### Scenario: A source that is not Ready
+- **WHEN** an object is edited while the source of the package is not Ready, and later the source serves the same artifact again
+- **THEN** the edit stays until then, and goes back after it
 
 #### Scenario: A package that waits
 - **GIVEN** a package with `Undo` that depends on one that is not Ready

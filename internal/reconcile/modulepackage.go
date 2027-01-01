@@ -14,9 +14,11 @@ import (
 	fluxssa "github.com/fluxcd/pkg/ssa"
 	corev1 "k8s.io/api/core/v1"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/events"
@@ -77,6 +79,11 @@ type ModulePackageParams struct {
 	// events are emitted on transition only. Nil emits every non-empty set.
 	Warnings *WarningTracker
 
+	// Undo puts hand edits back or reports them for the packages that ask for
+	// it. It is not the one of the ModuleInstance reconciler, because the two
+	// kinds can share a name. Nil puts nothing back.
+	Undo *Undo
+
 	// ControllerVersion and LibraryVersion are the running controller's
 	// version.Full() and version.Library(), parts of the render input key.
 	// They are injected so tests can set them; an empty one makes every key
@@ -122,14 +129,15 @@ func ReconcileModulePackage(
 
 	var pkg releasesv1alpha1.ModulePackage
 	if err := params.Client.Get(ctx, req.NamespacedName, &pkg); err != nil {
+		if apierrors.IsNotFound(err) {
+			params.Undo.Forget(req.NamespacedName)
+		}
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
+	app := newUndoPackage(params, &pkg)
+	undo, interval := startUndo(app), app.interval
 
 	reconcileStart := time.Now()
-	interval := pkg.Spec.Interval.Duration
-	if interval == 0 {
-		interval = DefaultModulePackageInterval
-	}
 
 	// Finalizer patches don't bump .metadata.generation, so
 	// GenerationChangedPredicate filters the subsequent UPDATE event —
@@ -331,13 +339,15 @@ func ReconcileModulePackage(
 	digests.Source = artifactRef.Digest
 
 	// Skip the render, and the artifact fetch before it, when the inputs are
-	// unchanged.
-	if v, ok := skipsPackageRender(ctx, params, &pkg, sourceRecorded, pending, conditionsAtStart, digests.Source); ok {
+	// unchanged. With Undo or Report the edited objects are compared with the
+	// last render then. The transient Reconciling this attempt set is never
+	// written: a skip patches the conditions Healthy and Drifted alone.
+	app.sourceDigest, app.sourceRecorded = digests.Source, sourceRecorded
+	if res, done := app.without(slices.Clone(conditionsAtStart), func() (ctrl.Result, bool) {
+		return undo.withoutRender(ctx, patcher)
+	}); done {
 		renderSkipped = true
-		// The transient Reconciling this attempt set is never written: the
-		// skip patches the Healthy condition alone.
-		pkg.Status.Conditions = conditionsAtStart
-		return judgeSkippedPackage(ctx, patcher, &pkg, v, interval), nil
+		return res, nil
 	}
 
 	// noRender gives the worker back when no render slot is free: nothing
@@ -354,20 +364,20 @@ func ReconcileModulePackage(
 		return noRender(err)
 	}
 
-	// Phase 2: fetch + extract artifact.
-	extractDir, fail := fetchModulePackageArtifact(ctx, params, &pkg, artifactRef, interval)
-	if fail != nil {
-		applyFail(fail)
-		return ctrl.Result{RequeueAfter: retryAfter}, nil
-	}
-
-	// Phase 3: navigate to spec.path. Phase 4+5: load CUE, detect kind,
-	// render. extractDir is handed over here: the render may outlive this
-	// reconcile, so it removes the directory when it is done with it.
-	converted, fail, waitErr := renderExtractedPackage(ctx, params, &pkg, extractDir, interval)
+	// Phase 2 to 5: fetch and extract the artifact, navigate to spec.path, load
+	// CUE, detect the kind and render.
+	held := &heldEvents{to: params.EventRecorder}
+	converted, fail, waitErr := fetchAndRenderPackage(ctx, params, held, &pkg, artifactRef, interval)
 	if waitErr != nil {
 		return noRender(waitErr)
 	}
+	if fail != nil {
+		if res, done := undo.renderFailed(ctx, patcher, slices.Clone(conditionsAtStart), fail.cause()); done {
+			renderSkipped = true
+			return res, nil
+		}
+	}
+	held.release()
 	if fail != nil {
 		applyFail(fail)
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
@@ -389,7 +399,7 @@ func ReconcileModulePackage(
 		msg := refuseIdentityChange(params.EventRecorder, &pkg, already,
 			status.ModulePaths{Applied: pkg.Status.LastAppliedModulePath, Rendered: converted.result.ModulePath},
 			pkg.Status.InstanceUUID, pkg.Status.PreviousInstanceUUID, renderedUUID)
-		applyFail(&phaseFail{FailedStalled, msg, StalledRecheckInterval})
+		applyFail(&phaseFail{outcome: FailedStalled, errMsg: msg, retryAfter: StalledRecheckInterval})
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
 
@@ -403,10 +413,13 @@ func ReconcileModulePackage(
 	// reconcile after an apply that did not succeed.
 	digestsUnchanged := lastApplyOfPackage(&pkg.Status).keepsNoOp(identities.keepsNoOp(status.IsNoOp(digests, lastApplied)))
 
+	undo.watch(ctx, nil, identities.InstanceUUID, converted.resources)
+
 	// The apply guard (enhancement 0012), before the no-op decision and before
 	// the first write: a package has no drift check to carry a verdict that
-	// could not be asked, so a reconcile that renders and cannot judge its
-	// objects fails, also when every digest matches.
+	// could not be asked (Drifted is there only with Report and Undo), so a
+	// reconcile that renders and cannot judge its objects fails, also when
+	// every digest matches.
 	guarded, fail := guardModulePackageApply(ctx, params, &pkg, converted.resources,
 		identities.InstanceUUID, adoptedBefore(conditionsAtStart), digestsUnchanged, &phases)
 	if fail != nil {
@@ -415,12 +428,15 @@ func ReconcileModulePackage(
 	}
 	guard := guarded.guard
 	adopted = guard.adopted
+	undo.saw(guard.unmanaged)
 
 	// Matching digests are a no-op unless the verdict changes what the
 	// package holds: an object to take in, or an inventoried object another
 	// instance adopted. Then the reconcile applies what the verdict allows
 	// and records the inventory.
+	guarded.comparePackage(ctx, undo, digestsUnchanged)
 	guarded.planRestore(ctx, digestsUnchanged, pkg.Status.Tasks)
+	undo.putBack(ctx, guarded.writesNothing(digestsUnchanged), guarded.restore != nil, guarded.rm, guarded.client, converted)
 	if guarded.writesNothing(digestsUnchanged) {
 		log.Info("No changes detected, skipping apply")
 		params.EventRecorder.Eventf(&pkg, nil, corev1.EventTypeNormal, status.NoOpReason, "Reconcile", "No changes detected")
@@ -433,7 +449,9 @@ func ReconcileModulePackage(
 		// Judged before the deferred NoOp commit, which patches it.
 		v := judgePackageHealth(ctx, params, &pkg, inventoryEntries(pkg.Status.Inventory))
 		applyHealth(&pkg, v)
-		return ctrl.Result{RequeueAfter: packageRequeue(healthRequeue(v, pkg.Status.LastAppliedAt, time.Now()), interval)}, nil
+		undo.keep(renderedInputs, converted)
+		return ctrl.Result{RequeueAfter: undo.requeue(
+			packageRequeue(healthRequeue(v, pkg.Status.LastAppliedAt, time.Now()), interval))}, nil
 	}
 
 	applyedResult, fail := applyAndPruneModulePackage(ctx, params, patcher, &pkg, converted, identities, guarded,
@@ -443,6 +461,7 @@ func ReconcileModulePackage(
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
 
+	undo.applied(applyedResult.applied)
 	outcome = applyedResult.outcome
 	newEntries = applyedResult.entries
 	pkg.Status.Tasks = applyedResult.tasks
@@ -458,7 +477,8 @@ func ReconcileModulePackage(
 	v := judgeHealth(ctx, applyedResult.healthReader, newEntries)
 	applyHealth(&pkg, v)
 	now := metav1.Now()
-	return ctrl.Result{RequeueAfter: packageRequeue(healthRequeue(v, &now, now.Time), interval)}, nil
+	undo.keep(renderedInputs, converted)
+	return ctrl.Result{RequeueAfter: undo.requeue(packageRequeue(healthRequeue(v, &now, now.Time), interval))}, nil
 }
 
 // takeReconcileRequest records the reconcile request of pkg as acted on and
@@ -498,58 +518,17 @@ func judgePackageHealth(
 	return judgeHealth(ctx, impClient, entries)
 }
 
-// judgeSkippedPackage is judgeSkippedInstance for a ModulePackage: it
-// patches the Healthy condition alone, and requeues after spec.interval or
-// sooner when health asks for it.
-func judgeSkippedPackage(
-	ctx context.Context,
-	patcher *patch.SerialPatcher,
-	pkg *releasesv1alpha1.ModulePackage,
-	v healthVerdict,
-	interval time.Duration,
-) ctrl.Result {
-	applyHealth(pkg, v)
-	if err := patcher.Patch(ctx, pkg,
-		patch.WithOwnedConditions{Conditions: []string{status.HealthyCondition}},
-	); err != nil {
-		logf.FromContext(ctx).Error(err, "Failed to patch the Healthy condition of a skipped render")
-	}
-	return ctrl.Result{RequeueAfter: packageRequeue(healthRequeue(v, pkg.Status.LastAppliedAt, time.Now()), interval)}
-}
-
-// skipsPackageRender skips the render only for a recorded source, without a
-// pending reconcile request and with unchanged inputs, and returns the health
-// it judged. A refused read and an object of the inventory that is gone end the
-// skip: only a render can say whether the package is still Ready, and only a
-// render can create the object again.
-func skipsPackageRender(
-	ctx context.Context,
-	params *ModulePackageParams,
-	pkg *releasesv1alpha1.ModulePackage,
-	sourceRecorded, requested bool,
-	conditions []metav1.Condition,
-	sourceDigest string,
-) (healthVerdict, bool) {
-	if !sourceRecorded || requested || !packageRenderSkippable(ctx, params, pkg, conditions, sourceDigest) {
-		return healthVerdict{}, false
-	}
-	v := judgePackageHealth(ctx, params, pkg, inventoryEntries(pkg.Status.Inventory))
-	return v, !v.forbidden && !v.absent
-}
-
 // packageRenderSkippable reports whether this reconcile of pkg may skip its
 // render because the render input key computed from the resolved artifact
 // digest, the cluster Platform and the running versions matches
 // status.lastAppliedInputs, under the conditions of renderSkip.maySkip. A
 // ModulePackage carries no values, so its config part is ConfigDigest(nil).
 // conditions are the package's conditions before this attempt marked itself
-// Reconciling.
-// It logs the skip.
+// Reconciling. It logs the skip.
 func packageRenderSkippable(
 	ctx context.Context,
 	params *ModulePackageParams,
 	pkg *releasesv1alpha1.ModulePackage,
-	conditions []metav1.Condition,
 	sourceDigest string,
 ) bool {
 	if params.DriftRenderInterval <= 0 || pkg.Status.LastAppliedInputs == nil ||
@@ -561,7 +540,20 @@ func packageRenderSkippable(
 	if serviceAccountGone(ctx, params, pkg) {
 		return false
 	}
-	key := func() status.RenderInputKey {
+	skip := renderSkip{interval: params.DriftRenderInterval, now: time.Now()}
+	if !skip.maySkip(pkg.Status.Conditions, pkg.Generation, pkg.Status.ObservedGeneration, pkg.Status.LastAppliedInputs,
+		packageKey(ctx, params, sourceDigest)) {
+		return false
+	}
+	logRenderSkip(ctx, pkg.Status.LastAppliedInputs, params.DriftRenderInterval)
+	return true
+}
+
+// packageKey returns what computes the render input key of a package before a
+// render, from the digest that its source serves, the cluster Platform and the
+// running versions.
+func packageKey(ctx context.Context, params *ModulePackageParams, sourceDigest string) func() status.RenderInputKey {
+	return func() status.RenderInputKey {
 		identity, skew := platformKeyParts(ctx, params.Client)
 		return status.RenderInputKey{
 			Source:            sourceDigest,
@@ -572,12 +564,6 @@ func packageRenderSkippable(
 			LibraryVersion:    params.LibraryVersion,
 		}
 	}
-	skip := renderSkip{interval: params.DriftRenderInterval, now: time.Now()}
-	if !skip.maySkip(conditions, pkg.Generation, pkg.Status.ObservedGeneration, pkg.Status.LastAppliedInputs, key) {
-		return false
-	}
-	logRenderSkip(ctx, pkg.Status.LastAppliedInputs, params.DriftRenderInterval)
-	return true
 }
 
 // commitModulePackagePanicStatus is the ModulePackage twin of
@@ -623,6 +609,15 @@ type phaseFail struct {
 	outcome    Outcome
 	errMsg     string
 	retryAfter time.Duration
+	// err is the error behind errMsg, where somebody asks for its type.
+	err error
+}
+
+func (f *phaseFail) cause() error {
+	if f.err != nil {
+		return f.err
+	}
+	return errors.New(f.errMsg)
 }
 
 // sourceRetry is when a source or a download that failed is tried again: on
@@ -648,10 +643,10 @@ func resolveModulePackageSource(
 	params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, reason, "Resolve", "%s", err)
 	if stalled {
 		status.MarkStalled(pkg, reason, "%s", err)
-		return nil, &phaseFail{FailedStalled, err.Error(), StalledRecheckInterval}
+		return nil, &phaseFail{outcome: FailedStalled, errMsg: err.Error(), retryAfter: StalledRecheckInterval}
 	}
 	status.MarkNotReady(pkg, reason, "%s", err)
-	return nil, &phaseFail{FailedTransient, err.Error(), sourceRetry(pkg, interval)}
+	return nil, &phaseFail{outcome: FailedTransient, errMsg: err.Error(), retryAfter: sourceRetry(pkg, interval)}
 }
 
 func fetchModulePackageArtifact(
@@ -664,7 +659,7 @@ func fetchModulePackageArtifact(
 	extractDir, err := os.MkdirTemp("", "opm-modulepackage-artifact-*")
 	if err != nil {
 		status.MarkNotReady(pkg, status.FetchFailedReason, "creating temp dir: %s", err)
-		return "", &phaseFail{FailedTransient, err.Error(), sourceRetry(pkg, interval)}
+		return "", &phaseFail{outcome: FailedTransient, errMsg: err.Error(), retryAfter: sourceRetry(pkg, interval)}
 	}
 	fetcher := params.Fetcher
 	if fetcher == nil {
@@ -680,7 +675,7 @@ func fetchModulePackageArtifact(
 		msg := strings.ReplaceAll(err.Error(), extractDir, ".")
 		params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.FetchFailedReason, "Fetch", "%s", msg)
 		status.MarkNotReady(pkg, status.FetchFailedReason, "%s", msg)
-		return "", &phaseFail{FailedTransient, msg, sourceRetry(pkg, interval)}
+		return "", &phaseFail{outcome: FailedTransient, errMsg: msg, retryAfter: sourceRetry(pkg, interval)}
 	}
 	return extractDir, nil
 }
@@ -701,7 +696,46 @@ func navigateModulePackagePath(
 	msg := strings.ReplaceAll(err.Error(), extractDir, ".")
 	status.MarkStalled(pkg, reason, "%s", msg)
 	recorder.Eventf(pkg, nil, corev1.EventTypeWarning, reason, "Load", "%s", msg)
-	return "", &phaseFail{FailedStalled, msg, StalledRecheckInterval}
+	return "", &phaseFail{outcome: FailedStalled, errMsg: msg, retryAfter: StalledRecheckInterval}
+}
+
+// fetchAndRenderPackage fetches the artifact and renders the package in it,
+// with its events in held: a render that only an undo needs can fail without
+// a trace (undoRun.renderFailed).
+func fetchAndRenderPackage(
+	ctx context.Context,
+	params *ModulePackageParams,
+	held *heldEvents,
+	pkg *releasesv1alpha1.ModulePackage,
+	artifactRef *opmsource.ArtifactRef,
+	interval time.Duration,
+) (*convertedRender, *phaseFail, error) {
+	holding := *params
+	holding.EventRecorder = held
+	extractDir, fail := fetchModulePackageArtifact(ctx, &holding, pkg, artifactRef, interval)
+	if fail != nil {
+		return nil, fail, nil
+	}
+	// extractDir is handed over here: the render may outlive this reconcile,
+	// so it removes the directory when it is done with it.
+	return renderExtractedPackage(ctx, &holding, pkg, extractDir, interval)
+}
+
+// heldEvents keeps events until release sends them on.
+type heldEvents struct {
+	to   events.EventRecorder
+	held []func()
+}
+
+func (h *heldEvents) Eventf(regarding, related runtime.Object, eventtype, reason, action, note string, args ...any) {
+	h.held = append(h.held, func() { h.to.Eventf(regarding, related, eventtype, reason, action, note, args...) })
+}
+
+func (h *heldEvents) release() {
+	for _, send := range h.held {
+		send()
+	}
+	h.held = nil
 }
 
 // renderExtractedPackage navigates to spec.path inside extractDir and
@@ -771,7 +805,7 @@ func renderModulePackage(
 			logf.FromContext(ctx).Info("Render timed out", "timeout", params.RenderTimeout.String(), "reason", waitErr.Error())
 			status.MarkRenderTimedOut(pkg, "%s", msg)
 			params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.RenderTimedOutReason, "Render", "%s", msg)
-			return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}, nil
+			return nil, &phaseFail{outcome: FailedTransient, errMsg: msg, retryAfter: modulePackageBackoff(pkg)}, nil
 		}
 		// The context ended while waiting for a slot (manager shutdown).
 		// Nothing was rendered: the caller returns this error as is and
@@ -782,7 +816,7 @@ func renderModulePackage(
 	if errors.As(err, &convErr) {
 		reportRenderDiagnostics(ctx, params.Warnings, params.EventRecorder, pkg, result)
 		status.MarkStalled(pkg, convErr.reason, "%s", convErr)
-		return nil, &phaseFail{FailedStalled, convErr.Error(), StalledRecheckInterval}, nil
+		return nil, &phaseFail{outcome: FailedStalled, errMsg: convErr.Error(), retryAfter: StalledRecheckInterval}, nil
 	}
 	if err != nil {
 		// PlatformNotReady is a blocked-on-dependency state, not a stall: the
@@ -798,7 +832,7 @@ func renderModulePackage(
 			if builtMeanwhile(err, params.AwaitPlatform) {
 				retry = min(interval, BackoffBaseDelay)
 			}
-			return nil, &phaseFail{FailedTransient, err.Error(), retry}, nil
+			return nil, &phaseFail{outcome: FailedTransient, errMsg: err.Error(), retryAfter: retry, err: err}, nil
 		}
 		// A registry fetch failure the library typed (a CUE dependency the
 		// registry did not serve), in the package load or the render build,
@@ -809,17 +843,17 @@ func renderModulePackage(
 		if IsTransientFailure(err) {
 			status.MarkNotReady(pkg, status.ResolutionFailedReason, "%s", err)
 			params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.ResolutionFailedReason, "Render", "%s", err)
-			return nil, &phaseFail{FailedTransient, err.Error(), modulePackageBackoff(pkg)}, nil
+			return nil, &phaseFail{outcome: FailedTransient, errMsg: err.Error(), retryAfter: modulePackageBackoff(pkg)}, nil
 		}
 		reason := renderErrorReason(err)
 		status.MarkStalled(pkg, reason, "%s", err)
 		params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, reason, "Render", "%s", render.EventNote(err))
-		return nil, &phaseFail{FailedStalled, err.Error(), StalledRecheckInterval}, nil
+		return nil, &phaseFail{outcome: FailedStalled, errMsg: err.Error(), retryAfter: StalledRecheckInterval}, nil
 	}
 	if kind != render.KindModuleInstance {
 		msg := fmt.Sprintf("unexpected instance kind %q", kind)
 		status.MarkStalled(pkg, status.UnsupportedKindReason, "%s", msg)
-		return nil, &phaseFail{FailedStalled, msg, StalledRecheckInterval}, nil
+		return nil, &phaseFail{outcome: FailedStalled, errMsg: msg, retryAfter: StalledRecheckInterval}, nil
 	}
 	reportRenderDiagnostics(ctx, params.Warnings, params.EventRecorder, pkg, result)
 	return converted, nil, nil
@@ -846,6 +880,7 @@ func computeModulePackageDigests(converted *convertedRender, digests *status.Dig
 // applyPruneResult captures the outputs of the apply+prune phase.
 type applyPruneResult struct {
 	outcome Outcome
+	applied *apply.ApplyResult
 	entries []releasesv1alpha1.InventoryEntry
 	tasks   []releasesv1alpha1.TaskRecord
 	// healthReader reads as the identity that applied: the impersonated
@@ -928,12 +963,12 @@ func applyAndPruneModulePackage(
 		phases.applyRan, phases.applyFailed = true, true
 		if refusal, ok := errors.AsType[*apply.DiskRefusalError](err); ok {
 			msg := reportDiskRefusal(params.EventRecorder, pkg, refusal, conditionsAtStart)
-			return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}
+			return nil, &phaseFail{outcome: FailedTransient, errMsg: msg, retryAfter: modulePackageBackoff(pkg)}
 		}
 		reason, msg := applyFailure(err)
 		params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, reason, "Apply", "%s", msg)
 		status.MarkNotReady(pkg, reason, "%s", msg)
-		return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}
+		return nil, &phaseFail{outcome: FailedTransient, errMsg: msg, retryAfter: modulePackageBackoff(pkg)}
 	}
 
 	if err == nil {
@@ -952,7 +987,7 @@ func applyAndPruneModulePackage(
 			params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, reason, "Apply", "%s", msg)
 		}
 		status.MarkNotReady(pkg, reason, "%s", msg)
-		return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}
+		return nil, &phaseFail{outcome: FailedTransient, errMsg: msg, retryAfter: modulePackageBackoff(pkg)}
 	}
 
 	// Apply.
@@ -966,7 +1001,7 @@ func applyAndPruneModulePackage(
 		reason, msg := applyFailure(err)
 		params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, reason, "Apply", "%s", msg)
 		status.MarkNotReady(pkg, reason, "%s", msg)
-		return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}
+		return nil, &phaseFail{outcome: FailedTransient, errMsg: msg, retryAfter: modulePackageBackoff(pkg)}
 	}
 	params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeNormal, status.AppliedReason, "Apply", "%s", appliedNote(applyResult))
 	log.Info("Applied resources",
@@ -993,7 +1028,7 @@ func applyAndPruneModulePackage(
 				&pkg.Status.Inventory, previousEntries, identities.Prune)
 			params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.PruneFailedReason, "Prune", "%s", pruneErr)
 			status.MarkNotReady(pkg, status.PruneFailedReason, "%s", pruneErr)
-			return nil, &phaseFail{FailedTransient, pruneErr.Error(), modulePackageBackoff(pkg)}
+			return nil, &phaseFail{outcome: FailedTransient, errMsg: pruneErr.Error(), retryAfter: modulePackageBackoff(pkg)}
 		}
 		if pruneResult.Deleted > 0 {
 			params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeNormal, status.PrunedReason, "Prune",
@@ -1005,7 +1040,7 @@ func applyAndPruneModulePackage(
 	}
 
 	return &applyPruneResult{
-		outcome: outcome, entries: written, healthReader: reader,
+		outcome: outcome, applied: applyResult, entries: written, healthReader: reader,
 		tasks: recordTasks(pkg.Status.Tasks, converted.tasks,
 			slices.Concat(judgedObjects(guard.letGo), guarded.unrecorded)),
 	}, nil
@@ -1036,6 +1071,24 @@ type packageApply struct {
 	// unrecorded are the missing Jobs without a task record, a part of
 	// expired: they stay without one, so that no later reconcile starts them.
 	unrecorded []*unstructured.Unstructured
+
+	// compared says that an undo or a report compared the objects. Then
+	// restorable are the missing objects that it creates again now, and
+	// finished the missing Jobs that had completed.
+	compared             bool
+	restorable, finished []*unstructured.Unstructured
+}
+
+// comparePackage looks for edits in a reconcile with unchanged digests. Without
+// Undo and Report a package is not compared, and has no condition Drifted.
+func (a *packageApply) comparePackage(ctx context.Context, undo *undoRun, digestsUnchanged bool) {
+	switch {
+	case !undo.on:
+		status.ClearDrifted(undo.app.object())
+	case digestsUnchanged:
+		_, _, _ = undo.detectDrift(ctx, true, a.rm, nil, nil, a.guard.allowed)
+		a.compared, a.restorable, a.finished = true, undo.restored, undo.finished
+	}
 }
 
 // writesNothing reports whether a reconcile with digestsUnchanged is a NoOp:
@@ -1061,11 +1114,16 @@ func (a *packageApply) planRestore(
 		return known || !isTask(o)
 	})
 	a.expired = slices.Concat(withoutObjects(apply.Expired(a.guard.missing), a.unrecorded), a.unrecorded)
+	a.expired = append(a.expired, withoutObjects(a.finished, a.expired)...)
 	if a.guard.changesInventory() {
 		a.guard.allowed = withoutObjects(a.guard.allowed, a.expired)
 		return
 	}
-	if missing := apply.Restorable(withoutObjects(a.guard.missing, a.unrecorded)); len(missing) > 0 {
+	missing := apply.Restorable(withoutObjects(a.guard.missing, a.unrecorded))
+	if a.compared {
+		missing = withoutObjects(a.restorable, a.unrecorded)
+	}
+	if len(missing) > 0 {
 		logf.FromContext(ctx).Info("Restoring missing resources", "missing", len(missing))
 		a.restore = missing
 	}
@@ -1098,7 +1156,7 @@ func guardModulePackageApply(
 	applyRM, applyClient, impErr := buildModulePackageApplyClient(ctx, params, pkg)
 	if impErr != nil {
 		status.MarkStalled(pkg, status.ImpersonationFailedReason, "%s", impErr)
-		return nil, &phaseFail{FailedStalled, impErr.Error(), StalledRecheckInterval}
+		return nil, &phaseFail{outcome: FailedStalled, errMsg: impErr.Error(), retryAfter: StalledRecheckInterval}
 	}
 	sa, _ := resolveEffectiveSA(pkg.Spec.ServiceAccountName, params.DefaultServiceAccount)
 	guard := guardApply(ctx, nil, appliedReader(sa, applyClient, params.APIReader, params.Client),
@@ -1111,10 +1169,10 @@ func guardModulePackageApply(
 		params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeWarning, status.ApplyFailedReason, "Apply", "%s", guard.err)
 		if sa != "" && isForbidden(guard.err) {
 			status.MarkStalled(pkg, status.ImpersonationFailedReason, "%s", guard.err)
-			return nil, &phaseFail{FailedStalled, guard.err.Error(), StalledRecheckInterval}
+			return nil, &phaseFail{outcome: FailedStalled, errMsg: guard.err.Error(), retryAfter: StalledRecheckInterval}
 		}
 		status.MarkNotReady(pkg, status.ApplyFailedReason, "%s", guard.err)
-		return nil, &phaseFail{FailedTransient, guard.err.Error(), modulePackageBackoff(pkg)}
+		return nil, &phaseFail{outcome: FailedTransient, errMsg: guard.err.Error(), retryAfter: modulePackageBackoff(pkg)}
 	}
 	// A package that applies on matching digests (it takes an object in, or
 	// lets an inventoried one go) applies the rendered set: it has no restore
@@ -1125,7 +1183,7 @@ func guardModulePackageApply(
 	if refusing := refusedToWrite(guard.refused, writesNothing); len(refusing) > 0 {
 		phases.applyRan, phases.applyFailed = true, true
 		msg := refuseApply(ctx, params.Client, params.EventRecorder, pkg, refusing)
-		return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}
+		return nil, &phaseFail{outcome: FailedTransient, errMsg: msg, retryAfter: modulePackageBackoff(pkg)}
 	}
 	return &packageApply{rm: applyRM, client: applyClient, guard: guard}, nil
 }

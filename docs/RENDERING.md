@@ -319,8 +319,8 @@ detection that succeeds replaces `Unknown` with its verdict.
 
 ### An edit is undone
 
-With `spec.rollout.driftCorrection: Undo` a ModuleInstance puts a changed value
-back within seconds (ADR-023). The controller watches the metadata of the
+With `spec.rollout.driftCorrection: Undo` the controller puts a changed value of
+a ModuleInstance or a ModulePackage back within seconds (ADR-023). The controller watches the metadata of the
 objects, as the identity that applies them, and needs `list` and `watch` for
 it. Without these rights the edit goes back with the periodic comparison.
 
@@ -332,7 +332,7 @@ in memory. No render runs, and `status.history`, `lastAttempted*` and
 | Situation | What happens |
 | --- | --- |
 | An object was edited | That object is compared and put back |
-| `--instance-reconcile-interval` passed | Every object is compared, without a render |
+| The interval of the app passed ("How often the whole app is looked at") | Every object is compared, without a render |
 | `--drift-render-interval` passed too | The reconcile renders, and compares every object |
 | `kubectl` added a label, a variable, a container or another field | It is removed, and the event says "added by" |
 | Another program added something | It stays |
@@ -376,7 +376,16 @@ apply of a new version, with `opmodel.dev/reconcile-requested-at`, when the
 rendered values held for one hour, and when the controller starts. A render that
 only `--drift-render-interval` asked for changes nothing.
 
-A ModulePackage has the field and does not act on `Report` or `Undo`.
+#### What is different for a package
+
+- Without `Report` or `Undo` a ModulePackage is not compared, and has no
+  condition `Drifted`.
+- The source is resolved before an edit is looked at. When it serves another
+  artifact than the last render came from, that one is rendered and applied, and
+  no old value is written. An edit fetches nothing.
+- While the source or a package in `spec.dependsOn` is not `Ready`, no edit goes
+  back. That happens when the wait ends.
+- A reconcile that renders still fails when an object cannot be read.
 
 #### Edits that are only reported
 
@@ -396,11 +405,15 @@ With `Report` and `Undo`, `Drifted` always gives an answer:
 | `False`, `WatchForbidden` | The same, but the identity may not `list` or `watch` a kind of the app. Its edits are found when the whole app is compared. The message names the right. It goes on by itself when the right is given. When a right is taken away, the open watch goes on for up to 10 minutes, and the reason comes after that |
 | `True` | Something differs. A missing right stands at the end of the message |
 
+While a new version fails (`Ready` is `False`), nothing is compared, no edit goes
+back, and `Drifted` stays as the last comparison left it.
+
 #### How often the whole app is looked at
 
 `spec.interval` of a ModuleInstance takes the place of
 `--instance-reconcile-interval` for that instance, also when the flag is `0`. Up
-to 10 percent are added at random.
+to 10 percent are added at random. A ModulePackage is looked at every
+`spec.interval`, 5 minutes unless set.
 
 ### A field that is left alone
 
