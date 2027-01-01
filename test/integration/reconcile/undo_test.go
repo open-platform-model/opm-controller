@@ -250,6 +250,8 @@ type controllerSettings struct {
 	reconcile, render time.Duration
 	// own is no flag but spec.interval of the instance.
 	own time.Duration
+	// workers is how many packages are reconciled at once. Zero is one.
+	workers int
 }
 
 func startControllerWith(
@@ -455,12 +457,7 @@ func (s *undoSubject) reconcileNow(request string) {
 // requeue that could stand in for the watch.
 func (s *undoSubject) rolledOut(name string) {
 	GinkgoHelper()
-	live := deploymentNamed(name)
-	n := *live.Spec.Replicas
-	live.Status = appsv1.DeploymentStatus{
-		ObservedGeneration: live.Generation, Replicas: n, UpdatedReplicas: n, ReadyReplicas: n, AvailableReplicas: n,
-	}
-	Expect(k8sClient.Status().Update(ctx, live)).To(Succeed())
+	available(name)
 	Eventually(func(g Gomega) bool {
 		return apimeta.IsStatusConditionTrue(s.app(g).GetConditions(), status.HealthyCondition)
 	}, undoSettles, undoPoll).Should(BeTrue())
@@ -871,8 +868,9 @@ var _ = Describe("Undoing a changed value (manager-driven)", func() {
 			letGo(s, func() {
 				s.change(func(mi *releasesv1alpha1.ModuleInstance) { mi.Spec.Suspend = true })
 			})
-			Expect(apimeta.FindStatusCondition(s.instance(Default).Status.Conditions, status.DriftedCondition)).
-				To(BeNil(), "nobody compares, so nobody can say that it is in sync")
+			Eventually(func(g Gomega) *metav1.Condition {
+				return apimeta.FindStatusCondition(s.instance(g).Status.Conditions, status.DriftedCondition)
+			}, undoSettles, undoPoll).Should(BeNil(), "nobody compares, so nobody can say that it is in sync")
 
 			editKey(kubectlEdit, name, "one")
 			expectStays(name)

@@ -7,7 +7,6 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	fluxmeta "github.com/fluxcd/pkg/apis/meta"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
@@ -404,7 +403,7 @@ var _ = Describe("Hand edits of a ModulePackage (manager-driven)", func() {
 			createUndoPackage(settle, other, "", nil, configMapOf(other))
 			serve(other, other)
 			s := undoPackageWith(settle, name, undo, func(pkg *releasesv1alpha1.ModulePackage) {
-				pkg.Spec.DependsOn = []fluxmeta.NamespacedObjectReference{{Name: other}}
+				pkg.Spec.DependsOn = []releasesv1alpha1.DependencyReference{{Name: other}}
 			}, func(version string) ([]*kernel.Compiled, error) {
 				if version == other {
 					return []*kernel.Compiled{settingsOf(identityB, other)}, nil

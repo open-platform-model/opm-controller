@@ -136,7 +136,7 @@ var _ = Describe("ModulePackage Controller", func() {
 		}
 	}
 
-	createModulePackage := func(ctx context.Context, name, path string, suspend bool, dependsOn []fluxmeta.NamespacedObjectReference) *releasesv1alpha1.ModulePackage {
+	createModulePackage := func(ctx context.Context, name, path string, suspend bool, dependsOn []releasesv1alpha1.DependencyReference) *releasesv1alpha1.ModulePackage {
 		rel := &releasesv1alpha1.ModulePackage{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
 			Spec: releasesv1alpha1.ModulePackageSpec{
