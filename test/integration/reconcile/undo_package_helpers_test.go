@@ -120,12 +120,17 @@ type versionFetcher struct {
 	calls   int
 	refused string // the version whose download fails
 	failed  int
+	fetched map[string]int // the downloads of each version
 }
 
 func (f *versionFetcher) Fetch(_ context.Context, _, digest, dir string, _ opmsource.FetchOptions) error {
 	version := strings.TrimPrefix(digest, "sha256:")
 	f.mu.Lock()
 	f.calls++
+	if f.fetched == nil {
+		f.fetched = map[string]int{}
+	}
+	f.fetched[version]++
 	refuse := version == f.refused
 	if refuse {
 		f.failed++
@@ -148,6 +153,13 @@ func (f *versionFetcher) count() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.calls
+}
+
+// of is how often the version was downloaded.
+func (f *versionFetcher) of(version string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.fetched[version]
 }
 
 // failures is how often the download that is refused was tried.
@@ -189,6 +201,7 @@ func (p *controllerProcess) packages(mgr ctrl.Manager, restConfig *rest.Config, 
 		LibraryVersion:      "v1.0.0-test.library",
 		DriftRenderInterval: cmp.Or(settings.render, 30*time.Minute),
 		DriftLimits:         settings.limits,
+		Workers:             settings.workers,
 	}).SetupWithManager(mgr)
 }
 
