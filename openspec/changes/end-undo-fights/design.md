@@ -24,12 +24,12 @@ A deletion counts as a field of its own. An object that was given in for is not 
 
 **Decision**: the pause counts from the last undo: 10 seconds after the first, doubled after each further one, at most `--drift-max-pause`.
 
-The first comparison after an undo that finds the object different again ends the time in which the value held. When that was an hour or longer, the counts are forgotten. Until the pause is over, further edits of the object are remembered and wake nobody, so a program that writes each second costs one comparison for each pause.
+The first comparison after an undo that finds the object different again ends the time in which the value held. When that was an hour or longer, the counts are forgotten. Until the pause is over, further edits of the object are remembered and wake nobody, so a program that writes each second costs one comparison for each pause. Another field that is edited during the pause goes back with the end of it.
 
 ### Objects that cannot be compared or written
 
-**Decision**: their pauses double from 5 seconds to 5 minutes, as those of a failed apply, at most `--drift-max-pause`. They are never given up.
-**Rationale**: a policy or a missing right is repaired by a person, and then the undo has to come without a further step.
+**Decision**: each failure in a row counts as a try, with the same pauses and the same end.
+**Rationale**: a refusal that stays is a fight with a policy or a missing right. Whoever repairs that asks for a reconcile, or waits for the next try.
 
 ### A new beginning
 

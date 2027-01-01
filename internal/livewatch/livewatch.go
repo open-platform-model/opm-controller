@@ -72,6 +72,8 @@ type app struct {
 	client   metadata.Interface
 	watches  map[place]*openWatch
 	edited   map[Object]struct{}
+	// hushed are the objects whose edits are remembered and wake nobody.
+	hushed map[Object]struct{}
 	// quiet says that an edit is remembered and wakes nobody. An app is quiet
 	// until Arm.
 	quiet bool
@@ -293,7 +295,7 @@ func (w *Watcher) report(name App, a *app, obj Object) {
 	}
 	a.edited[obj] = struct{}{}
 	wake := w.wake
-	if a.quiet {
+	if _, hushed := a.hushed[obj]; hushed || a.quiet {
 		wake = nil
 	}
 	w.mu.Unlock()
@@ -318,18 +320,26 @@ func (w *Watcher) Edited(name App) map[Object]struct{} {
 	return edited
 }
 
-// Remind counts objects of name as edited again, and wakes nobody.
-func (w *Watcher) Remind(name App, objects ...Object) {
+// Hush lets edits of objects, and of no other object of name, wake nobody.
+func (w *Watcher) Hush(name App, objects map[Object]struct{}) {
 	if w == nil {
 		return
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if a := w.apps[name]; a != nil {
-		for _, obj := range objects {
-			a.edited[obj] = struct{}{}
+		a.hushed = objects
+	}
+}
+
+// wakes reports whether an edit is remembered that may wake the app.
+func (a *app) wakes() bool {
+	for obj := range a.edited {
+		if _, hushed := a.hushed[obj]; !hushed {
+			return true
 		}
 	}
+	return false
 }
 
 // Arm lets edits of the objects of name wake it, also those from before.
@@ -340,7 +350,7 @@ func (w *Watcher) Arm(name App) {
 	w.mu.Lock()
 	wake := w.wake
 	a := w.apps[name]
-	if a == nil || len(a.edited) == 0 {
+	if a == nil || !a.wakes() {
 		wake = nil
 	}
 	if a != nil {

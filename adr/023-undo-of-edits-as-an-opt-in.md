@@ -40,6 +40,6 @@ A shorter interval was not chosen because it costs a dry run for every object ea
 
 **Security:** No new right of the controller. A ServiceAccount that applies an instance needs `list` and `watch` on the kinds of the module for an undo within seconds. Without them the instance stays Ready, and an edit goes back with the periodic comparison. Messages and events name fields and programs, never values.
 
-**Trade-off:** A program that sets its own value again after each undo makes the controller answer each time. That is accepted here only because the setting is an opt-in.
+**Trade-off:** A program that sets its own value again after each undo starts a fight that the controller cannot win. So the pauses between two undos double from 10 seconds to one hour, and after 20 undos the controller gives in and reports the program. The count stays in the memory of the process: a write for each try would cost more than a new beginning after a restart.
 
 Related: [012-drift-detection-only.md](012-drift-detection-only.md), [019-fixed-requeue-interval-for-module-instances.md](019-fixed-requeue-interval-for-module-instances.md), [../docs/RENDERING.md](../docs/RENDERING.md)

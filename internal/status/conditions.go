@@ -449,12 +449,27 @@ const driftMaxNames = 5
 // the first driftMaxNames of them, and counts the rest.
 // Drift is informational only — does not affect Ready condition.
 func MarkDrifted(obj conditions.Setter, names []string) {
+	conditions.MarkTrue(obj, DriftedCondition, DriftDetectedReason,
+		"%s", bounded("%d resource(s) drifted from desired state: %s", len(names), listedNames(names)))
+}
+
+// MarkDriftGivenUp sets Drifted=True with the reason DriftUndoGivenUp: the
+// objects of over are not put back any more. others differ too.
+func MarkDriftGivenUp(obj conditions.Setter, over, others []string) {
+	message := fmt.Sprintf("gave up putting %d object(s) back: %s", len(over), listedNames(over))
+	if len(others) > 0 {
+		message += fmt.Sprintf("; %d more differ(s): %s", len(others), listedNames(others))
+	}
+	conditions.MarkTrue(obj, DriftedCondition, DriftUndoGivenUpReason, "%s", bounded("%s", message))
+}
+
+// listedNames joins the first driftMaxNames of names and counts the rest.
+func listedNames(names []string) string {
 	listed := strings.Join(names[:min(len(names), driftMaxNames)], ", ")
 	if more := len(names) - driftMaxNames; more > 0 {
 		listed += fmt.Sprintf(" and %d more", more)
 	}
-	conditions.MarkTrue(obj, DriftedCondition, DriftDetectedReason,
-		"%s", bounded("%d resource(s) drifted from desired state: %s", len(names), listed))
+	return listed
 }
 
 // MarkDriftUnknown sets Drifted=Unknown: drift detection could not give a

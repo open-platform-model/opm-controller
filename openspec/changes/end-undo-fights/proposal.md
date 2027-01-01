@@ -10,7 +10,7 @@ With `Undo` on a ModuleInstance:
 - After 20 undos the controller gives in for that object. `Drifted` is `True` with the new reason `DriftUndoGivenUp`, and one Warning event names the object, the field, the program and the number of tries. The other objects are looked after as before.
 - It begins anew with a new version, when somebody sets `opmodel.dev/reconcile-requested-at`, and when the value has held for one hour.
 - An object that is deleted again and again is counted in the same way.
-- An object that cannot be compared or written is tried again after growing pauses too, up to 5 minutes, and without an end.
+- An undo that the API server refuses counts as a try, with the same pauses and the same end.
 - Two new flags of the controller: `--drift-max-tries` (default 20) and `--drift-max-pause` (default 1h).
 
 Not covered: a ModulePackage.
