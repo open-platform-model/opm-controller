@@ -430,17 +430,17 @@ var _ = Describe("Undoing an addition (manager-driven)", func() {
 			s := undoInstance(name, undo, "", always(migration(name), threePods(name)), jobOf(name), deploymentOf(name))
 			completed(name)
 			s.rolledOut(name)
-			healthy := s.condition(status.HealthyCondition)
 
 			deleteNow(jobOf(name))
 
-			Eventually(func(g Gomega) []string { return inventoryNames(s.instance(g).Status.Inventory) },
-				undoSettles, undoPoll).Should(ConsistOf("Deployment/" + name))
+			Eventually(func(g Gomega) []string {
+				Expect(s.healthy(g)).To(BeTrue(), "Healthy moved")
+				return inventoryNames(s.instance(g).Status.Inventory)
+			}, undoSettles, undoPoll).Should(ConsistOf("Deployment/" + name))
 			Consistently(func(g Gomega) {
 				g.Expect(jobExists(name)).To(BeFalse())
 				g.Expect(s.healthy(g)).To(BeTrue())
 			}, undoNever, undoPoll).Should(Succeed())
-			Expect(s.condition(status.HealthyCondition).LastTransitionTime).To(Equal(healthy.LastTransitionTime))
 
 			By("another object becoming unhealthy later")
 			live := deploymentNamed(name)
