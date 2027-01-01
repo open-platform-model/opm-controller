@@ -358,8 +358,8 @@ func judgeBeforeApply(
 
 // dryRun sends obj as the server-side apply the real one would be.
 func dryRun(ctx context.Context, c client.Client, obj *unstructured.Unstructured) error {
-	return c.Patch(ctx, obj.DeepCopy(), client.Apply, //nolint:staticcheck // the apply Flux sends
-		client.FieldOwner(controllerFieldManager), client.ForceOwnership, client.DryRunAll)
+	_, err := dryRunOf(ctx, c, obj)
+	return err
 }
 
 // judgeNewJob asks, before the old Job is deleted, whether the cluster would

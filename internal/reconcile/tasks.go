@@ -23,9 +23,11 @@ import (
 // the cli computes in the same way. Labels and annotations of the Job stay
 // out, so a new module version alone changes nothing.
 
+const jobKind = "Job"
+
 func isTask(obj *unstructured.Unstructured) bool {
 	gvk := obj.GroupVersionKind()
-	return gvk.Group == "batch" && gvk.Version == "v1" && gvk.Kind == "Job"
+	return gvk.Group == "batch" && gvk.Version == "v1" && gvk.Kind == jobKind
 }
 
 // taskRecordOf returns the record of one rendered Job from its JSON, keeping

@@ -202,7 +202,7 @@ func readEntry(ctx context.Context, r client.Reader, e releasesv1alpha1.Inventor
 
 // isJobEntry reports whether e records a batch Job.
 func isJobEntry(e releasesv1alpha1.InventoryEntry) bool {
-	return e.Group == "batch" && e.Kind == "Job"
+	return e.Group == "batch" && e.Kind == jobKind
 }
 
 // describeEntry names an entry as "Kind namespace/name", or "Kind name" for a

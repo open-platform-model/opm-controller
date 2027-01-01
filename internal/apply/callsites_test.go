@@ -304,16 +304,15 @@ func TestWriteCallSitesAreClosed(t *testing.T) {
 	allowed := map[string]int{
 		// The staged apply of an apply list.
 		"internal/apply/apply.go": 1,
-		// The dry run that tells the fields of a drifted object: it changes
-		// nothing.
+		// The dry run before the first write, which also tells the fields of
+		// a drifted object: it changes nothing.
 		"internal/apply/fields.go": 1,
 		// The dry run of the claim check: it changes nothing.
 		"internal/apply/claims.go": 1,
 		// The dry run of the taken-in check: it changes nothing.
 		"internal/apply/takein.go": 1,
-		// The dry run before the first write, and the two writes an apply
-		// cannot do: removing Secret keys and keeping a replica count.
-		"internal/apply/transitions.go": 3,
+		// The two writes an apply cannot do: removing Secret keys and keeping a replica count.
+		"internal/apply/transitions.go": 2,
 		// The takeover of a list entry in the way: it changes who owns the
 		// entry and no value, behind the apply verdict.
 		"internal/apply/takeback.go": 1,

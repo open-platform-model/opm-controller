@@ -19,10 +19,16 @@ import (
 // maxNamedFields is the most fields that a message names of one object.
 const maxNamedFields = 5
 
+// statusSubresource is the subresource of what writes only a status.
+const statusSubresource = "status"
+
 // String is the field and who changed it, without a value.
 func (f ChangedField) String() string {
 	if f.Manager == "" {
 		return f.Field
+	}
+	if f.Added {
+		return f.Field + " added by " + f.Manager
 	}
 	return f.Field + " changed by " + f.Manager
 }
@@ -48,27 +54,45 @@ func readLive(ctx context.Context, reader client.Reader, obj *unstructured.Unstr
 	return live, reader.Get(ctx, client.ObjectKeyFromObject(obj), live)
 }
 
+// dryRunOf returns obj as an apply would leave it in the cluster.
+func dryRunOf(ctx context.Context, c client.Client, obj *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+	applied := obj.DeepCopy()
+	return applied, c.Patch(ctx, applied, client.Apply, //nolint:staticcheck // the apply Flux sends
+		client.FieldOwner(controllerFieldManager), client.ForceOwnership, client.DryRunAll)
+}
+
 // changedFields returns the live copy of obj and the fields in which an apply
-// of obj would change it.
-func changedFields(ctx context.Context, c client.Client, obj *unstructured.Unstructured) (*unstructured.Unstructured, []ChangedField, error) {
+// of obj would change it, and with additions also what kubectl added to it.
+func changedFields(
+	ctx context.Context, c client.Client, obj *unstructured.Unstructured, withAdditions bool,
+) (*unstructured.Unstructured, []ChangedField, error) {
 	live, err := readLive(ctx, c, obj)
 	if err != nil {
 		return nil, nil, err
 	}
-	applied := obj.DeepCopy()
-	if err := c.Patch(ctx, applied, client.Apply, //nolint:staticcheck // the apply Flux sends
-		client.FieldOwner(controllerFieldManager), client.ForceOwnership, client.DryRunAll); err != nil {
+	applied, err := dryRunOf(ctx, c, obj)
+	if err != nil {
 		return live, nil, err
 	}
 	fields, err := differingFields(live, applied)
-	return live, fields, err
+	if err != nil || !withAdditions {
+		return live, fields, err
+	}
+	rendered, err := renderedIn(applied)
+	if err != nil {
+		return live, fields, err
+	}
+	added, err := additionsTo(live, rendered)
+	return live, append(fields, added.fields...), err
 }
 
 // differingFields compares live with applied, the object as an apply would
 // leave it, in the fields that the controller owns then. A list entry that
-// live does not have at all is one field.
+// live does not have at all is one field, and so is one that only live has: the
+// controller holds it and the render does not set it, as after a takeover
+// whose apply did not come (takeAdditions).
 func differingFields(live, applied *unstructured.Unstructured) ([]ChangedField, error) {
-	owned, err := ownedByController(applied)
+	owned, err := renderedIn(applied)
 	if err != nil {
 		return nil, err
 	}
@@ -100,17 +124,61 @@ func differingFields(live, applied *unstructured.Unstructured) ([]ChangedField, 
 			fields = append(fields, ChangedField{Field: text, Manager: holders.of(path)})
 		}
 	})
+	held, err := ownedByController(live)
+	if err != nil {
+		return nil, err
+	}
+	held.Difference(owned).Leaves().Iterate(func(path fieldpath.Path) {
+		if _, found := valueAt(live.Object, path); found < len(path) {
+			return
+		}
+		_, kept := valueAt(applied.Object, path)
+		if kept == len(path) {
+			return
+		}
+		at := path
+		if path[kept].FieldName == nil {
+			at = path[:kept+1]
+		}
+		if text := at.String(); !seen[text] {
+			seen[text] = true
+			fields = append(fields, ChangedField{Field: text, Added: true})
+		}
+	})
 	return fields, nil
 }
 
 // ownedByController returns the fields that the controller applied on obj.
 func ownedByController(obj *unstructured.Unstructured) (*fieldpath.Set, error) {
 	for _, m := range obj.GetManagedFields() {
-		if m.Manager == controllerFieldManager && m.Operation == metav1.ManagedFieldsOperationApply && m.Subresource == "" {
+		if appliedByController(m) {
 			return fieldsOf(m)
 		}
 	}
 	return fieldpath.NewSet(), nil
+}
+
+// renderedIn returns the fields that the render sets in applied, the object as
+// an apply of it would leave it. The API server writes each key of stringData
+// into data and records no owner there.
+func renderedIn(applied *unstructured.Unstructured) (*fieldpath.Set, error) {
+	set, err := ownedByController(applied)
+	if err != nil {
+		return nil, err
+	}
+	text, _ := set.Children.Get(fieldpath.FieldNameElement("stringData"))
+	if gvk := applied.GroupVersionKind(); text == nil || gvk.Group != "" || gvk.Kind != "Secret" {
+		return set, nil
+	}
+	set = set.Copy()
+	text.Iterate(func(key fieldpath.Path) {
+		set.Insert(append(fieldpath.MakePathOrDie("data"), key...))
+	})
+	return set, nil
+}
+
+func appliedByController(m metav1.ManagedFieldsEntry) bool {
+	return m.Manager == controllerFieldManager && m.Operation == metav1.ManagedFieldsOperationApply && m.Subresource == ""
 }
 
 func fieldsOf(m metav1.ManagedFieldsEntry) (*fieldpath.Set, error) {
@@ -136,7 +204,7 @@ type holders []holder
 func holdersOf(live *unstructured.Unstructured) (holders, error) {
 	var out holders
 	for _, m := range live.GetManagedFields() {
-		if m.Subresource == "status" ||
+		if m.Subresource == statusSubresource ||
 			(m.Manager == controllerFieldManager && m.Operation == metav1.ManagedFieldsOperationApply) {
 			continue
 		}

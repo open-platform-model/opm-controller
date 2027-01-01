@@ -14,7 +14,7 @@
 
 **Decision**: from the managed fields of the live object: what an entry of `kubectl` or `kubectl-*` holds, without what the controller holds and without what any other program holds. A list entry in which another program holds a field stays as a whole.
 **Rationale**: a program such as a service mesh adds fields on purpose, and removing them starts a fight. `kubectl` is a person. The managed fields are the only record of who wrote.
-**Exceptions**: the mark of a restart, annotations beginning with `opmodel.dev/`, `spec.replicas` where the render has none, and a PersistentVolumeClaim as a whole, because Kubernetes refuses most changes there.
+**Exceptions**: the mark of a restart, annotations beginning with `opmodel.dev/`, `spec.replicas` where the render has none, a PersistentVolumeClaim as a whole, because Kubernetes refuses most changes there, and finalizers and owner references, because they say how an object is deleted and are no value of the module.
 
 ### How an addition goes away
 

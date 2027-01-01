@@ -104,69 +104,109 @@ type DriftResult struct {
 // verdict against an object it never saw; the guard's read is what fails for
 // such an identity, before DetectDrift is called.
 //
+// A PersistentVolumeClaim that was made larger is compared with its live size
+// (keepGrownClaim).
+//
 // Returns an error only when the dry-run API call itself fails for another
-// reason.
+// reason. The result then holds what was found in the other objects.
 // Drift detection results are not errors — drift is an expected operational signal.
 func DetectDrift(
 	ctx context.Context,
 	rm *fluxssa.ResourceManager,
 	resources []*unstructured.Unstructured,
 ) (*DriftResult, error) {
-	log := logf.FromContext(ctx)
-	result := &DriftResult{}
-	opts := fluxssa.DefaultDiffOptions()
-
-	for _, resource := range resources {
-		entry, _, _, err := rm.Diff(ctx, resource, opts)
-		// A Job whose live copy cannot take the render is left to the apply,
-		// which leaves it, replaces it or refuses it (Preflight). It must
-		// not end the check of every other object.
-		if err != nil && isJob(resource) && strings.Contains(err.Error(), "field is immutable") {
-			result.Unchangeable = append(result.Unchangeable, resource)
-			continue
-		}
-		if live, held := heldByAnother(ctx, rm.Client(), resource, err); len(held) > 0 {
-			result.Resources = append(result.Resources, driftedResource(live, changedOf(held)))
-			log.V(1).Info("Drift detected, the dry run was refused for a list entry of another program", "kind",
-				resource.GetKind(), "namespace", resource.GetNamespace(), "name", resource.GetName(), "refusal", err.Error())
-			continue
-		}
-		if err != nil {
-			return nil, fmt.Errorf("dry-run diff for %s/%s %s: %w",
-				resource.GetNamespace(), resource.GetName(), resource.GetKind(), err)
-		}
-
-		if entry.Action == fluxssa.CreatedAction {
-			result.Missing = append(result.Missing, resource)
-			continue
-		}
-
-		if entry.Action == fluxssa.ConfiguredAction {
-			live, fields, err := changedFields(ctx, rm.Client(), resource)
-			if err != nil {
-				log.V(1).Info("Could not tell the fields that differ",
-					"kind", resource.GetKind(), "namespace", resource.GetNamespace(), "name", resource.GetName(), "reason", err.Error())
-			}
-			if live == nil {
-				live = resource
-			}
-			result.Resources = append(result.Resources, driftedResource(live, fields))
-			log.V(1).Info("Drift detected",
-				"kind", resource.GetKind(), "namespace", resource.GetNamespace(), "name", resource.GetName())
-		}
-	}
-
-	result.Drifted = len(result.Resources) > 0
-	return result, nil
+	return detect(ctx, rm, resources, false)
 }
 
-// DetectEdits is DetectDrift that also finds what kubectl added.
+// DetectEdits is DetectDrift that also finds what kubectl added (additionsTo).
 func DetectEdits(
 	ctx context.Context,
 	rm *fluxssa.ResourceManager,
 	resources []*unstructured.Unstructured,
 ) (*DriftResult, error) {
-	return DetectDrift(ctx, rm, resources)
+	return detect(ctx, rm, resources, true)
+}
+
+func detect(
+	ctx context.Context, rm *fluxssa.ResourceManager, resources []*unstructured.Unstructured, withAdditions bool,
+) (*DriftResult, error) {
+	result := &DriftResult{}
+	var first error
+	failed := 0
+	for _, resource := range resources {
+		err := result.compare(ctx, rm, resource, withAdditions)
+		if err == nil {
+			continue
+		}
+		failed++
+		if first == nil {
+			first = err
+		}
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	result.Drifted = len(result.Resources) > 0
+	if failed > 1 {
+		first = fmt.Errorf("%w (and %d more object(s))", first, failed-1)
+	}
+	return result, first
+}
+
+// compare adds what it finds out about one resource.
+func (r *DriftResult) compare(
+	ctx context.Context, rm *fluxssa.ResourceManager, resource *unstructured.Unstructured, withAdditions bool,
+) error {
+	log := logf.FromContext(ctx).WithValues(
+		"kind", resource.GetKind(), "namespace", resource.GetNamespace(), "name", resource.GetName())
+	asked := keepGrownClaim(ctx, rm.Client(), resource)
+	entry, _, _, err := rm.Diff(ctx, asked, fluxssa.DefaultDiffOptions())
+	// A Job whose live copy cannot take the render is left to the apply,
+	// which leaves it, replaces it or refuses it (Preflight). It must
+	// not end the check of every other object.
+	if err != nil && isJob(resource) && strings.Contains(err.Error(), "field is immutable") {
+		r.Unchangeable = append(r.Unchangeable, resource)
+		return nil
+	}
+	if live, held := heldByAnother(ctx, rm.Client(), resource, err); len(held) > 0 {
+		r.Resources = append(r.Resources, driftedResource(live, changedOf(held)))
+		log.V(1).Info("Drift detected, the dry run was refused for a list entry of another program", "refusal", err.Error())
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("dry-run diff for %s/%s %s: %w",
+			resource.GetNamespace(), resource.GetName(), resource.GetKind(), err)
+	}
+
+	switch entry.Action {
+	case fluxssa.CreatedAction:
+		r.Missing = append(r.Missing, resource)
+	case fluxssa.ConfiguredAction:
+		live, fields, err := changedFields(ctx, rm.Client(), asked, withAdditions)
+		if err != nil {
+			log.V(1).Info("Could not tell the fields that differ", "reason", err.Error())
+		}
+		if live == nil {
+			live = resource
+		}
+		r.Resources = append(r.Resources, driftedResource(live, fields))
+		log.V(1).Info("Drift detected")
+	default:
+		if !withAdditions {
+			return nil
+		}
+		// The diff compares only what the render sets.
+		live, fields, err := onlyAdditions(ctx, rm.Client(), asked)
+		if err != nil {
+			return fmt.Errorf("looking for additions to %s/%s %s: %w",
+				resource.GetNamespace(), resource.GetName(), resource.GetKind(), err)
+		}
+		if len(fields) > 0 {
+			r.Resources = append(r.Resources, driftedResource(live, fields))
+			log.V(1).Info("Additions detected")
+		}
+	}
+	return nil
 }
 
 func driftedResource(obj *unstructured.Unstructured, fields []ChangedField) DriftedResource {

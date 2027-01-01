@@ -689,7 +689,7 @@ func ReconcileModuleInstance(
 	digestsUnchanged := isNoOp
 	// With unchanged digests every missing Job with a TTL has finished. An
 	// apply asks the record of each one (spentTasks).
-	expired := finishedJobs(isNoOp, missing, guard.missing, converted, &mi)
+	expired := append(finishedJobs(isNoOp, missing, guard.missing, converted, &mi), undo.finished...)
 	applyList, isNoOp, restoring := planRestore(ctx, isNoOp, guard.updatesManagedBy(phases.driftFailed), missing, guard.takenIn, applyList)
 
 	// A refusal of the verdict refuses the whole reconcile, before the
@@ -1298,7 +1298,9 @@ func detectDrift(
 	driftResult, err := apply.DetectDrift(ctx, rm, resources)
 	if err != nil {
 		log.Error(err, "Drift detection failed, continuing reconcile")
-		if isForbidden(err) {
+		if driftResult != nil && driftResult.Drifted {
+			status.MarkDrifted(mi, driftResult.Names())
+		} else if isForbidden(err) {
 			status.MarkDriftUnknown(mi, status.DriftCheckForbiddenReason, "%s", err)
 		}
 		return nil, nil, true
