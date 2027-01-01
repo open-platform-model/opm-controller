@@ -1,0 +1,45 @@
+# ADR-023: Undo of Edits as an Opt-In, with a Watch
+
+## Status
+
+Accepted
+
+Replaces [ADR-012](012-drift-detection-only.md) for an instance that asks for it, and the part of [ADR-019](019-fixed-requeue-interval-for-module-instances.md) that refuses a watch on applied objects, for the same instances. Without the setting both stand as they are. The decision is cheap to reverse for a user: take the setting off.
+
+## Context
+
+ADR-012 reports a changed value and leaves it, because a controller that corrects fights every webhook and controller that writes the same field. It named an opt-in for later. ADR-019 noticed a change by polling, and refused a watch because of its memory, its rights and the events of the controller's own writes.
+
+A team that treats the module as the only source wants an edit gone, and soon: an edit that stays for half an hour has already been used. Polling cannot give seconds. A render takes seconds and a render slot, so an undo that renders would let every edit queue behind the renders of others. The rendered objects can hold secret values, so they cannot be stored in the cluster to compare with.
+
+The options for noticing an edit were a shorter interval, a watch on whole objects, and a watch on their metadata.
+
+## Decision
+
+`spec.rollout.driftCorrection: Undo` on a `ModuleInstance` makes the controller put changed values back. Absent and `None` mean what ADR-012 says.
+
+The controller then watches the metadata of the objects of that instance, in one watch for each kind and namespace, narrowed by the label of the instance identity. It watches as the identity that applies. Each edit, of a Secret too, changes `managedFields` or the generation, so the metadata is enough, and values stay out of the memory of the watch. Status writes are left out.
+
+The edited object is compared with the last render, which stays in the memory of the process. It is used only under the test that lets a reconcile skip its render, so an undo never writes the objects of another version. After a start the controller renders each such instance once.
+
+The write goes through the checks of a normal apply, one object at a time and never with force. An entry that another program holds and that makes the API server refuse the apply is taken from any program, not from `kubectl` only. One event for each object names the fields and the programs.
+
+A shorter interval was not chosen because it costs a dry run for every object each time and still reacts late. A watch on whole objects was not chosen because of its memory.
+
+## Consequences
+
+**Positive:** An edit is undone within seconds, without a render, and the event says what was undone and who wrote it.
+
+**Positive:** An instance without the setting costs nothing more than before.
+
+**Negative:** The controller holds the render and the watches of each instance with the setting in memory. 500 watches for 100 instances were measured at about 45 MB.
+
+**Negative:** An edit made on purpose in an emergency goes back too. `spec.suspend` stops it. A volume that was moved to another claim by hand goes back within seconds, and the pods restart on the claim of the module.
+
+**Negative:** Each write of the controller comes back as an event of the watch and costs one comparison of that object.
+
+**Security:** No new right of the controller. A ServiceAccount that applies an instance needs `list` and `watch` on the kinds of the module for an undo within seconds. Without them the instance stays Ready, and an edit goes back with the periodic comparison. Messages and events name fields and programs, never values.
+
+**Trade-off:** A program that sets its own value again after each undo makes the controller answer each time. That is accepted here only because the setting is an opt-in.
+
+Related: [012-drift-detection-only.md](012-drift-detection-only.md), [019-fixed-requeue-interval-for-module-instances.md](019-fixed-requeue-interval-for-module-instances.md), [../docs/RENDERING.md](../docs/RENDERING.md)

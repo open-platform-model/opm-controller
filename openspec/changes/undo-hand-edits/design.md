@@ -77,10 +77,14 @@ func PutBack(ctx context.Context, rm *fluxssa.ResourceManager, in PreflightInput
 package livewatch // internal/livewatch
 
 // Watcher watches the objects of apps and remembers which were edited.
-func New(config *rest.Config, mapper meta.RESTMapper, edited func(App)) *Watcher
+func New(mapper meta.RESTMapper) *Watcher
 
-func (w *Watcher) Watch(ctx context.Context, app App, as Identity, objects []*unstructured.Unstructured)
-func (w *Watcher) Edited(app App) []Object // and forgets them
+func (w *Watcher) OnEdit(wake func(App))
+func (w *Watcher) Watch(ctx context.Context, app App, as Identity, objects []*unstructured.Unstructured) error
+func (w *Watcher) Edited(app App) map[Object]struct{} // and forgets them
+func (w *Watcher) Remind(app App, objects ...Object)  // counts them as edited again
+func (w *Watcher) Arm(app App)                        // from now on an edit wakes the app
+func (w *Watcher) Quiet(app App)                      // an edit is only remembered
 func (w *Watcher) Forget(app App)
 ```
 

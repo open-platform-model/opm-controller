@@ -704,6 +704,21 @@ var _ = Describe("Undoing a changed value (manager-driven)", func() {
 			Expect(again.renderer.count()).To(Equal(1))
 		})
 
+		It("which stays Ready while a new process cannot render", func() {
+			const name = "undo-restart-fails"
+			s := undoSettings(name)
+			s.stop()
+			before := s.instance(Default).Status
+
+			again := startController(func(string) ([]*kernel.Compiled, error) {
+				return nil, errors.New("the registry does not answer")
+			})
+			Eventually(again.renderer.count, undoSettles, undoPoll).Should(Equal(1))
+
+			Consistently(func(g Gomega) releasesv1alpha1.ModuleInstanceStatus { return s.instance(g).Status },
+				undoNever, undoPoll).Should(Equal(before), "without Undo it would not have rendered")
+		})
+
 		It("and never with the one of an earlier version", func() {
 			const name, first, next = "undo-upgrade", "v0.1.0", "v0.2.0"
 			s := undoInstance(name, undo, "", func(version string) ([]*kernel.Compiled, error) {
@@ -777,7 +792,7 @@ var _ = Describe("Undoing a changed value (manager-driven)", func() {
 			s := undoSettings(name)
 			letGo(s, func() {
 				Expect(k8sClient.Delete(ctx, s.instance(Default))).To(Succeed())
-				expectInstanceGone(s.nn)
+				Eventually(func() bool { return instanceGone(s.nn) }, undoSettles, undoPoll).Should(BeTrue())
 			})
 
 			editKey(kubectlEdit, name, "one")

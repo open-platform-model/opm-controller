@@ -18,6 +18,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/source"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
+	"github.com/open-platform-model/opm-controller/internal/livewatch"
 	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
@@ -90,6 +91,15 @@ func platformBuilt(
 				}
 			}
 		}()
+		return nil
+	})
+}
+
+// editedObjects is the source of the requests for the instances of which
+// watcher saw an object edited.
+func editedObjects(watcher *livewatch.Watcher) source.Source {
+	return source.Func(func(_ context.Context, queue workqueue.TypedRateLimitingInterface[reconcile.Request]) error {
+		watcher.OnEdit(func(app livewatch.App) { queue.Add(reconcile.Request{NamespacedName: app}) })
 		return nil
 	})
 }

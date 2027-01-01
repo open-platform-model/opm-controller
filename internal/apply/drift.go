@@ -7,9 +7,11 @@ import (
 
 	fluxssa "github.com/fluxcd/pkg/ssa"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
+	"github.com/open-platform-model/library/opm/k8s/fieldowner"
 	"github.com/open-platform-model/library/opm/k8s/health"
 )
 
@@ -20,8 +22,13 @@ type DriftedResource struct {
 	Namespace string
 	Name      string
 
-	// Fields are the fields that differ from the render.
+	// Fields are the fields that differ from the render. Empty when they
+	// cannot be told.
 	Fields []ChangedField
+
+	// UID and ResourceVersion are those of the object that was compared.
+	UID             types.UID
+	ResourceVersion string
 }
 
 // ChangedField is a field that differs from the render. It never holds a
@@ -44,11 +51,15 @@ func (r DriftedResource) String() string {
 	return r.Kind + " " + r.Namespace + "/" + r.Name
 }
 
-// Names lists the drifted resources in the order they were compared.
+// Names lists the drifted resources in the order they were compared, each with
+// the fields that differ.
 func (r *DriftResult) Names() []string {
 	names := make([]string, len(r.Resources))
 	for i, resource := range r.Resources {
 		names[i] = resource.String()
+		if changes := resource.Changes(); changes != "" {
+			names[i] += " (" + changes + ")"
+		}
 	}
 	return names
 }
@@ -84,12 +95,12 @@ type DriftResult struct {
 // program it is (heldByAnother). Nothing is taken here.
 //
 // The identity is the one of rm's client. DetectDrift sends no read of its
-// own before the diff, only after such a refusal: the caller hands it objects
-// the apply guard (Guard) read through the same identity. Flux's Diff reads
-// each object and drops the error of that read, so an identity that may patch
-// but not get would be given a verdict against an object it never saw; the
-// guard's read is what fails for such an identity, before DetectDrift is
-// called.
+// own before the diff, only after such a refusal and to name the fields of a
+// drifted object: the caller hands it objects the apply guard (Guard) read
+// through the same identity. Flux's Diff reads each object and drops the error
+// of that read, so an identity that may patch but not get would be given a
+// verdict against an object it never saw; the guard's read is what fails for
+// such an identity, before DetectDrift is called.
 //
 // Returns an error only when the dry-run API call itself fails for another
 // reason.
@@ -112,8 +123,8 @@ func DetectDrift(
 			result.Unchangeable = append(result.Unchangeable, resource)
 			continue
 		}
-		if err != nil && heldByAnother(ctx, rm.Client(), resource, err) {
-			result.Resources = append(result.Resources, driftedResource(resource))
+		if live, held := heldByAnother(ctx, rm.Client(), resource, err); len(held) > 0 {
+			result.Resources = append(result.Resources, driftedResource(live, changedOf(held)))
 			log.V(1).Info("Drift detected, the dry run was refused for a list entry of another program", "kind",
 				resource.GetKind(), "namespace", resource.GetNamespace(), "name", resource.GetName(), "refusal", err.Error())
 			continue
@@ -129,7 +140,15 @@ func DetectDrift(
 		}
 
 		if entry.Action == fluxssa.ConfiguredAction {
-			result.Resources = append(result.Resources, driftedResource(resource))
+			live, fields, err := changedFields(ctx, rm.Client(), resource)
+			if err != nil {
+				log.V(1).Info("Could not tell the fields that differ",
+					"kind", resource.GetKind(), "namespace", resource.GetNamespace(), "name", resource.GetName(), "reason", err.Error())
+			}
+			if live == nil {
+				live = resource
+			}
+			result.Resources = append(result.Resources, driftedResource(live, fields))
 			log.V(1).Info("Drift detected",
 				"kind", resource.GetKind(), "namespace", resource.GetNamespace(), "name", resource.GetName())
 		}
@@ -139,33 +158,36 @@ func DetectDrift(
 	return result, nil
 }
 
-// PutBack applies one drifted object again.
-func PutBack(_ context.Context, _ *fluxssa.ResourceManager, _ PreflightInput) error {
-	return nil
-}
-
-func driftedResource(obj *unstructured.Unstructured) DriftedResource {
+func driftedResource(obj *unstructured.Unstructured, fields []ChangedField) DriftedResource {
 	gvk := obj.GroupVersionKind()
 	return DriftedResource{
 		Group:     gvk.Group,
 		Kind:      gvk.Kind,
 		Namespace: obj.GetNamespace(),
 		Name:      obj.GetName(),
+		Fields:    fields,
+
+		UID:             obj.GetUID(),
+		ResourceVersion: obj.GetResourceVersion(),
 	}
 }
 
-// heldByAnother reports whether the API server refused the dry run of obj
-// for a list entry that another program holds and obj does not have. It
-// reads the live object, because the diff returns none with an error. When
-// that read fails the answer is no, and the refusal stays a failure.
-func heldByAnother(ctx context.Context, reader client.Reader, obj *unstructured.Unstructured, refusal error) bool {
-	live := &unstructured.Unstructured{}
-	live.SetGroupVersionKind(obj.GroupVersionKind())
-	if err := reader.Get(ctx, client.ObjectKeyFromObject(obj), live); err != nil {
-		return false
+// heldByAnother returns the list entries of other programs for which the API
+// server refused the dry run of obj, and the live object that holds them. It
+// reads that one, because the diff returns none with an error. When the read
+// fails it returns nothing, and the refusal stays a failure.
+func heldByAnother(
+	ctx context.Context, reader client.Reader, obj *unstructured.Unstructured, refusal error,
+) (*unstructured.Unstructured, []fieldowner.TakenField) {
+	if refusal == nil {
+		return nil, nil
 	}
-	_, found := takeoverFrom(live, obj, refusal, func(string) bool { return true })
-	return found
+	live, err := readLive(ctx, reader, obj)
+	if err != nil {
+		return nil, nil
+	}
+	move, _ := takeoverFrom(live, obj, refusal, func(string) bool { return true })
+	return live, move.Fields
 }
 
 // Restorable returns the missing resources that a reconcile with unchanged

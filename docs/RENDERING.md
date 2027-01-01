@@ -257,7 +257,8 @@ Rules for later changes:
 ## What reconciles a healthy ModuleInstance
 
 The ModuleInstance controller watches the ModuleInstance (spec changes only)
-and the Platform. It does not watch the objects an instance applied. A
+and the Platform. It does not watch the objects an instance applied, unless
+the instance undoes edits (see "An edit is undone" below). A
 reconcile that ended well (an apply, a `NoOp` or a skipped render) with
 nothing still rolling out therefore requeues itself after
 `--instance-reconcile-interval` (default `10m`, with up to 10 percent added at
@@ -313,6 +314,30 @@ entry that another program holds, such as a port changed with `kubectl`, is no
 failure: the object counts as drifted. The first drift
 detection that succeeds replaces `Unknown` with its verdict.
 
+### An edit is undone
+
+With `spec.rollout.driftCorrection: Undo` a ModuleInstance puts a changed value
+back within seconds (ADR-023). The controller watches the metadata of the
+objects, as the identity that applies them, and needs `list` and `watch` for
+it. Without these rights the edit goes back with the periodic comparison.
+
+An edited object is compared with the last render, which the controller keeps
+in memory. No render runs, and `status.history`, `lastAttempted*` and
+`lastApplied*` stay as they are. Each object that is put back gets one
+`DriftUndone` event with its fields and the programs that changed them.
+
+| Situation | What happens |
+| --- | --- |
+| An object was edited | That object is compared and put back |
+| `--instance-reconcile-interval` passed | Every object is compared, without a render |
+| `--drift-render-interval` passed too | The reconcile renders, and compares every object |
+| The controller started | Each such instance renders once. When that render fails, the instance stays as it is and the controller tries again |
+| An object cannot be compared or put back | `Drifted` is `True` and names it, `Ready` stays, and the controller tries again after 10 seconds |
+| The instance is suspended, is being deleted or belongs to the CLI | Nothing is watched and nothing goes back |
+| A new version does not render or apply | Nothing goes back until the instance is `Ready` again |
+
+A ModulePackage has the field and does not act on `Undo`.
+
 ### A missing object is created again
 
 A reconcile that renders and finds its digests unchanged does not apply. The
@@ -322,7 +347,8 @@ the identity that applies the instance. It is recorded as an apply: outcome
 `Applied`, a history entry, a new `lastAppliedAt` and inventory revision,
 and health checked from that moment. An object that exists is not applied,
 so drift on it stays reported in `Drifted` and is not corrected (ADR-012). The
-one exception is the managed-by label after a takeover, below.
+exceptions are an instance that undoes edits, below, and the managed-by label
+after a takeover.
 
 An object deleted by hand therefore comes back on the first reconcile that
 renders: at the defaults at most about 30 minutes later (the missing object

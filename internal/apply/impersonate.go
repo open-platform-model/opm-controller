@@ -79,15 +79,19 @@ func NewImpersonatedClient(
 func ImpersonateServiceAccount(
 	cfg *rest.Config, scheme *runtime.Scheme, namespace, saName string,
 ) (client.Client, error) {
-	impCfg := rest.CopyConfig(cfg)
-	impCfg.Impersonate = buildImpersonationConfig(namespace, saName)
-
-	impClient, err := client.New(impCfg, client.Options{Scheme: scheme})
+	impClient, err := client.New(ImpersonatedConfig(cfg, namespace, saName), client.Options{Scheme: scheme})
 	if err != nil {
 		return nil, fmt.Errorf("building impersonated client for %s/%s: %w", namespace, saName, err)
 	}
 
 	return impClient, nil
+}
+
+// ImpersonatedConfig is cfg for requests as the given ServiceAccount.
+func ImpersonatedConfig(cfg *rest.Config, namespace, saName string) *rest.Config {
+	impCfg := rest.CopyConfig(cfg)
+	impCfg.Impersonate = buildImpersonationConfig(namespace, saName)
+	return impCfg
 }
 
 // buildImpersonationConfig returns the ImpersonationConfig for a ServiceAccount

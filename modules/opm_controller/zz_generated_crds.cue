@@ -195,8 +195,15 @@ package opm_controller
 											description: """
 	DriftCorrection says what the controller does when a value that the
 	module sets was changed on an object of the app, by hand or by another
-	program. An absent value means None.
+	program. None reports the change in the Drifted condition and leaves
+	it. Undo puts the value back within seconds, with a DriftUndone event
+	that names the object, the field and the program. An absent value means
+	None. A ModulePackage does not act on Undo.
 	"""
+											enum: [
+												"None",
+												"Undo",
+											]
 											type: "string"
 										}
 										forceConflicts: {
@@ -792,8 +799,15 @@ package opm_controller
 											description: """
 	DriftCorrection says what the controller does when a value that the
 	module sets was changed on an object of the app, by hand or by another
-	program. An absent value means None.
+	program. None reports the change in the Drifted condition and leaves
+	it. Undo puts the value back within seconds, with a DriftUndone event
+	that names the object, the field and the program. An absent value means
+	None. A ModulePackage does not act on Undo.
 	"""
+											enum: [
+												"None",
+												"Undo",
+											]
 											type: "string"
 										}
 										forceConflicts: {
