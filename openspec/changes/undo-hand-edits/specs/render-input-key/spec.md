@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A skipped reconcile takes no slot and moves nothing
-A skipped reconcile SHALL NOT take a render slot, lease the platform, fetch the source artifact, render, run drift detection, apply, prune or emit an event. It is not a reconcile attempt: it records no outcome, no history and no `lastAttempted*`, and it SHALL NOT move `renderedAt`. A ModuleInstance with `spec.rollout.driftCorrection: Undo` SHALL compare its objects in such a reconcile and put back what differs, with the event that names it, and SHALL patch a changed `Drifted` condition with `Healthy` (`drift-correction`). All else holds for it too.
+A skipped reconcile SHALL NOT take a render slot, lease the platform, fetch the source artifact, render, apply, prune or emit an event. It is no reconcile attempt: it records no outcome, no history and no `lastAttempted*`, and it SHALL NOT move `renderedAt`. A ModuleInstance with `spec.rollout.driftCorrection: Undo` SHALL compare its objects in it and put back what differs (`drift-correction`), and every other object SHALL NOT run drift detection.
 
 #### Scenario: A skipped reconcile does nothing beyond health
 - **WHEN** a ModuleInstance without `Undo`, or a ModulePackage, skips its render
