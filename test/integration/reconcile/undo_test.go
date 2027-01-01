@@ -72,6 +72,7 @@ type wireTap struct {
 	requests []wireRequest
 	open     map[string]int // the watches that are open, by path
 	refuse   func(wireRequest) bool
+	conflict func(wireRequest) bool
 }
 
 func (t *wireTap) config() *rest.Config {
@@ -88,9 +89,13 @@ func (t *wireTap) config() *rest.Config {
 			t.mu.Lock()
 			t.requests = append(t.requests, seen)
 			refused := t.refuse != nil && t.refuse(seen)
+			stale := t.conflict != nil && t.conflict(seen)
 			t.mu.Unlock()
 			if refused {
-				return refusal(req)
+				return refusal(req, http.StatusUnprocessableEntity, metav1.StatusReasonInvalid, "the policy says no")
+			}
+			if stale {
+				return refusal(req, http.StatusConflict, metav1.StatusReasonConflict, "the object has been modified")
 			}
 			resp, err := rt.RoundTrip(req)
 			if err == nil && seen.watch && resp.StatusCode == http.StatusOK {
@@ -117,6 +122,14 @@ func (t *wireTap) refuseWhen(match func(wireRequest) bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.refuse = match
+}
+
+// conflictWhen answers the requests that match as if another program had
+// written the object. Nil answers none so.
+func (t *wireTap) conflictWhen(match func(wireRequest) bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.conflict = match
 }
 
 // matching returns the requests so far that match.
@@ -169,14 +182,14 @@ func (c *closing) Close() error {
 	return c.ReadCloser.Close()
 }
 
-// refusal is the answer of a policy that refuses a write.
-func refusal(req *http.Request) (*http.Response, error) {
+// refusal is the answer of an API server that refuses a write.
+func refusal(req *http.Request, code int, reason metav1.StatusReason, message string) (*http.Response, error) {
 	body, err := json.Marshal(metav1.Status{
 		TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Status"}, Status: metav1.StatusFailure,
-		Code: http.StatusUnprocessableEntity, Reason: metav1.StatusReasonInvalid, Message: "the policy says no",
+		Code: int32(code), Reason: reason, Message: message,
 	})
 	return &http.Response{
-		StatusCode: http.StatusUnprocessableEntity, Status: "422 Unprocessable Entity",
+		StatusCode: code, Status: fmt.Sprintf("%d %s", code, http.StatusText(code)),
 		Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
 		Header: http.Header{"Content-Type": {"application/json"}},
 		Body:   io.NopCloser(bytes.NewReader(body)), ContentLength: int64(len(body)), Request: req,

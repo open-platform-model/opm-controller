@@ -109,8 +109,11 @@ const (
 	InSyncReason = "InSync"
 	// WatchForbiddenReason: Drifted=False, the identity of the instance may
 	// not list or watch its objects, so edits are found on the interval only.
-	WatchForbiddenReason    = "WatchForbidden"
-	ManagedExternallyReason = "ManagedExternally"
+	WatchForbiddenReason = "WatchForbidden"
+	// UnmanagedFieldNotFoundReason is the Warning event for a line of the
+	// annotation opmodel.dev/unmanaged-fields that names no field.
+	UnmanagedFieldNotFoundReason = "UnmanagedFieldNotFound"
+	ManagedExternallyReason      = "ManagedExternally"
 	// SelfManagementRefusedReason: Ready=False, Stalled=True, the instance
 	// deploys the controller itself and its owner is absent or controller. The
 	// controller never applies, prunes or finalizes the instance that deploys
