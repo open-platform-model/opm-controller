@@ -3,6 +3,7 @@ package reconcile
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -19,6 +20,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
+	opmsource "github.com/open-platform-model/opm-controller/internal/source"
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
@@ -27,17 +29,42 @@ import (
 // It returns "" when there is none, and an error for a package in another
 // namespace, whatever its waitFor, and for a read that failed.
 func checkDependsOn(ctx context.Context, c client.Client, pkg *releasesv1alpha1.ModulePackage) (string, error) {
-	return firstUnmet(ctx, c, pkg, releasesv1alpha1.DependencyReady, packageReady)
+	return firstUnmet(ctx, c, pkg, releasesv1alpha1.DependencyReady,
+		func(other *releasesv1alpha1.ModulePackage) (bool, string, error) { return packageReady(other), "", nil })
 }
 
 // unhealthyDependency is checkDependsOn for waitFor: Healthy (PackageHealthy).
+// There a package is unmet too while its source serves an artifact that it has
+// not applied: one commit often changes both packages, and the health of the
+// other one then speaks of its version before.
 func unhealthyDependency(ctx context.Context, c client.Client, pkg *releasesv1alpha1.ModulePackage) (string, error) {
-	return firstUnmet(ctx, c, pkg, releasesv1alpha1.DependencyHealthy, PackageHealthy)
+	return firstUnmet(ctx, c, pkg, releasesv1alpha1.DependencyHealthy,
+		func(other *releasesv1alpha1.ModulePackage) (bool, string, error) {
+			if !PackageHealthy(other) {
+				return false, "", nil
+			}
+			newer, err := servesNewer(ctx, c, other)
+			return !newer, " (its new version is not applied yet)", err
+		})
+}
+
+// servesNewer reports whether the source of pkg serves another artifact than
+// the one that pkg applied last. A source that serves none has nothing newer:
+// what it means for pkg stands in the conditions of pkg.
+func servesNewer(ctx context.Context, c client.Client, pkg *releasesv1alpha1.ModulePackage) (bool, error) {
+	artifact, err := opmsource.Resolve(ctx, c, pkg.Spec.SourceRef, pkg.Namespace)
+	switch {
+	case errors.Is(err, opmsource.ErrSourceNotFound), errors.Is(err, opmsource.ErrSourceNotReady), apimeta.IsNoMatchError(err):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return artifact.Digest != pkg.Status.LastAppliedSourceDigest, nil
 }
 
 func firstUnmet(
 	ctx context.Context, c client.Client, pkg *releasesv1alpha1.ModulePackage,
-	waitFor releasesv1alpha1.DependencyCondition, met func(*releasesv1alpha1.ModulePackage) bool,
+	waitFor releasesv1alpha1.DependencyCondition, judge func(*releasesv1alpha1.ModulePackage) (met bool, why string, err error),
 ) (string, error) {
 	for _, dep := range pkg.Spec.DependsOn {
 		if dep.Namespace != "" && dep.Namespace != pkg.Namespace {
@@ -55,8 +82,12 @@ func firstUnmet(
 			return name + " (not found)", nil
 		case err != nil:
 			return "", fmt.Errorf("getting dependency %s: %w", name, err)
-		case !met(&other):
-			return name, nil
+		}
+		switch met, why, err := judge(&other); {
+		case err != nil:
+			return "", fmt.Errorf("source of dependency %s: %w", name, err)
+		case !met:
+			return name + why, nil
 		}
 	}
 	return "", nil
@@ -170,8 +201,9 @@ func (w *versionWait) judgeOnly(ctx context.Context, patcher *patch.SerialPatche
 // mark says in the conditions that a new version waits. Ready stays as it was
 // in start, with the generation it was about, unless it said that the package
 // did nothing. Healthy speaks of the applied version, so it keeps its
-// generation too, and a wait for the new one goes on. Stalled is gone, because the version that waits may end it. A
-// reconcile that did not go well says so instead.
+// generation too, and a wait for the new one goes on. Stalled is gone, because
+// the version that waits may end it. A reconcile that did not go well says so
+// instead.
 func (w *versionWait) mark(start []metav1.Condition, well bool) {
 	if !w.held || !well {
 		return

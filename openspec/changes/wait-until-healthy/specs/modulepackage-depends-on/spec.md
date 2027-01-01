@@ -56,6 +56,18 @@ An entry of `spec.dependsOn` SHALL take an optional `waitFor` with the values `R
 - **WHEN** an entry with `waitFor: Healthy` names a package of another namespace
 - **THEN** it is refused with `DependenciesNotReady`, as an entry without `waitFor` is
 
+### Requirement: Healthy means the version that the source serves now
+An entry with `waitFor: Healthy` is not met while the source of the referenced package is `Ready` and serves an artifact that this package has not applied. The message SHALL say so. When the referenced package records that artifact and is healthy, its dependents MUST be reconciled at once, also when `Healthy` did not change.
+
+#### Scenario: One commit changes both
+- **GIVEN** a database and a shop that waits for it with `waitFor: Healthy`, both healthy
+- **WHEN** both get a new artifact at the same moment
+- **THEN** the shop keeps its version until the database has applied its new artifact and is healthy with it
+
+#### Scenario: The new artifact changes no object
+- **WHEN** the new artifact of the database renders the same objects
+- **THEN** the shop goes on as soon as the database has recorded it
+
 ### Requirement: A package is installed when the other one is healthy
 While an entry with `waitFor: Healthy` is not met, a ModulePackage that was never applied MUST NOT be rendered or applied. It SHALL have `Reconciling=True` and `Ready=Unknown`, both with the reason `DependencyNotHealthy` and a message that names the package it waits for.
 

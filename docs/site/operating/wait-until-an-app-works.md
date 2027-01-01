@@ -40,6 +40,8 @@ The controller reports two things about an app. `Ready` says that the objects we
 
    The shop is installed when the database works. When the database fails later, the shop stays `Ready` and is looked after. Only a new version of the shop waits, and it goes on by itself. Without `waitFor` the package waits for `Ready`.
 
+   One commit can change both packages. With `waitFor: Healthy` the shop then waits until the database runs its new version and works. This holds for what the source of the database already serves: with two sources, the one of the shop can be read first. With `waitFor: Ready` the shop does not wait for the new version of the database.
+
    While it waits, `Reconciling` is `True` with the reason `DependencyNotHealthy`, and the message names the other package.
 
 3. Let Flux wait.

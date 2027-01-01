@@ -390,6 +390,10 @@ func judgeBeforeApply(
 		return result
 	}
 	result.message = describeObject(obj) + ": " + err.Error() + heldByNote(heldBy)
+	if asked != obj && apierrors.IsInvalid(err) {
+		result.message += " (the object keeps fields that it names in " + labels.AnnotationUnmanagedFields +
+			": look there first)"
+	}
 	result.err = err
 	return result
 }
