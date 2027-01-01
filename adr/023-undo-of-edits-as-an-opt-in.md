@@ -34,7 +34,7 @@ A shorter interval was not chosen because it costs a dry run for every object ea
 
 **Negative:** The controller holds the render and the watches of each instance with the setting in memory. 500 watches for 100 instances were measured at about 45 MB.
 
-**Negative:** An edit made on purpose in an emergency goes back too. `spec.suspend` stops it. A volume that was moved to another claim by hand goes back within seconds, and the pods restart on the claim of the module.
+**Negative:** An edit made on purpose in an emergency goes back too. `spec.suspend` stops it. A volume of a Deployment that was moved to another claim by hand goes back within seconds, and the pods restart on the claim of the module. A StatefulSet stays on the claim it was moved to, because the check of its disks refuses every apply that would leave the data behind; `Drifted` names it.
 
 **Negative:** Each write of the controller comes back as an event of the watch and costs one comparison of that object.
 

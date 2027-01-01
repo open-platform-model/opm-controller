@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -349,9 +350,13 @@ func compareEach(ctx context.Context, rm *fluxssa.ResourceManager, objects []*un
 	return c
 }
 
-// becauseOf is the reason of the API server in err. The message of err stays
+// becauseOf is the reason in err: of the API server, or that the undo would
+// start a StatefulSet on another disk (apply.CheckDisks). The message of err stays
 // in the log, because it can quote a value.
 func becauseOf(err error) string {
+	if _, ok := errors.AsType[*apply.DiskRefusalError](err); ok {
+		return ": its data is on the disk it uses now"
+	}
 	if reason := apierrors.ReasonForError(err); reason != metav1.StatusReasonUnknown {
 		return ": " + string(reason)
 	}
