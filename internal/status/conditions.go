@@ -374,18 +374,20 @@ func MarkReadyWithReason(obj conditions.Setter, reason, messageFormat string, me
 	conditions.MarkTrue(obj, ReadyCondition, reason, "%s", message)
 }
 
-// MarkSuspended sets Ready=False with reason Suspended and removes Reconciling and Stalled conditions.
+// MarkSuspended sets Ready=False with reason Suspended and removes Reconciling and Stalled conditions,
+// and a Drifted that says that nothing differs.
 func MarkSuspended(obj conditions.Setter) {
 	conditions.Delete(obj, ReconcilingCondition)
 	conditions.Delete(obj, StalledCondition)
+	forgetInSync(obj)
 	conditions.MarkFalse(obj, ReadyCondition, SuspendedReason, "Reconciliation is suspended")
 }
 
 // MarkManagedExternally sets Ready=Unknown with reason ManagedExternally and
-// removes Reconciling, Stalled and Healthy conditions. Used by the owner-skip
-// gate for CLI-owned instances the controller deliberately does not reconcile;
-// it judges no health there, so a Healthy left from a controller-owned past
-// would describe objects it no longer follows. The static message keeps the
+// removes Reconciling, Stalled, Healthy and Drifted conditions. Used by the
+// owner-skip gate for CLI-owned instances the controller deliberately does not
+// reconcile; it judges no health and compares nothing there, so what is left
+// from a controller-owned past would describe objects it no longer follows. The static message keeps the
 // write idempotent: re-acknowledging an already-marked instance produces an
 // empty patch diff.
 func MarkManagedExternally(obj conditions.Setter) {
@@ -393,6 +395,7 @@ func MarkManagedExternally(obj conditions.Setter) {
 	conditions.Delete(obj, ReconcilingCondition)
 	conditions.Delete(obj, StalledCondition)
 	conditions.Delete(obj, HealthyCondition)
+	conditions.Delete(obj, DriftedCondition)
 	conditions.MarkUnknown(obj, ReadyCondition, ManagedExternallyReason, "ModuleInstance is managed externally by the CLI")
 }
 
@@ -456,19 +459,45 @@ const driftMaxNames = 5
 // MarkDrifted sets Drifted=True with a message that names the drifted objects,
 // the first driftMaxNames of them, and counts the rest.
 // Drift is informational only — does not affect Ready condition.
-func MarkDrifted(obj conditions.Setter, names []string) {
-	conditions.MarkTrue(obj, DriftedCondition, DriftDetectedReason,
-		"%s", bounded("%d resource(s) drifted from desired state: %s", len(names), listedNames(names)))
+//
+// notes are further sentences about the instance, for the end of the message,
+// as in the functions below.
+func MarkDrifted(obj conditions.Setter, names []string, notes ...string) {
+	conditions.MarkTrue(obj, DriftedCondition, DriftDetectedReason, "%s", bounded("%s",
+		withNotes(fmt.Sprintf("%d resource(s) drifted from desired state: %s", len(names), listedNames(names)), notes)))
+}
+
+func withNotes(message string, notes []string) string {
+	return strings.Join(append([]string{message}, notes...), "; ")
 }
 
 // MarkDriftGivenUp sets Drifted=True with the reason DriftUndoGivenUp: the
 // objects of over are not put back any more. others differ too.
-func MarkDriftGivenUp(obj conditions.Setter, over, others []string) {
+func MarkDriftGivenUp(obj conditions.Setter, over, others []string, notes ...string) {
 	message := fmt.Sprintf("gave up putting %d object(s) back: %s", len(over), listedNames(over))
 	if len(others) > 0 {
 		message += fmt.Sprintf("; %d more differ(s): %s", len(others), listedNames(others))
 	}
-	conditions.MarkTrue(obj, DriftedCondition, DriftUndoGivenUpReason, "%s", bounded("%s", message))
+	conditions.MarkTrue(obj, DriftedCondition, DriftUndoGivenUpReason, "%s", bounded("%s", withNotes(message, notes)))
+}
+
+// MarkInSync sets Drifted=False: the last comparison found no difference.
+func MarkInSync(obj conditions.Setter, notes ...string) {
+	conditions.MarkFalse(obj, DriftedCondition, InSyncReason, "%s",
+		bounded("%s", withNotes("every object is as the module describes it", notes)))
+}
+
+// MarkWatchForbidden is MarkInSync for an instance whose edits are not
+// watched. message says what it may not watch.
+func MarkWatchForbidden(obj conditions.Setter, message string, notes ...string) {
+	conditions.MarkFalse(obj, DriftedCondition, WatchForbiddenReason, "%s", bounded("%s", withNotes(message, notes)))
+}
+
+// forgetInSync removes a Drifted=False, because nobody compares any more.
+func forgetInSync(obj conditions.Setter) {
+	if conditions.IsFalse(obj, DriftedCondition) {
+		conditions.Delete(obj, DriftedCondition)
+	}
 }
 
 // listedNames joins the first driftMaxNames of names and counts the rest.

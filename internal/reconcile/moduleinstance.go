@@ -635,6 +635,7 @@ func ReconcileModuleInstance(
 		resources, inventoryEntries(mi.Status.Inventory), identities.InstanceUUID, adoptedAtStart,
 		lastApplyOfInstance(&mi.Status).unfinished(),
 		recordedIdentities(mi.Status.InstanceUUID, mi.Status.PreviousInstanceUUID))
+	undo.saw(guard.unmanaged)
 	// A reconcile whose guard failed writes nothing. With changed digests,
 	// or with no identity to ask with, it fails as a failed apply. With
 	// unchanged digests the failed read is reported as a failed drift check
@@ -724,6 +725,7 @@ func ReconcileModuleInstance(
 
 	if isNoOp {
 		log.Info("No changes detected, skipping apply")
+		reportUnknownFields(params.EventRecorder, &mi, guard.unmanaged)
 		params.EventRecorder.Eventf(&mi, nil, corev1.EventTypeNormal, status.NoOpReason, "Reconcile", "No changes detected")
 		outcome = NoOp
 		identities.fillEmpty(&mi.Status.InstanceUUID)
@@ -736,7 +738,7 @@ func ReconcileModuleInstance(
 		applyHealth(&mi, v)
 		undo.keep(renderedInputs, converted)
 		return ctrl.Result{RequeueAfter: undo.requeue(
-			instanceRequeue(healthRequeue(v, mi.Status.LastAppliedAt, time.Now()), params.ReconcileInterval))}, nil
+			instanceRequeue(healthRequeue(v, mi.Status.LastAppliedAt, time.Now()), intervalOf(params, &mi)))}, nil
 	}
 
 	var previousEntries []releasesv1alpha1.InventoryEntry
@@ -785,10 +787,8 @@ func ReconcileModuleInstance(
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
 
-	total := applyResult.Created + applyResult.Updated + applyResult.Unchanged
-	params.EventRecorder.Eventf(&mi, nil, corev1.EventTypeNormal, status.AppliedReason, "Apply",
-		"Applied %d resources (%d created, %d updated, %d unchanged)",
-		total, applyResult.Created, applyResult.Updated, applyResult.Unchanged)
+	params.EventRecorder.Eventf(&mi, nil, corev1.EventTypeNormal, status.AppliedReason, "Apply", "%s", appliedNote(applyResult))
+	undo.applied(applyResult)
 
 	log.Info("Applied resources",
 		"created", applyResult.Created, "updated", applyResult.Updated, "unchanged", applyResult.Unchanged)
@@ -838,7 +838,7 @@ func ReconcileModuleInstance(
 	undo.keep(renderedInputs, converted)
 	now := metav1.Now()
 	return ctrl.Result{RequeueAfter: undo.requeue(
-		instanceRequeue(healthRequeue(v, &now, now.Time), params.ReconcileInterval))}, nil
+		instanceRequeue(healthRequeue(v, &now, now.Time), intervalOf(params, &mi)))}, nil
 }
 
 // refusedNoOp returns the guard's error when a reconcile that writes nothing
@@ -1085,7 +1085,7 @@ func judgeSkippedAs(
 	); err != nil {
 		logf.FromContext(ctx).Error(err, "Failed to patch the conditions of a skipped render")
 	}
-	return ctrl.Result{RequeueAfter: instanceRequeue(healthRequeue(v, mi.Status.LastAppliedAt, time.Now()), params.ReconcileInterval)}, true
+	return ctrl.Result{RequeueAfter: instanceRequeue(healthRequeue(v, mi.Status.LastAppliedAt, time.Now()), intervalOf(params, mi))}, true
 }
 
 // requeueJitter is the largest share of the instance reconcile interval that
@@ -1094,17 +1094,26 @@ func judgeSkippedAs(
 const requeueJitter = 0.1
 
 // instanceRequeue is a ModuleInstance's requeue after a reconcile that ended
-// well: the health requeue when health asks for one, otherwise the instance
-// reconcile interval with up to requeueJitter of it added. A zero or negative
-// interval disables the periodic requeue. Nothing watches the objects an
-// instance applied, unless it undoes edits (ADR-023), so this requeue is what
+// well: the sooner one of the health requeue, when health asks for one, and of
+// interval with up to requeueJitter of it added. A zero or negative interval
+// disables the periodic requeue. Nothing watches the objects an instance
+// applied, unless it reports or undoes edits (ADR-023), so this requeue is what
 // keeps Healthy and Drifted current and lets a deleted object be found
 // (ADR-019).
 func instanceRequeue(healthAfter, interval time.Duration) time.Duration {
-	if healthAfter > 0 || interval <= 0 {
+	if interval <= 0 {
 		return healthAfter
 	}
-	return wait.Jitter(interval, requeueJitter)
+	return sooner(healthAfter, wait.Jitter(interval, requeueJitter))
+}
+
+// intervalOf is how often the whole of mi is looked at: spec.interval, or else
+// the interval of the controller, of which zero means never.
+func intervalOf(params *ModuleInstanceParams, mi *releasesv1alpha1.ModuleInstance) time.Duration {
+	if own := mi.Spec.Interval; own != nil && own.Duration > 0 {
+		return own.Duration
+	}
+	return params.ReconcileInterval
 }
 
 // markApplyFailure records a failed apply on the instance and returns the

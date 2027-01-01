@@ -105,7 +105,8 @@ type DriftResult struct {
 // such an identity, before DetectDrift is called.
 //
 // A PersistentVolumeClaim that was made larger is compared with its live size
-// (keepGrownClaim).
+// (keepGrownClaim), and every object with its live value in the fields that it
+// names to be left alone (keepUnmanaged).
 //
 // Returns an error only when the dry-run API call itself fails for another
 // reason. The result then holds what was found in the other objects.
@@ -160,7 +161,18 @@ func (r *DriftResult) compare(
 	log := logf.FromContext(ctx).WithValues(
 		"kind", resource.GetKind(), "namespace", resource.GetNamespace(), "name", resource.GetName())
 	asked := keepGrownClaim(ctx, rm.Client(), resource)
-	entry, _, _, err := rm.Diff(ctx, asked, fluxssa.DefaultDiffOptions())
+	if namesFields(asked) {
+		asked = keepFresh(ctx, rm.Client(), asked)
+	}
+	entry, live, _, err := rm.Diff(ctx, asked, fluxssa.DefaultDiffOptions())
+	// Only the live object may name fields, and that matters only when the
+	// render as it is changes something or is refused.
+	if !namesFields(resource) && (err != nil || namesFields(live)) {
+		if kept := keepFresh(ctx, rm.Client(), asked); kept != asked {
+			asked = kept
+			entry, _, _, err = rm.Diff(ctx, asked, fluxssa.DefaultDiffOptions())
+		}
+	}
 	// A Job whose live copy cannot take the render is left to the apply,
 	// which leaves it, replaces it or refuses it (Preflight). It must
 	// not end the check of every other object.
@@ -168,7 +180,7 @@ func (r *DriftResult) compare(
 		r.Unchangeable = append(r.Unchangeable, resource)
 		return nil
 	}
-	if live, held := heldByAnother(ctx, rm.Client(), resource, err); len(held) > 0 {
+	if live, held := heldByAnother(ctx, rm.Client(), asked, err); len(held) > 0 {
 		r.Resources = append(r.Resources, driftedResource(live, changedOf(held)))
 		log.V(1).Info("Drift detected, the dry run was refused for a list entry of another program", "refusal", err.Error())
 		return nil

@@ -32,7 +32,7 @@ With `Report` or `Undo`, the message of `Drifted` SHALL name each object with th
 - **THEN** `Drifted` is `False` with reason `InSync` and its message names the Deployment and `.spec.replicas`
 
 #### Scenario: A typing error
-- **WHEN** the annotation holds `spec.replicas` and `.spec.replicas`
+- **WHEN** the annotation holds `.spec.replica` and `.spec.replicas`
 - **THEN** the second line counts, and the message names the first
 
 ### Requirement: A refused undo names the invalid field
@@ -42,3 +42,11 @@ When the API server refuses an undo as invalid, `Drifted` SHALL name the fields 
 - **GIVEN** an object whose live copy lacks a field that Kubernetes requires with the render, and that names this field
 - **WHEN** an undo of it is refused
 - **THEN** `Drifted` is `True` and names the field that is required
+
+### Requirement: Naming a field is seen at once
+A change of `opmodel.dev/unmanaged-fields` on an object SHALL be looked at within seconds, also while its next undo waits and after the controller gave in. When the object is then as it should be, the undos before SHALL be forgotten.
+
+#### Scenario: The annotation goes away after a fight
+- **GIVEN** an object whose field was put back several times and then named
+- **WHEN** the annotation is removed
+- **THEN** the value of the module comes back within 5 seconds

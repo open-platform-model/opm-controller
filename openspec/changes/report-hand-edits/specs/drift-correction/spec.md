@@ -70,6 +70,10 @@ With `Report` or `Undo`, `Drifted` SHALL be `False` with reason `InSync` when th
 - **WHEN** `spec.owner` is set to `cli`
 - **THEN** `Drifted` is not `InSync` any more, because nobody looks
 
+#### Scenario: The instance is suspended
+- **WHEN** `spec.suspend` is set on an instance that is in order
+- **THEN** `Drifted` is not `InSync` any more
+
 ### Requirement: A missing right to watch is reported
 When the API server forbids the list or the watch of a kind of the app, and nothing differs, `Drifted` SHALL be `False` with reason `WatchForbidden`. The message SHALL name the ServiceAccount, the rights `list` and `watch`, the resource and the namespace, and how often the whole app is looked at. An edit SHALL then be found at the latest after that time. When the right is given, `Drifted` SHALL become `InSync` without a change of the instance.
 

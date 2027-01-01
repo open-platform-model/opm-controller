@@ -203,7 +203,8 @@ func onlyAdditions(ctx context.Context, c client.Client, obj *unstructured.Unstr
 	if !maybeAdditions(live) {
 		return live, nil, nil
 	}
-	rendered, err := renderedFields(ctx, c, obj)
+	kept, _ := keepUnmanaged(live, obj)
+	rendered, err := renderedFields(ctx, c, kept)
 	if err != nil {
 		return live, nil, err
 	}
@@ -243,7 +244,8 @@ func takeAdditions(ctx context.Context, c client.Client, obj *unstructured.Unstr
 		if !maybeAdditions(live) {
 			return nil, nil
 		}
-		rendered, err := renderedFields(ctx, c, obj)
+		kept, _ := keepUnmanaged(live, obj)
+		rendered, err := renderedFields(ctx, c, kept)
 		if err != nil {
 			return nil, err
 		}

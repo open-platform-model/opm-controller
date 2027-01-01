@@ -46,6 +46,9 @@ type guardedApply struct {
 	// (apply.GuardResult).
 	otherRuntime []*unstructured.Unstructured
 
+	// unmanaged are the allowed objects that name fields to leave alone.
+	unmanaged []apply.Unmanaged
+
 	// missing are the allowed objects that do not exist.
 	missing []*unstructured.Unstructured
 
@@ -106,6 +109,7 @@ func guardApply(
 		adopted: len(result.LetGo),
 
 		otherRuntime: result.OtherRuntime,
+		unmanaged:    result.Unmanaged,
 	}
 }
 

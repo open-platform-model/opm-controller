@@ -70,7 +70,8 @@ func changedFields(
 	if err != nil {
 		return nil, nil, err
 	}
-	applied, err := dryRunOf(ctx, c, obj)
+	kept, _ := keepUnmanaged(live, obj)
+	applied, err := dryRunOf(ctx, c, kept)
 	if err != nil {
 		return live, nil, err
 	}
