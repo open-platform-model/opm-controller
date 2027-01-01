@@ -392,6 +392,7 @@ var _ = Describe("Hand edits of a ModulePackage (manager-driven)", func() {
 
 			editKey(kubectlEdit, name, "one")
 			expectStays(name)
+			Expect(s.drift(Default).Status).To(Equal(metav1.ConditionUnknown), "nobody compares")
 
 			serve(name, firstServed)
 			expectBack(name)
@@ -425,6 +426,7 @@ var _ = Describe("Hand edits of a ModulePackage (manager-driven)", func() {
 				return apimeta.FindStatusCondition(s.pkg(g).Status.Conditions, status.ReadyCondition).Reason
 			}, undoSettles, undoPoll).Should(Equal(status.DependenciesNotReadyReason))
 			expectStays(name)
+			s.expectNotLookedFor(status.DependenciesNotReadyReason)
 
 			By("the other package becoming Ready")
 			changePackage(otherName, func(pkg *releasesv1alpha1.ModulePackage) { pkg.Spec.Suspend = false })

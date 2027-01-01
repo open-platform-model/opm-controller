@@ -16,7 +16,7 @@ The controller MUST emit a `Normal` event when apply succeeds. The note SHALL al
 ## ADDED Requirements
 
 ### Requirement: A line that names no field gives a warning
-The controller SHALL emit a `Warning` event `UnmanagedFieldNotFound` that names the object and each line of its `opmodel.dev/unmanaged-fields` that names no field: when it applied the object, when it compared it after a render, and with `Report` or `Undo` when an edit brought such a line. The reconcile SHALL go on as if the line were not there. A periodic comparison without a render emits none.
+The controller SHALL emit a `Warning` event `UnmanagedFieldNotFound` that names the object and each line of its `opmodel.dev/unmanaged-fields` that names no field: when it applied the object, when it looked at it after a render (also of a ModulePackage that is not compared), and with `Report` or `Undo` when an edit brought such a line. The reconcile SHALL go on as if the line were not there. A periodic comparison without a render emits none.
 
 #### Scenario: Two objects in one look
 - **WHEN** two objects of the app each hold such a line

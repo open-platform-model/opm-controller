@@ -19,6 +19,7 @@ import (
 	"github.com/open-platform-model/library/opm/k8s/health"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
+	"github.com/open-platform-model/opm-controller/internal/livewatch"
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
@@ -82,6 +83,8 @@ type healthVerdict struct {
 	forbidden bool
 	// absent is true when an entry was read as missing.
 	absent bool
+	// completed are the Jobs that were read and have completed.
+	completed []livewatch.Object
 }
 
 // healthRead is the result of reading one inventory entry.
@@ -97,6 +100,17 @@ type healthRead struct {
 // same cluster state twice gives the same verdict and the same message.
 func judgeHealth(ctx context.Context, r client.Reader, entries []releasesv1alpha1.InventoryEntry) healthVerdict {
 	reads := readEntries(ctx, r, entries)
+	v := judgeReads(entries, reads)
+	for i, rd := range reads {
+		if rd.obj != nil && isJobEntry(entries[i]) && health.IsHealthy(health.Evaluate(rd.obj)) {
+			v.completed = append(v.completed, livewatch.ObjectOf(rd.obj))
+		}
+	}
+	return v
+}
+
+// judgeReads judges what was read of entries, in their order.
+func judgeReads(entries []releasesv1alpha1.InventoryEntry, reads []healthRead) healthVerdict {
 
 	var (
 		statuses   []health.Status
@@ -139,21 +153,21 @@ func judgeHealth(ctx context.Context, r client.Reader, entries []releasesv1alpha
 	switch {
 	case len(failedJobs) > 0:
 		return healthVerdict{metav1.ConditionFalse, status.JobFailedReason,
-			counts + ": " + nameObjects(slices.Concat(failedJobs, stalled, notReady)), healthStalled, absentJob, forbidden, absent > 0}
+			counts + ": " + nameObjects(slices.Concat(failedJobs, stalled, notReady)), healthStalled, absentJob, forbidden, absent > 0, nil}
 	case len(stalled) > 0:
 		return healthVerdict{metav1.ConditionFalse, status.ProgressDeadlineExceededReason,
-			counts + ": " + nameObjects(append(stalled, notReady...)), healthStalled, absentJob, forbidden, absent > 0}
+			counts + ": " + nameObjects(append(stalled, notReady...)), healthStalled, absentJob, forbidden, absent > 0, nil}
 	case len(notReady) > 0:
 		return healthVerdict{metav1.ConditionFalse, status.NotRolledOutReason,
-			counts + ": " + nameObjects(notReady), healthBackoff, absentJob, forbidden, absent > 0}
+			counts + ": " + nameObjects(notReady), healthBackoff, absentJob, forbidden, absent > 0, nil}
 	case len(unreadable) > 0:
 		return healthVerdict{metav1.ConditionUnknown, status.HealthUnknownReason,
-			counts + ": " + unreadable[0], healthBackoff, absentJob, forbidden, absent > 0}
+			counts + ": " + unreadable[0], healthBackoff, absentJob, forbidden, absent > 0, nil}
 	case agg == health.Unknown:
 		return healthVerdict{metav1.ConditionUnknown, status.HealthUnknownReason,
-			counts + ": the inventory is empty", healthNoRequeue, false, forbidden, absent > 0}
+			counts + ": the inventory is empty", healthNoRequeue, false, forbidden, absent > 0, nil}
 	default:
-		return healthVerdict{metav1.ConditionTrue, status.RolledOutReason, counts, healthNoRequeue, false, forbidden, absent > 0}
+		return healthVerdict{metav1.ConditionTrue, status.RolledOutReason, counts, healthNoRequeue, false, forbidden, absent > 0, nil}
 	}
 }
 
@@ -163,7 +177,7 @@ func judgeHealth(ctx context.Context, r client.Reader, entries []releasesv1alpha
 func unreadableVerdict(entries []releasesv1alpha1.InventoryEntry, err error) healthVerdict {
 	_, ready, total := health.Aggregate(nil, len(entries))
 	return healthVerdict{metav1.ConditionUnknown, status.HealthUnknownReason,
-		fmt.Sprintf("%d/%d objects ready: building the health reader: %v", ready, total, err), healthBackoff, false, isForbidden(err), false}
+		fmt.Sprintf("%d/%d objects ready: building the health reader: %v", ready, total, err), healthBackoff, false, isForbidden(err), false, nil}
 }
 
 // readEntries reads every entry, at most healthReadParallelism at a time, all

@@ -62,12 +62,14 @@ The controller can put back a value that somebody changed with `kubectl`, within
    | Something added with `kubectl`, such as a label or a variable | It is removed |
    | Something added by another program | It stays |
    | `kubectl rollout restart` | The restart stays |
-   | `kubectl scale`, where the module sets no number of replicas | The number stays |
+   | `kubectl scale`, where the module sets no number of replicas | The number stays, and nothing names it |
+   | A finalizer or an owner that somebody added | It stays, and nothing names it |
    | A disk that was made larger | It stays larger |
    | A volume of a StatefulSet that was moved to another claim | It stays, because the data is there now. `Drifted` names it |
+   | A volume of a Deployment that was moved to another claim | It goes back. The Pods start again with the claim of the module, and the other claim is kept |
    | An annotation that begins with `opmodel.dev/` and that the module does not set | It stays |
    | The [mark `opmodel.dev/keep`](/docs/operating/deletion-and-pruning/#mark-an-object-so-that-it-stays), set by hand | It stays, also when the module writes another value |
-   | A deleted object | It is created again. A finished Job is not run again |
+   | A deleted object | It is created again. A finished Job is not run again. Where the controller never saw it finish, because it was not running then and the app was not healthy, the Job runs again |
 
 6. Stop it in an emergency.
 
@@ -82,7 +84,7 @@ kubectl scale deployment shop -n shop --replicas=1
 kubectl get events -n shop --field-selector reason=DriftUndone
 ```
 
-The number goes back within seconds, and one `DriftUndone` event names the object, the field and the program. `Drifted` is `False` with the reason `InSync`.
+The number goes back within seconds, and one `DriftUndone` event names the object, the field and the program. For a field that was removed it names no program, because Kubernetes does not record one. `Drifted` is `False` with the reason `InSync`.
 
 Another result has a reason of its own:
 
@@ -90,7 +92,7 @@ Another result has a reason of its own:
 - **`DriftUndoGivenUp`:** another program set its value again each time. The controller waits longer after each try, from 10 seconds up to one hour, and stops after 20 tries. Decide which of the two owns the field. Then name it in `opmodel.dev/unmanaged-fields`, or stop the other program and [ask for a reconcile](/docs/diagnostics/controller-conditions/#ask-for-a-reconcile). The flags `--drift-max-tries` and `--drift-max-pause` of the controller change the limits.
 - **`UnmanagedFieldNotFound`,** an event: a line of `opmodel.dev/unmanaged-fields` names no field. Write it as Kubernetes prints it, `containers[name="shop"]` and not `containers[0]`.
 
-While a new version of the app fails, and `Ready` is `False`, nothing is put back and `Drifted` keeps its last answer.
+While `Ready` is `False`, for example because a new version fails, nothing is put back. `Drifted` is then `Unknown` with the reason of `Ready`, unless it already named a difference. A deleted object needs the module again. When the registry does not answer, the object comes back later, and other edits still go back.
 
 ## Related
 

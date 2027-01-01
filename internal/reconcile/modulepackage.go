@@ -445,6 +445,7 @@ func ReconcileModulePackage(
 	undo.putBack(ctx, guarded.writesNothing(digestsUnchanged), guarded.restore != nil, guarded.rm, guarded.client, converted)
 	if guarded.writesNothing(digestsUnchanged) {
 		log.Info("No changes detected, skipping apply")
+		reportUnknownFields(params.EventRecorder, &pkg, guard.unmanaged)
 		params.EventRecorder.Eventf(&pkg, nil, corev1.EventTypeNormal, status.NoOpReason, "Reconcile", "No changes detected")
 		outcome = NoOp
 		identities.fillEmpty(&pkg.Status.InstanceUUID)
@@ -455,6 +456,7 @@ func ReconcileModulePackage(
 		// Judged before the deferred NoOp commit, which patches it.
 		v := judgePackageHealth(ctx, params, &pkg, inventoryEntries(pkg.Status.Inventory))
 		applyHealth(&pkg, v)
+		params.Undo.sawCompleted(client.ObjectKeyFromObject(&pkg), v.completed)
 		undo.keep(keptKey, converted)
 		return ctrl.Result{RequeueAfter: undo.requeue(
 			packageRequeue(healthRequeue(v, undo.followedSince(pkg.Status.LastAppliedAt), time.Now()), interval))}, nil

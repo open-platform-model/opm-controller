@@ -342,11 +342,12 @@ in memory. No render runs, and `status.history`, `lastAttempted*` and
 | `kubectl rollout restart` ran | Its mark stays, also when something else on the object goes back |
 | An annotation beginning with `opmodel.dev/` was added | It stays, and nothing reports it. Where the module sets it, the value of the module counts, except over a mark `opmodel.dev/keep` that was set by hand |
 | The module sets no `spec.replicas` and `kubectl` scaled the object | The count stays |
-| Something was added to a PersistentVolumeClaim, or a finalizer or an owner to any object | It stays |
+| Something was added to a PersistentVolumeClaim, or a finalizer or an owner to any object | It stays, and nothing reports it |
+| A volume of a Deployment was moved to another claim | It goes back, and the pods start again with the claim of the render |
 | A volume of a StatefulSet was moved to another claim | It stays, because the data is there now. `Drifted` is `True` and says so |
-| An object was deleted | The instance renders at once and creates it again |
-| A Job without `ttlSecondsAfterFinished` was deleted | It is not created again when the instance was `Healthy` before, because then the Job had finished. It leaves `status.inventory` |
-| The controller started | Each such instance renders once. When that render fails, the instance stays as it is and the controller tries again |
+| An object was deleted | The instance renders at once and creates it again. When that render fails, `Ready` stays, the controller tries again every minute, and edits of other objects still go back |
+| A Job without `ttlSecondsAfterFinished` was deleted | It is not created again when the instance was `Healthy` before, because then the Job had finished, or when the controller read it as completed since the last apply. It leaves `status.inventory`. What was read is kept in memory |
+| The controller started | Each such instance renders once. When that render fails, the instance stays as it is, `Drifted` is no longer `InSync`, and the controller tries again |
 | An object cannot be compared or put back | `Drifted` is `True` and names it, `Ready` stays, and the controller tries again after the pauses below |
 | The instance is suspended, is being deleted or belongs to the CLI | Nothing is watched and nothing goes back |
 | A new version does not render or apply | Nothing goes back until the instance is `Ready` again |
@@ -410,9 +411,13 @@ With `Report` and `Undo`, `Drifted` always gives an answer:
 | `False`, `InSync` | The last comparison found no difference |
 | `False`, `WatchForbidden` | The same, but the identity may not `list` or `watch` a kind of the app. Its edits are found when the whole app is compared. The message names the right. It goes on by itself when the right is given. When a right is taken away, the open watch goes on for up to 10 minutes, and the reason comes after that |
 | `True` | Something differs. A missing right stands at the end of the message |
+| `Unknown`, the reason of `Ready` | Nothing is compared, because the last reconcile failed |
 
-While a new version fails (`Ready` is `False`), nothing is compared, no edit goes
-back, and `Drifted` stays as the last comparison left it.
+While the app cannot be reconciled (`Ready` is `False`: a new version fails, or
+the source or a package in `spec.dependsOn` is not `Ready`), nothing is compared
+and no edit goes back. `Drifted` is then `Unknown`, unless it was `True`: what
+was found to differ stays named. The same holds when only the render for an undo
+fails, and `Ready` stays `True` then.
 
 #### How often the whole app is looked at
 

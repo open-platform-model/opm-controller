@@ -370,6 +370,7 @@ func MarkStalled(obj conditions.Setter, reason, messageFormat string, messageArg
 	message := bounded(messageFormat, messageArgs...)
 	conditions.MarkStalled(obj, reason, "%s", message)
 	conditions.MarkFalse(obj, ReadyCondition, reason, "%s", message)
+	DoubtInSync(obj, reason)
 }
 
 // MarkReady sets Ready=True and removes Reconciling and Stalled conditions.
@@ -440,10 +441,12 @@ func MarkHealthy(obj conditions.Setter, s metav1.ConditionStatus, reason, messag
 	}
 }
 
-// MarkNotReady sets Ready=False with the given reason and message.
+// MarkNotReady sets Ready=False with the given reason and message. Like every
+// failure it ends a Drifted that says that nothing differs (DoubtInSync).
 func MarkNotReady(obj conditions.Setter, reason, messageFormat string, messageArgs ...any) {
 	message := bounded(messageFormat, messageArgs...)
 	conditions.MarkFalse(obj, ReadyCondition, reason, "%s", message)
+	DoubtInSync(obj, reason)
 }
 
 // MarkReconcilePanic records a reconcile that panicked: Reconciling=True,
@@ -454,6 +457,7 @@ func MarkReconcilePanic(obj conditions.Setter, messageFormat string, messageArgs
 	message := bounded(messageFormat, messageArgs...)
 	conditions.MarkReconciling(obj, ReconcilePanicReason, "%s", message)
 	conditions.MarkFalse(obj, ReadyCondition, ReconcilePanicReason, "%s", message)
+	DoubtInSync(obj, ReconcilePanicReason)
 }
 
 // MarkRenderTimedOut records a render that did not finish within its
@@ -464,6 +468,7 @@ func MarkRenderTimedOut(obj conditions.Setter, messageFormat string, messageArgs
 	message := bounded(messageFormat, messageArgs...)
 	conditions.MarkReconciling(obj, RenderTimedOutReason, "%s", message)
 	conditions.MarkFalse(obj, ReadyCondition, RenderTimedOutReason, "%s", message)
+	DoubtInSync(obj, RenderTimedOutReason)
 }
 
 // driftMaxNames is the most drifted objects a message names.
@@ -513,6 +518,15 @@ func forgetInSync(obj conditions.Setter) {
 	}
 }
 
+// DoubtInSync turns a Drifted=False into Unknown with the reason of Ready: an
+// app that is not Ready is not compared, so an edit would not be seen. What was
+// found to differ stays named.
+func DoubtInSync(obj conditions.Setter, reason string) {
+	if conditions.IsFalse(obj, DriftedCondition) {
+		MarkDriftUnknown(obj, reason, "edits are not looked for while the app cannot be reconciled")
+	}
+}
+
 // listedNames joins the first driftMaxNames of names and counts the rest.
 func listedNames(names []string) string {
 	listed := strings.Join(names[:min(len(names), driftMaxNames)], ", ")
@@ -525,7 +539,8 @@ func listedNames(names []string) string {
 // MarkDriftUnknown sets Drifted=Unknown: drift detection could not give a
 // verdict. The reason is DriftCheckForbiddenReason when the dry-run was
 // refused, ImpersonationFailedReason when the identity that applies could not
-// be impersonated and no dry-run was sent. Informational, like MarkDrifted:
+// be impersonated and no dry-run was sent, and the reason of a failure while
+// nothing is compared because of it. Informational, like MarkDrifted:
 // no other condition is touched.
 func MarkDriftUnknown(obj conditions.Setter, reason, messageFormat string, messageArgs ...any) {
 	message := bounded(messageFormat, messageArgs...)
