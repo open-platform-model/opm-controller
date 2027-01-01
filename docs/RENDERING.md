@@ -372,7 +372,10 @@ in for that object and writes it no more. `Drifted` has the reason
 `DriftUndoGivenUp`, and a Warning event names the object, the field and the
 program. The other objects go on being put back. An object that is deleted again
 and again is counted in the same way, and an undo that the API server refuses
-counts as a try.
+counts as a try. So does a comparison that it refuses: the message then says
+`not compared`, and nobody need have changed the object. An object that was
+given up is still compared with each look at the whole app, so a refusal ends
+by itself when its cause, such as a missing right, is gone.
 
 The count is kept in memory for each field of an object. It begins anew with the
 apply of a new version, with `opmodel.dev/reconcile-requested-at`, when the
