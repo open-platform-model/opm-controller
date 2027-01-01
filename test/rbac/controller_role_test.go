@@ -41,7 +41,8 @@ func controllerRoles(t *testing.T) map[string]rbacv1.ClusterRole {
 	}
 	var fromDist []byte
 	for doc := range strings.SplitSeq(string(install), "\n---\n") {
-		if strings.Contains(doc, "\nkind: ClusterRole\n") && strings.Contains(doc, "\n  name: opm-controller-manager-role\n") {
+		if strings.Contains(doc, "\nkind: ClusterRole\n") &&
+			strings.Contains(doc, "\n  name: opm-controller-manager-role\n") {
 			fromDist = []byte(doc)
 		}
 	}
