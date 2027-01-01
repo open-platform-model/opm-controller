@@ -28,6 +28,8 @@ The write goes through the checks of a normal apply, one object at a time and ne
 
 An object names the fields that stay as they are with the annotation `opmodel.dev/unmanaged-fields`, not the CR. The annotation then counts for every writer of OPM, and a policy engine can set it beside the value that it holds. What a line means is decided in the library. The apply of such an object carries the version that was read, so a value that is written in the same moment is not put back.
 
+A `ModulePackage` gets all of it with the same field. Its controller has watches of its own, because an instance and a package can share a name. An edit is compared only while the source serves the artifact of the last render. Without the field a package is not compared at all.
+
 A shorter interval was not chosen because it costs a dry run for every object each time and still reacts late. A watch on whole objects was not chosen because of its memory.
 
 ## Consequences

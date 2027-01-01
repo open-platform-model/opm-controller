@@ -42,7 +42,8 @@ type ModulePackageSpec struct {
 	// inventory digests with the last applied ones. When they all match it
 	// creates the applied objects that no longer exist and writes nothing
 	// else, so a change made directly to an applied object is not detected or
-	// reverted until the rendered output changes. A package is reconciled
+	// reverted until the rendered output changes, unless
+	// spec.rollout.driftCorrection asks for it. A package is reconciled
 	// sooner when its source turns ready or changes, and when a package it
 	// depends on turns ready. A source that is not ready and a download that
 	// failed are retried after a delay that starts at a few seconds and doubles,

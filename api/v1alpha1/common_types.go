@@ -102,7 +102,8 @@ type RolloutSpec struct {
 	// it. Report names within seconds what Undo would put back, and writes
 	// nothing. Undo puts the value back within seconds, with a DriftUndone
 	// event that names the object, the field and the program. An absent value
-	// means None. A ModulePackage does not act on Report or Undo.
+	// means None. An object of a ModulePackage is compared only with Report or
+	// Undo.
 	// +optional
 	DriftCorrection DriftCorrection `json:"driftCorrection,omitempty"`
 }

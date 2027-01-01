@@ -212,7 +212,8 @@ package opm_controller
 	it. Report names within seconds what Undo would put back, and writes
 	nothing. Undo puts the value back within seconds, with a DriftUndone
 	event that names the object, the field and the program. An absent value
-	means None. A ModulePackage does not act on Report or Undo.
+	means None. An object of a ModulePackage is compared only with Report or
+	Undo.
 	"""
 											enum: [
 												"None",
@@ -782,7 +783,8 @@ package opm_controller
 	inventory digests with the last applied ones. When they all match it
 	creates the applied objects that no longer exist and writes nothing
 	else, so a change made directly to an applied object is not detected or
-	reverted until the rendered output changes. A package is reconciled
+	reverted until the rendered output changes, unless
+	spec.rollout.driftCorrection asks for it. A package is reconciled
 	sooner when its source turns ready or changes, and when a package it
 	depends on turns ready. A source that is not ready and a download that
 	failed are retried after a delay that starts at a few seconds and doubles,
@@ -818,7 +820,8 @@ package opm_controller
 	it. Report names within seconds what Undo would put back, and writes
 	nothing. Undo puts the value back within seconds, with a DriftUndone
 	event that names the object, the field and the program. An absent value
-	means None. A ModulePackage does not act on Report or Undo.
+	means None. An object of a ModulePackage is compared only with Report or
+	Undo.
 	"""
 											enum: [
 												"None",

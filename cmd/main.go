@@ -395,6 +395,7 @@ func main() {
 		ControllerVersion:     controllerVersion,
 		LibraryVersion:        libraryVersion,
 		DriftRenderInterval:   driftRenderInterval,
+		DriftLimits:           driftLimits,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "ModulePackage")
 		os.Exit(1)

@@ -269,7 +269,7 @@ func ReconcileModuleInstance(
 	if err := params.Client.Get(ctx, req.NamespacedName, &mi); err != nil {
 		return ctrl.Result{}, forgetGone(params.Undo, req, err)
 	}
-	undo := startUndo(params, &mi)
+	undo := startUndo(undoInstance{params, &mi})
 
 	// Instances the controller does not reconcile: CLI-owned ones and the
 	// controller's own. Both are decided before finalizer registration.
@@ -507,7 +507,7 @@ func ReconcileModuleInstance(
 		return end.result, end.err
 	}
 	if err != nil && !errors.As(err, &convErr) {
-		end := instanceRenderFailed(ctx, params, patcher, undo, conditionsAtStart, err)
+		end := instanceRenderFailed(ctx, params, patcher, &mi, undo, conditionsAtStart, err)
 		outcome, errMsg, retryAfter, skipCommit = end.outcome, end.errMsg, end.retryAfter, end.nothingAttempted
 		return end.result, nil
 	}
@@ -863,7 +863,7 @@ func endRefusedNoOp(
 ) phaseFail {
 	if !forbiddenConfirmed(conditionsAtStart, time.Now()) {
 		identities.fillEmpty(&mi.Status.InstanceUUID)
-		return phaseFail{NoOp, "", forbiddenConfirmAfter}
+		return phaseFail{outcome: NoOp, retryAfter: forbiddenConfirmAfter}
 	}
 	reason := status.ApplyFailedReason
 	if effectiveSA != "" {
@@ -873,7 +873,7 @@ func endRefusedNoOp(
 	recorder.Eventf(mi, nil, corev1.EventTypeWarning, reason, "Reconcile", "%s", msg)
 	status.MarkNotReady(mi, reason, "%s", msg)
 	retry := retryIntervalFor(FailedTransient, reconcileFailureCount(mi.Status.FailureCounters))
-	return phaseFail{FailedTransient, msg, retry}
+	return phaseFail{outcome: FailedTransient, errMsg: msg, retryAfter: retry}
 }
 
 // waitEnd is how a reconcile ends when the render slots gave it no render.
@@ -911,7 +911,7 @@ func instanceWaitFailed(
 	status.MarkModuleUnresolved(mi, status.RenderTimedOutReason,
 		status.ModuleRef(mi.Spec.Module.Path, mi.Spec.Module.Version))
 	retry := retryIntervalFor(FailedTransient, reconcileFailureCount(mi.Status.FailureCounters))
-	return waitEnd{phaseFail: phaseFail{FailedTransient, msg, retry}, result: ctrl.Result{RequeueAfter: retry}}
+	return waitEnd{phaseFail: phaseFail{outcome: FailedTransient, errMsg: msg, retryAfter: retry}, result: ctrl.Result{RequeueAfter: retry}}
 }
 
 // instanceRenderFailed records a render that returned an error. A render that
@@ -932,6 +932,7 @@ func instanceRenderFailed(
 	ctx context.Context,
 	params *ModuleInstanceParams,
 	patcher *patch.SerialPatcher,
+	mi *releasesv1alpha1.ModuleInstance,
 	undo *undoRun,
 	conditionsAtStart []metav1.Condition,
 	err error,
@@ -940,9 +941,9 @@ func instanceRenderFailed(
 		return waitEnd{nothingAttempted: true, result: res}
 	}
 	err = explainRender(ctx, params.Client, err)
-	outcome, errMsg := classifyRenderError(undo.mi, params.EventRecorder, err)
-	retry := renderRetry(outcome, undo.mi, err, params.AwaitPlatform)
-	return waitEnd{phaseFail: phaseFail{outcome, errMsg, retry}, result: ctrl.Result{RequeueAfter: retry}}
+	outcome, errMsg := classifyRenderError(mi, params.EventRecorder, err)
+	retry := renderRetry(outcome, mi, err, params.AwaitPlatform)
+	return waitEnd{phaseFail: phaseFail{outcome: outcome, errMsg: errMsg, retryAfter: retry}, result: ctrl.Result{RequeueAfter: retry}}
 }
 
 // finishedJobs returns the missing Jobs this reconcile must not create again:
@@ -1012,80 +1013,6 @@ func judgeHealthAs(
 	}
 	effectiveSA, _ := resolveEffectiveSA(mi.Spec.ServiceAccountName, params.DefaultServiceAccount)
 	return judgeHealth(ctx, appliedReader(effectiveSA, applyClient, params.APIReader, params.Client), entries)
-}
-
-// skipInstanceRender skips the render of mi when its inputs are unchanged
-// (instanceRenderSkippable) and the health judgement can be finished without
-// one (judgeSkippedInstance). It reports whether the reconcile is done.
-func skipInstanceRender(
-	ctx context.Context,
-	params *ModuleInstanceParams,
-	patcher *patch.SerialPatcher,
-	mi *releasesv1alpha1.ModuleInstance,
-) (ctrl.Result, bool) {
-	if !instanceRenderSkippable(ctx, params, mi) {
-		return ctrl.Result{}, false
-	}
-	return judgeSkippedInstance(ctx, params, patcher, mi)
-}
-
-// judgeSkippedInstance judges the health of a ModuleInstance whose render was
-// skipped and patches the Healthy condition; the patch is empty when
-// the judgement did not change it. Nothing else is written: no
-// observedGeneration, no lastAttempted*, no history, no event. A failed
-// patch is logged, and the health requeue is returned either way.
-//
-// It returns false, with nothing written, when the judgement read an
-// inventory Job as absent: the inventory does not say whether the Job sets a
-// TTL, so the caller renders, and the render removes an expired Job from the
-// inventory or restores a deleted one. After either, the next skip finds no
-// absent Job, so this costs one render per Job. While the last drift
-// detection failed a render cannot classify the Job (the missing set is
-// unknown), so the skip stands and the Job is reported Missing; without that
-// bound a failing dry-run would render on every health requeue.
-func judgeSkippedInstance(
-	ctx context.Context,
-	params *ModuleInstanceParams,
-	patcher *patch.SerialPatcher,
-	mi *releasesv1alpha1.ModuleInstance,
-) (ctrl.Result, bool) {
-	_, applyClient, buildErr := buildApplyClient(ctx, params, mi)
-	return judgeSkippedAs(ctx, params, patcher, mi, applyClient, buildErr)
-}
-
-// judgeSkippedAs is judgeSkippedInstance through the client that
-// buildApplyClient returned for mi, with the error it returned. It also
-// patches the Drifted condition, which only an undo sets before.
-func judgeSkippedAs(
-	ctx context.Context,
-	params *ModuleInstanceParams,
-	patcher *patch.SerialPatcher,
-	mi *releasesv1alpha1.ModuleInstance,
-	applyClient client.Client,
-	buildErr error,
-) (ctrl.Result, bool) {
-	// A ServiceAccount that is gone ends the skip: the render's reconcile
-	// reports it.
-	if sa, _ := resolveEffectiveSA(mi.Spec.ServiceAccountName, params.DefaultServiceAccount); apply.IsServiceAccountGone(buildErr, sa) {
-		return ctrl.Result{}, false
-	}
-	v := judgeHealthAs(ctx, params, mi, applyClient, buildErr, inventoryEntries(mi.Status.Inventory))
-	// Only a render can say whether the object is still Ready when its own
-	// objects may not be read any more.
-	if v.forbidden {
-		return ctrl.Result{}, false
-	}
-	if v.absentJob && driftFailureCount(mi.Status.FailureCounters) == 0 {
-		logf.FromContext(ctx).Info("An inventory Job is absent, rendering to classify it")
-		return ctrl.Result{}, false
-	}
-	applyHealth(mi, v)
-	if err := patcher.Patch(ctx, mi,
-		patch.WithOwnedConditions{Conditions: []string{status.HealthyCondition, status.DriftedCondition}},
-	); err != nil {
-		logf.FromContext(ctx).Error(err, "Failed to patch the conditions of a skipped render")
-	}
-	return ctrl.Result{RequeueAfter: instanceRequeue(healthRequeue(v, mi.Status.LastAppliedAt, time.Now()), intervalOf(params, mi))}, true
 }
 
 // requeueJitter is the largest share of the instance reconcile interval that
@@ -1288,19 +1215,19 @@ func detectDrift(
 	ctx context.Context,
 	rm *fluxssa.ResourceManager,
 	identityErr, guardErr error,
-	mi *releasesv1alpha1.ModuleInstance,
+	obj conditions.Setter,
 	resources []*unstructured.Unstructured,
 ) (missing, unchangeable []*unstructured.Unstructured, failed bool) {
 	log := logf.FromContext(ctx)
 	if identityErr != nil {
 		log.Error(identityErr, "Drift detection did not run, the identity that applies could not be built")
-		status.MarkDriftUnknown(mi, status.ImpersonationFailedReason, "drift detection did not run: %s", identityErr)
+		status.MarkDriftUnknown(obj, status.ImpersonationFailedReason, "drift detection did not run: %s", identityErr)
 		return nil, nil, true
 	}
 	if guardErr != nil {
 		log.Error(guardErr, "Drift detection did not run, an object could not be read")
 		if isForbidden(guardErr) {
-			status.MarkDriftUnknown(mi, status.DriftCheckForbiddenReason, "%s", guardErr)
+			status.MarkDriftUnknown(obj, status.DriftCheckForbiddenReason, "%s", guardErr)
 		}
 		return nil, nil, true
 	}
@@ -1308,17 +1235,17 @@ func detectDrift(
 	if err != nil {
 		log.Error(err, "Drift detection failed, continuing reconcile")
 		if driftResult != nil && driftResult.Drifted {
-			status.MarkDrifted(mi, driftResult.Names())
+			status.MarkDrifted(obj, driftResult.Names())
 		} else if isForbidden(err) {
-			status.MarkDriftUnknown(mi, status.DriftCheckForbiddenReason, "%s", err)
+			status.MarkDriftUnknown(obj, status.DriftCheckForbiddenReason, "%s", err)
 		}
 		return nil, nil, true
 	}
 	if driftResult.Drifted {
 		log.Info("Drift detected", "driftedResources", len(driftResult.Resources))
-		status.MarkDrifted(mi, driftResult.Names())
+		status.MarkDrifted(obj, driftResult.Names())
 	} else {
-		status.ClearDrifted(mi)
+		status.ClearDrifted(obj)
 	}
 	return driftResult.Missing, driftResult.Unchangeable, false
 }
@@ -2179,7 +2106,6 @@ func reportResume(ctx context.Context, recorder events.EventRecorder, mi *releas
 // the conditions of renderSkip.maySkip. It logs the skip.
 func instanceRenderSkippable(ctx context.Context, params *ModuleInstanceParams, mi *releasesv1alpha1.ModuleInstance) bool {
 	if params.DriftRenderInterval <= 0 || mi.Status.LastAppliedInputs == nil ||
-		requestPending(mi) ||
 		lastApplyOfInstance(&mi.Status).unfinished() {
 		return false
 	}
