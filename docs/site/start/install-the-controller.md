@@ -261,9 +261,9 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
-### Controller 1.7.0
+### Controller 1.8.0
 
-**Upgrade `opm` before you let the namespace or the controller decide about deletes.** Two new settings can make the controller delete the objects of an app that does not set `spec.prune`: the annotation `opmodel.dev/prune: "true"` on a namespace, and the controller parameter `--default-prune`. `opm` 1.6 does not know them: `opm instance delete` then says that the objects stay, and the controller deletes them. So use `opm` 1.7.0 everywhere before you set one of the two. Without them, a delete does what it did before. See [Suspend or protect a namespace](/docs/operating/suspend-or-protect-a-namespace/).
+**Upgrade `opm` before you let the namespace or the controller decide about deletes.** Two new settings can make the controller delete the objects of an app that does not set `spec.prune`: the annotation `opmodel.dev/prune: "true"` on a namespace, and the controller parameter `--default-prune`. `opm` 1.7.0 and older do not know them: `opm instance delete` then says that the objects stay, and the controller deletes them. So use `opm` 1.8.0 everywhere before you set one of the two. Without them, a delete does what it did before. See [Suspend or protect a namespace](/docs/operating/suspend-or-protect-a-namespace/).
 
 **Look for annotations that you have already.** From this version on, the controller reads `opmodel.dev/suspend` and `opmodel.dev/prune` on each namespace. Nothing of OPM wrote them before. To check:
 
@@ -277,7 +277,25 @@ kubectl get namespaces -o custom-columns='NAME:.metadata.name,SUSPEND:.metadata.
 
 **The `Suspended` event comes once for each cause.** Before, the controller sent it again at each reconcile of a suspended app. Watch the condition `Ready` with the reason `Suspended` if you need the state.
 
-**Before you go back to 1.6.0,** read [Before you go back to an older controller](/docs/operating/suspend-or-protect-a-namespace/#before-you-go-back-to-an-older-controller). That version ignores the annotations. Go back with `opm controller install --version 1.6.0`, and not with the image alone.
+**Before you go back to 1.7.0,** read [Before you go back to an older controller](/docs/operating/suspend-or-protect-a-namespace/#before-you-go-back-to-an-older-controller). That version ignores the annotations. Go back with `opm controller install --version 1.7.0`, and not with the image alone.
+
+### Controller 1.7.0
+
+**You can mark an object so that it stays.** The controller does not delete an object with the annotation `opmodel.dev/keep` set to `true`: not with its instance, not when a new version no longer has it, and not with `spec.rollout.forceConflicts`. Nothing changes for an object without the annotation. See [Deletion and pruning](/docs/operating/deletion-and-pruning/).
+
+- Upgrade the controller before you set the first mark. An older controller deletes a marked object without a word. The same holds when you go back to an older controller: the marks stay on the objects, and nothing reads them.
+- Upgrade `opm` to 1.7.0 too. An older `opm` deletes the marked objects of an instance that the CLI manages.
+- `opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too. Only descriptions changed.
+
+### Controller 1.6.1
+
+**An app that was refused because of a changed port gets its new version.** After `kubectl edit` or `kubectl rollout undo` changed a port, the controller could not change it any more, and the instance stayed at `ApplyFailed` with `Duplicate value`. Now the next try goes through, right after the upgrade, and the pods start again. The same holds for a variable, the source of a volume, a mount and the kind of a probe. An event with the reason `FieldsTakenBack` names what was taken back. Other changes by hand stay as they were.
+
+**Check what you changed with `kubectl` on purpose:** a port, a variable, the source of a volume, a mount or the kind of a probe. Put it into the values of the instance or into the module before you upgrade. A volume matters most. If you moved it to a PersistentVolumeClaim by hand, the next apply starts the app on the volume of the module again. The claim is not deleted, but the app does not see its data. One case is safe: a StatefulSet whose module brings its own claim. While the claim that you set by hand exists, such an apply is refused with the reason `DiskRefused`, and nothing changes. See [Deletion and pruning](/docs/operating/deletion-and-pruning/#a-stateful-app-is-not-started-on-an-empty-disk).
+
+**`spec.rollout.forceConflicts` deletes less.** Such an object was deleted and created again. Now it is updated. When a program other than `kubectl` or `opm` holds the port or a detail of it, it is still deleted and created again. A Service with a fixed node port is refused then, as before.
+
+**`Drifted` names an app whose port was changed by hand.** Before, one such object ended the check of the whole app, and a deleted object of the app did not come back. Now the check goes on, and the deleted object is created again.
 
 ### Controller 1.6.0
 

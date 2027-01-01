@@ -42,5 +42,5 @@
 
 ## Risks
 
-- **A cli 1.6.0 beside this controller** says wrongly that objects stay. The release notes say which one to update first.
+- **A cli 1.7.0 beside this controller** says wrongly that objects stay. The release notes say which one to update first.
 - **Somebody sets `--default-prune` on a cluster in use.** From then on a deleted app without `spec.prune` is gone. Nothing is deleted at the moment of the change, and `status.prune` shows on each app what would happen.

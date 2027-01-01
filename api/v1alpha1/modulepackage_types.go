@@ -72,7 +72,8 @@ type ModulePackageSpec struct {
 	// status.prune reports what counts.
 	//
 	// Namespaces and CustomResourceDefinitions are never deleted, and
-	// PersistentVolumeClaims are kept unless spec.dataPolicy is Delete.
+	// PersistentVolumeClaims are kept unless spec.dataPolicy is Delete. An object with the annotation
+	// opmodel.dev/keep, set to "true", is never deleted either.
 	// +optional
 	Prune *bool `json:"prune,omitempty"`
 
@@ -90,6 +91,8 @@ type ModulePackageSpec struct {
 	// --default-prune can give it, and Delete then deletes the claims. Claims
 	// that a StatefulSet creates from its volumeClaimTemplates are never
 	// tracked and never deleted by the controller, whatever this field says.
+	// A claim with the annotation opmodel.dev/keep, set to "true", stays also
+	// with Delete.
 	//
 	// The field also governs the forced recreate of
 	// spec.rollout.forceConflicts, with or without spec.prune. With Keep, or

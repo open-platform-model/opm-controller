@@ -47,10 +47,11 @@ When apply runs (due to source, config or render changes, or to update the manag
 - **THEN** the `Drifted` condition is removed or set to `False`
 
 ### Requirement: Drift detection failure increments counter
-If the SSA dry-run API call fails, or drift detection cannot run because the effective ServiceAccount cannot be impersonated, the controller MUST increment `status.failureCounters.drift`. A failure other than a `Forbidden` answer or a failed impersonation leaves the `Drifted` condition as it was; those two set it to `Unknown` ("A Forbidden read or dry-run sets Drifted to Unknown" and "A ServiceAccount that cannot be impersonated sets Drifted to Unknown").
+If the SSA dry-run API call fails, or drift detection cannot run because the effective ServiceAccount cannot be impersonated, the controller MUST increment `status.failureCounters.drift`. A failure leaves the `Drifted` condition as it was, except that a `Forbidden` answer or a failed impersonation sets it to `Unknown`. A refusal for a list entry of another program is drift and no failure ("An object with a list entry of another program in the way is drift").
 
 #### Scenario: Dry-run API failure
 - **GIVEN** a ModuleRelease where the API server returns an error other than `Forbidden` during dry-run
+- **AND** the error is not about a list entry of another program
 - **WHEN** the controller runs Phase 4
 - **THEN** `status.failureCounters.drift` is incremented
 - **AND** the `Drifted` condition keeps its previous value
@@ -323,7 +324,7 @@ Drift detection MUST compare only the objects the apply verdict allows, without 
 - **THEN** the controller does not write the ConfigMap
 
 ### Requirement: The read the verdict needs is the one read per object before the dry-run
-As in requirement "An object adopted by another instance is neither drift nor restored": The read the verdict needs MUST be the one read made per object before the dry-run, so a reconcile that renders sends no more requests per object than before.
+As in requirement "An object adopted by another instance is neither drift nor restored": The read the verdict needs MUST be the one read made per object before the dry-run, so a reconcile that renders sends no more requests per object than before. Only an object whose render sets `opmodel.dev/keep` is read once more before its dry run, and only an object whose dry run is refused once more after it.
 **Source**: enhancement 0012 ("The apply guard runs on every apply, refusing foreign objects outside the inventory and any object adopted by another instance; a per-object adopt annotation is its only override").
 
 #### Scenario: One read per object
@@ -365,3 +366,52 @@ The message of `Drifted=True` MUST name the drifted objects by kind, namespace a
 #### Scenario: One object was changed by hand
 - **WHEN** a ConfigMap of an instance was changed by hand and drift is detected
 - **THEN** the message of `Drifted` names that ConfigMap
+
+### Requirement: An object with a list entry of another program in the way is drift
+When the API server refuses the dry run of an object because another program holds a list entry, or a field in one, that the render does not have, the controller MUST count that object as drifted, whichever program it is. It MUST go on with the other objects. It MUST NOT change the object or the ownership of its fields.
+
+#### Scenario: A port changed with kubectl
+- **GIVEN** a Ready ModuleInstance whose Deployment has the port 80 with the name `http`, changed to 8080 with `kubectl edit`
+- **WHEN** the controller reconciles and renders with unchanged digests
+- **THEN** `Drifted` is `True` with reason `DriftDetected`, and the message names the Deployment
+- **AND** the port is still 8080, `Ready` is `True` and `status.failureCounters.drift` is not incremented
+
+#### Scenario: Another program
+- **WHEN** `some-ui` changed the port in place of `kubectl`
+- **THEN** `Drifted` is `True` with reason `DriftDetected`
+
+#### Scenario: A fixed node port
+- **WHEN** the port of a Service with a fixed node port was changed with `kubectl`, and the API server answers with an internal error
+- **THEN** `Drifted` is `True`, and the message names the Service
+
+#### Scenario: Another object that drifted
+- **WHEN** a ConfigMap of the same app was changed by hand too
+- **THEN** the message names both objects
+
+#### Scenario: A deleted object of the same app
+- **WHEN** a ConfigMap of the same app was deleted
+- **THEN** the ConfigMap exists again, and the port is still 8080
+- **AND** `Drifted` is `True`
+
+### Requirement: A keep mark that the apply leaves is no drift
+Drift detection MUST compare an object with what an apply would send. An `opmodel.dev/keep` that a user set by hand over another rendered value MUST NOT be drift, and neither MUST a rendered `false` that the live object lacks. Every other difference of the object MUST still be drift. For that comparison it MUST read an object once more only when its render has the annotation, and such a read that fails MUST count as a failed drift check.
+
+#### Scenario: A mark set by hand
+- **GIVEN** a Ready ModuleInstance whose module writes `false` on a ConfigMap that a user marked `true` by hand
+- **WHEN** a reconcile without a change runs
+- **THEN** `Drifted` is not `True`
+
+#### Scenario: A wrong value of the module
+- **GIVEN** a Ready ModuleInstance whose module writes `False` on a ConfigMap that a user marked `true` by hand
+- **WHEN** a reconcile without a change runs
+- **THEN** `Drifted` is not `True`
+
+#### Scenario: The mark of the module is taken off by hand
+- **GIVEN** a Ready ModuleInstance whose module writes `true` on a ConfigMap, and a user who then took the annotation off
+- **WHEN** a reconcile without a change runs
+- **THEN** `Drifted` is `True`
+
+#### Scenario: Another change of the same object
+- **GIVEN** a ConfigMap that a user marked `true` by hand over the `false` of the module, with a changed key in its data too
+- **WHEN** a reconcile without a change runs
+- **THEN** `Drifted` is `True` and names the ConfigMap

@@ -245,7 +245,7 @@ As listed in requirement "A claim whose update the API server refuses returns a 
 - **THEN** no object of the resource set is applied, created or deleted
 
 ### Requirement: A claim is recreated when data deletion is allowed
-The apply MUST take, beside `force`, an option that allows the deletion of data, and the option MUST be off at its zero value. When the option is on, a forced recreate MUST delete and recreate a claim as it does any other object.
+The apply MUST take, beside `force`, an option that allows the deletion of data, and the option MUST be off at its zero value. When the option is on, a forced recreate MUST delete and recreate a claim as it does any other object. A claim that is marked with `opmodel.dev/keep` is the exception (requirement "A forced recreate leaves a marked object in place").
 
 #### Scenario: The claim is recreated when data deletion is allowed
 - **GIVEN** the same claim and resource set
@@ -253,7 +253,7 @@ The apply MUST take, beside `force`, an option that allows the deletion of data,
 - **THEN** the apply succeeds and the claim has a new UID and the new `storageClassName`
 
 ### Requirement: The forced recreate of every other kind is unchanged
-The apply MUST take, beside `force`, an option that allows the deletion of data, and the option MUST be off at its zero value. When `force` is true and the option is off, the apply MUST NOT delete a PersistentVolumeClaim of the core API group. The forced recreate of every other kind MUST delete and recreate as before, with the precondition of the requirement "A forced recreate deletes exactly the object that was read".
+The apply MUST take, beside `force`, an option that allows the deletion of data, and the option MUST be off at its zero value. When `force` is true and the option is off, the apply MUST NOT delete a PersistentVolumeClaim of the core API group. The forced recreate of every other kind MUST delete and recreate an unmarked object as before, with the UID precondition. An object that a takeover answers is not recreated.
 
 #### Scenario: Another kind is recreated as before
 - **GIVEN** a live immutable ConfigMap and a resource set that changes its data
@@ -531,14 +531,14 @@ While `status.applyStartedAt` is set, the apply verdict MUST be asked for a live
 - **THEN** it refuses the reconcile with `ApplyRefused` and does not write the ConfigMap
 
 ### Requirement: A refused object writes nothing
-Before the first write of an apply the controller MUST send every object as a server-side dry run. When the API server refuses one, the reconcile MUST write no object, MUST NOT record the apply and MUST name every refused object. An object that cannot be judged alone MUST NOT stop the apply: a kind the apply defines, a namespace it creates, a webhook without dry run, a missing right where it holds RBAC objects.
+Before its first write an apply MUST send every object as a server-side dry run. When the API server refuses one and no takeover answers that, the reconcile MUST write no object, MUST NOT record the apply and MUST name every refused object. An object that cannot be judged alone MUST NOT stop the apply: a kind the apply defines, a namespace it creates, a webhook without dry run, a missing right where it holds RBAC objects.
 
 #### Scenario: One bad object
 - **WHEN** one object of a render is invalid
 - **THEN** no other object is changed
 
 ### Requirement: No answer writes nothing
-When a dry run or the read of a live object gets no verdict (a server error, a throttle, a conflict, a timeout, a broken connection), the reconcile MUST write no object and MUST be retried as a transient failure. What the apply itself refuses before it writes MUST be asked before anything is removed, patched or deleted.
+When a dry run or the read of a live object gets no verdict (a server error, a throttle, a conflict, a timeout, a broken connection), the reconcile MUST write no object and MUST be retried as a transient failure. A server error for a list entry that the controller can take over, or that another program holds, is a refusal and no missing verdict, except in a render that brings a webhook. What the apply itself refuses before it writes MUST be asked before anything is removed, patched or deleted.
 
 #### Scenario: A webhook is down
 - **GIVEN** a render that brings no webhook
@@ -603,3 +603,316 @@ The controller MUST tell the disk rule whether the render is the one last applie
 #### Scenario: A deleted StatefulSet beside a leftover claim
 - **WHEN** the StatefulSet of an unchanged ModuleInstance is deleted, its claim exists, and another claim with the instance label is left beside it
 - **THEN** the StatefulSet is created again
+
+### Requirement: An apply takes over the list entry that makes the API server refuse it
+When the API server refuses objects of an apply before the first write, and each refusal comes from list entries, or fields in them, that `kubectl` or the OPM CLI owns and the render does not have, the controller MUST take over the ownership of exactly these, ask about these objects again, and apply. It MUST do so before it considers `spec.rollout.forceConflicts`. This holds for a ModuleInstance and a ModulePackage. An apply whose dry runs are all accepted MUST send no additional request.
+
+#### Scenario: A port changed with kubectl
+- **GIVEN** an app whose Deployment has the port 80 with the name `http`, changed to 8080 with `kubectl edit`
+- **WHEN** the next render has the port 9090
+- **THEN** the apply succeeds, and 9090 is the only port of that name
+
+#### Scenario: The port of before the change
+- **WHEN** the same Deployment is applied with port 80 again
+- **THEN** the apply succeeds, and 80 is the only port of that name
+
+#### Scenario: A rollout undone with kubectl
+- **WHEN** `kubectl rollout undo` brought an earlier port back, and the next render has another one
+- **THEN** the apply succeeds with the port of the render
+
+#### Scenario: The app came from the CLI
+- **WHEN** only `opm-cli` owns the port, and the controller applies another one
+- **THEN** the apply succeeds with the port of the render
+
+#### Scenario: Other list entries
+- **WHEN** `kubectl` changed the port of a Service, pointed a variable to a Secret, or changed the source of a volume, the path of a mount or the kind of a probe
+- **THEN** the apply succeeds, and the object has what the render says
+
+#### Scenario: A fixed node port
+- **WHEN** `kubectl` changed the port of a Service whose render fixes the node port, and the API server answers with an internal error for the node port that is there twice
+- **THEN** the apply succeeds
+
+#### Scenario: What was added by hand beside the entry
+- **WHEN** a second port, a variable and a restart were added with `kubectl` beside the changed port
+- **THEN** all of them are still there after the apply
+
+#### Scenario: Applied again
+- **WHEN** the same render is applied again
+- **THEN** the object does not change, and nothing is taken over
+
+#### Scenario: The object is not recreated under force
+- **GIVEN** `spec.rollout.forceConflicts` is true
+- **WHEN** the port that `kubectl` changed is applied with another number
+- **THEN** the Deployment keeps its UID
+
+### Requirement: Nothing is taken over when the apply stops
+When one object of the apply stays refused, gets no answer, or may not be written with the rights of the identity that applies, the controller MUST take over nothing and MUST write no object. So it is for a claim or a taken-in object that only `spec.rollout.forceConflicts` would delete, and for an instance that another object owns. In a render that holds RBAC objects a missing right stops nothing, but the denial of a policy MUST. The message MUST name every refused object and the missing right.
+
+#### Scenario: A mistake in another object
+- **WHEN** the port of a Deployment can be taken over, and a Service of the same render is invalid
+- **THEN** the ownership of the Deployment is as before, no object is written, and the message names both
+
+#### Scenario: A right is missing for another object
+- **GIVEN** an identity that may not patch the Service of the render
+- **WHEN** the port of the Deployment can be taken over
+- **THEN** the ownership of the Deployment is as before, no object is written, and the message names the missing right
+
+#### Scenario: The render brings the missing right
+- **GIVEN** a render whose ClusterRole grants the identity that applies the right to write its new Service
+- **WHEN** the port of the Deployment can be taken over
+- **THEN** it is taken over, the ClusterRole is written, and the apply succeeds as soon as the right holds
+
+#### Scenario: A policy denies another object of a render that brings roles
+- **GIVEN** a render that holds RBAC objects, and a policy that denies its new Service
+- **WHEN** the port of the Deployment can be taken over
+- **THEN** the ownership of the Deployment is as before, no object is written, and the message names the policy
+
+#### Scenario: Another program holds a Service of a render that brings a webhook
+- **WHEN** the port of the Deployment can be taken over, and `some-ui` owns the port of a Service with a fixed node port
+- **THEN** the ownership of the Deployment is as before, no object is written, and the message names `some-ui`
+
+#### Scenario: Another object owns the instance
+- **GIVEN** two ModuleInstances of one identity, of which the first has applied
+- **WHEN** the second renders a port that can be taken over
+- **THEN** the ownership of the Deployment is as before, the second gets the reason `DuplicateOwner` and no `FieldsTakenBack` event
+
+#### Scenario: A claim that force may not delete
+- **GIVEN** `spec.rollout.forceConflicts` is true and `spec.dataPolicy` is not Delete
+- **WHEN** the port of a Deployment can be taken over, and the update of a claim of the same render is refused
+- **THEN** the ownership of the Deployment is as before, and the reason is `ClaimConflict`
+
+### Requirement: A refusal names the other program that owns the entry
+When a program other than `kubectl` and OPM owns the entry in the way, or a field in it, the refusal MUST stay, and its message MUST name the program and the field. That holds also for an internal error; in a render that brings a webhook, and in which nothing has to be taken over, such an object fails alone. The field MUST have the form in which Kubernetes prints it in a conflict. With `spec.rollout.forceConflicts` an unmarked object that is refused as invalid is deleted and created again.
+
+#### Scenario: Another program holds the port
+- **WHEN** `some-ui` owns port 8080 with the name `http`, and the render has 9090
+- **THEN** the apply is refused, no object is written, and the message names `some-ui` and `.spec.template.spec.containers[name="web"].ports[containerPort=8080,protocol="TCP"]`
+
+#### Scenario: Another program holds a detail of the port
+- **WHEN** `kubectl` changed the port to 8080, and `some-ui` then set a host port on it
+- **THEN** nothing is taken over, the apply is refused, and the message names `some-ui` and the port
+
+#### Scenario: Another program holds a fixed node port
+- **WHEN** `some-ui` owns the port of a Service whose render fixes the node port
+- **THEN** the apply is refused, and the message names `some-ui` and the field
+
+#### Scenario: Another program holds a fixed node port in an app that brings a webhook
+- **WHEN** the render also holds a webhook configuration
+- **THEN** the other objects are applied, and the error of the Service names `some-ui` and the field
+
+#### Scenario: Another program and force
+- **GIVEN** `spec.rollout.forceConflicts` is true
+- **WHEN** `some-ui` owns the port of a Deployment, or only a host port on it
+- **THEN** the Deployment is deleted and created again
+
+### Requirement: A takeover holds only for the object that was read
+When another writer changes an object between its read and its takeover, or changes the entry again right after it, the controller MUST read the object and ask about it again, three times at most, and MUST then end the apply as one without an answer.
+
+#### Scenario: Another write in between
+- **WHEN** the takeover gets a conflict once
+- **THEN** the object is read again and the apply succeeds
+
+#### Scenario: Conflicts without end
+- **WHEN** each takeover gets a conflict
+- **THEN** the apply stops after the third one, writes no object and is retried
+
+### Requirement: A refusal after a takeover stops the apply
+When the API server refuses the object after the takeover for another reason, the apply MUST stop with that reason, also with `spec.rollout.forceConflicts` and in a render that holds RBAC objects. No value of an object has changed then, and no apply is recorded in the status.
+
+#### Scenario: Refused for another reason afterwards
+- **WHEN** the takeover succeeds and the API server then refuses the object for another reason
+- **THEN** the apply stops with that reason, and `status.applyStartedAt` is not set
+
+### Requirement: A takeover without an answer is named
+When the takeover gets no answer, or a conflict, the controller MUST read the object again. When the takeover is stored, the apply MUST go on and the event MUST name what was taken. When that cannot be told after a lost answer, the error MUST name the object, each field and the program that owned it.
+
+#### Scenario: The connection breaks
+- **WHEN** the API server stored the takeover and the answer is lost
+- **THEN** the apply goes on, and the event names the field and `kubectl-edit`
+
+#### Scenario: The object cannot be read either
+- **WHEN** the answer is lost, and so is that of the read after it
+- **THEN** the message names the field and `kubectl-edit`, and the next apply succeeds
+
+### Requirement: A takeover that was begun is finished
+When the controller is stopped during the takeovers of an apply, it MUST finish the one in hand, MUST log each one that it made, and MUST begin no other.
+
+#### Scenario: The controller is stopped
+- **WHEN** the controller is stopped while the first of two objects is taken over
+- **THEN** the first takeover is finished and logged, and the ownership of the second object is as before
+
+### Requirement: An apply leaves a mark alone that a user set
+When the render does not hold the annotation `opmodel.dev/keep` for an object, and the managed fields of the live object name a manager that is no OPM runtime for it, the controller MUST NOT remove or change the annotation in any reconcile, and MUST NOT take over the field from that manager.
+
+#### Scenario: A mark set with kubectl outlives every reconcile
+- **GIVEN** an instance with `spec.prune: true` and an own object that a user marked with `kubectl`, whose module does not set the mark
+- **WHEN** the controller reconciles with nothing changed, with a changed setting that changes this object, with a new version of the module, and after a restart, and the instance is then deleted
+- **THEN** after each step the object has the mark, the same manager of the mark and the same UID, and after the delete it is still there
+
+### Requirement: A mark does not keep a finished task from running anew
+A Job that is finished, is the instance's own and whose task a new render changed MUST be replaced also when it is marked with `opmodel.dev/keep`.
+
+#### Scenario: A marked finished Job whose task changed
+- **GIVEN** a finished Job of the instance that is marked `true`
+- **WHEN** a render with a changed task of the same name is applied
+- **THEN** the Job has a new UID and holds the new task
+
+### Requirement: A forced recreate leaves a marked object in place
+An apply with `force` MUST NOT delete an object to create it again when the live object or the rendered one is marked with `opmodel.dev/keep`: the annotation is there and is not `false`. When the check before the first write learns that the API server refuses the update of such an object, the apply MUST be refused there, so no object is applied, created or deleted. This holds for every kind except a batch/v1 Job, for a ModuleInstance and a ModulePackage, and whatever `spec.dataPolicy` says.
+
+#### Scenario: The object in the cluster is marked
+- **GIVEN** an own live ConfigMap that is immutable and that a user marked `true`, and a render that changes its data and changes a second ConfigMap
+- **WHEN** the controller reconciles with `spec.rollout.forceConflicts: true`
+- **THEN** the marked ConfigMap has the same UID and its old data, and the second one is unchanged
+
+#### Scenario: Only the new version brings the mark
+- **GIVEN** an own live ConfigMap that is immutable and has no mark, and a render that sets the mark on it and changes its data
+- **WHEN** the controller reconciles with `spec.rollout.forceConflicts: true`
+- **THEN** the ConfigMap has the same UID and its old data
+
+#### Scenario: A marked claim although data may be deleted
+- **GIVEN** a live claim that is marked `true`, and a render that changes its `storageClassName`
+- **WHEN** the controller reconciles with `spec.rollout.forceConflicts: true` and `spec.dataPolicy: Delete`
+- **THEN** the claim has the same UID, and nothing of the render is applied
+
+#### Scenario: An update that is accepted
+- **GIVEN** a live marked ConfigMap that is not immutable, and a render that changes its data
+- **WHEN** the controller reconciles with `spec.rollout.forceConflicts: true`
+- **THEN** the ConfigMap has the new data and the same UID
+
+#### Scenario: The conflict is resolved
+- **GIVEN** an apply that was refused for a marked object
+- **WHEN** the mark is set to `false`, or the change is taken back
+- **THEN** the next reconcile applies the render and `Ready` is `True`
+
+#### Scenario: Another program holds a list entry of a marked object
+- **GIVEN** a Deployment marked `true` whose port `some-ui` changed, and a render with another port
+- **WHEN** the controller reconciles with `spec.rollout.forceConflicts: true`
+- **THEN** the Deployment has the same UID, nothing is taken over or written, and the message names the mark, `some-ui` and the port
+
+#### Scenario: kubectl changed a port of a marked object
+- **GIVEN** a Deployment marked `true` whose port was changed with `kubectl`
+- **WHEN** the controller reconciles with `spec.rollout.forceConflicts: true`
+- **THEN** the Deployment has the port of the render, the same UID and the mark
+
+### Requirement: The refusal of a marked object names it
+When an apply is refused for a marked object, `Ready` MUST be `False` with the reason `ApplyFailed`, not stalled, and be retried as every refused apply is. The message and the `Warning` event with the same reason MUST name the kind, the namespace and the name of every such object, the annotation `opmodel.dev/keep`, and the answer of the API server. When the value of the mark is neither `true` nor `false`, the message MUST name the value.
+
+#### Scenario: The message
+- **WHEN** a forced apply is refused for one marked ConfigMap
+- **THEN** the message holds `ConfigMap <namespace>/<name>: it is marked with opmodel.dev/keep, so it is not deleted and created again` and the answer of the API server
+
+#### Scenario: A mark with a typing error
+- **GIVEN** a live immutable ConfigMap whose annotation `opmodel.dev/keep` is `ture`
+- **WHEN** a forced apply would delete it
+- **THEN** the ConfigMap has the same UID, and the message names the value `ture`
+
+### Requirement: The resource manager refuses to delete a marked object
+The resource manager MUST refuse on its own to delete an object during an apply when the live object it is handed is marked, or when the rendered object of the same group, kind, namespace and name is, so that an object that could not be judged before the first write, or was marked after it, is still kept. The apply MUST then fail with an error that names the object and the mark.
+
+#### Scenario: The mark is set after the check
+- **GIVEN** a forced apply that passed the check of an unmarked immutable ConfigMap
+- **WHEN** the ConfigMap is marked before the staged apply reaches it
+- **THEN** no delete is sent for it, and the apply fails with an error that names it
+
+#### Scenario: An object that could not be judged
+- **GIVEN** an app that brings RBAC objects, and an account that may not send the dry run of a marked object before they are applied
+- **WHEN** the forced apply reaches the object and the API server refuses its update
+- **THEN** no delete is sent for it, and the reconcile reports `ApplyFailed`
+
+### Requirement: The plan of an apply names the keep marks with a wrong value
+The check before the first write MUST return every object of the apply list whose `opmodel.dev/keep` value after the apply, or else in the render, is neither `true` nor `false`, with the value as written and whether only the module has it. That MUST include a Job that the apply leaves as it is. The library MUST decide which value is allowed. The check MUST send no further request for it.
+
+#### Scenario: A Job that is left as it is
+- **GIVEN** a finished Job marked with the value `ture` whose task did not change and whose update the API server refuses
+- **WHEN** the check runs
+- **THEN** the plan does not apply the Job and names its mark
+
+#### Scenario: A finished Job that is replaced
+- **GIVEN** a finished Job that a user marked with the value `ture`, and a render with a changed task and no mark
+- **WHEN** the check runs
+- **THEN** the plan replaces the Job and names no mark, because the new Job has none
+
+### Requirement: An apply does not take off a keep mark that a user set by hand
+When the render sets `opmodel.dev/keep` to another value than the live object has, and the library says that the live object is marked by hand, the controller MUST leave the annotation out of what it checks and applies, so that the mark stays with its value. A Job that is replaced MUST be created with the rendered value. The controller MUST NOT change the digest of the render or the inventory for it.
+
+#### Scenario: A mark set by hand over the false of the module
+- **GIVEN** a ModuleInstance or ModulePackage whose module writes `false` on a ConfigMap, and a user who set `true` with `kubectl annotate --overwrite`
+- **WHEN** a changed setting or a new version of the module is applied
+- **THEN** the other changes are applied, and the annotation is still `true`
+
+#### Scenario: A wrong value of the module over a mark set by hand
+- **GIVEN** an object that a user marked `true` by hand
+- **WHEN** a version of the module that writes `False` is applied, and then one that writes `false` or that has no annotation
+- **THEN** the annotation is `true` after each apply, and only the user holds it
+
+#### Scenario: A wrong value set by hand under the true of the module
+- **GIVEN** an object that a user marked `ture` by hand
+- **WHEN** a version that writes `true` is applied
+- **THEN** the annotation is still `ture`, and an `InvalidMark` event names it
+
+#### Scenario: A finished Job that is replaced
+- **GIVEN** a finished Job that a user marked `ture` by hand, and a render with a changed task and the value `true`
+- **WHEN** the render is applied
+- **THEN** the new Job has the value `true`
+
+#### Scenario: The object stays when the app goes
+- **GIVEN** an object that a user marked `true` by hand under a module that writes `false`, after an apply and a restart of the controller
+- **WHEN** the instance is deleted with `spec.prune: true`
+- **THEN** the object stays with the UID it had
+
+#### Scenario: A mark that both hold
+- **GIVEN** an object that an earlier version of the module marked `true`, and whose managed fields name a user for the annotation too
+- **WHEN** a version that writes `false` is applied
+- **THEN** the annotation is still `true`
+
+#### Scenario: A wrong value set by hand
+- **GIVEN** a module that writes `false` and a user who set `ture` by hand
+- **WHEN** a changed render is applied
+- **THEN** the annotation is still `ture`, and an `InvalidMark` event names it
+
+#### Scenario: A mark and a takeover in the same apply
+- **GIVEN** a Deployment whose port was changed with `kubectl`, and a module that writes `false`
+- **WHEN** a user sets `true` before the apply, or between its check and its takeover of the port
+- **THEN** the Deployment has the port of the render, and the annotation is still `true`
+
+#### Scenario: A wrong mark that is taken off during the apply
+- **GIVEN** a Deployment whose port was changed with `kubectl` and that a user marked `ture`, and a module that writes `true`
+- **WHEN** the user takes the mark off between the check of the apply and its takeover of the port
+- **THEN** the annotation is `true`
+
+#### Scenario: A forced recreate
+- **GIVEN** an instance with `spec.rollout.forceConflicts: true`, a module that writes `false` and a user who set `true` by hand
+- **WHEN** the API server refuses the update of the object as immutable
+- **THEN** the apply is refused, and the object stays
+
+#### Scenario: A forced recreate after the mark was taken off
+- **GIVEN** that instance with a module that writes `true` and a user who set `ture` by hand
+- **WHEN** the user takes the mark off between the check and the write, and the API server refuses the update as immutable
+- **THEN** the object is not deleted
+
+### Requirement: A new version takes off the keep mark of an earlier version
+When only OPM runtimes hold the annotation `opmodel.dev/keep` of the live object, an apply MUST write the rendered value.
+
+#### Scenario: The module turns true to false
+- **GIVEN** an object that an earlier version of the module marked `true`, and no mark set by hand
+- **WHEN** a version that writes `false` is applied, and the instance is then deleted with `spec.prune: true`
+- **THEN** the object is deleted
+
+#### Scenario: A user sets the value that the module already set
+- **GIVEN** an object that the module marked `true`, and a user who then ran `kubectl annotate --overwrite` with `true`, which changes nothing, so the managed fields do not name the user
+- **WHEN** a version that writes `false`, or that no longer sets the annotation, is applied
+- **THEN** the mark is gone
+
+### Requirement: An apply without the live object leaves a false keep mark out
+When the controller could not read the live object and the apply goes on, it MUST leave an `opmodel.dev/keep` of `false` out of what it applies, and MUST apply any other value. An object that does not exist MUST be created with the rendered value.
+
+#### Scenario: An object that cannot be read
+- **GIVEN** an app that brings a webhook, an object of it that is marked by hand and whose read answers with a server error, and a module that writes `false`
+- **WHEN** the apply goes on
+- **THEN** the mark is still there
+
+#### Scenario: A new object
+- **GIVEN** a module that writes `false` on an object that does not exist
+- **WHEN** the render is applied
+- **THEN** the object is created with the value `false`

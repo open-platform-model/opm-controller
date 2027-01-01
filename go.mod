@@ -13,7 +13,7 @@ require (
 	github.com/go-logr/logr v1.4.4
 	github.com/onsi/ginkgo/v2 v2.32.1
 	github.com/onsi/gomega v1.44.0
-	github.com/open-platform-model/library v1.6.1-0.20261230205733-e542a0b3c04c
+	github.com/open-platform-model/library v1.7.1-0.20270101140556-d1d421ea2f09
 	github.com/prometheus/client_golang v1.25.0
 	github.com/stretchr/testify v1.12.1
 	go.yaml.in/yaml/v3 v3.0.5

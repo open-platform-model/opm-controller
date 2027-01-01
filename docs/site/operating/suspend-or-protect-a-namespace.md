@@ -16,8 +16,8 @@ An app is a `ModuleInstance` or a `ModulePackage`, and it belongs to the namespa
 
 ## Before you begin
 
-- Controller 1.7.0 or newer, with the custom resource definitions and the role of the same release. `opm controller install` brings all three. Controller 1.6.0 and older ignore both annotations.
-- `opm` 1.7.0 or newer for everyone who deletes apps. `opm` 1.6.0 and older do not know the annotation `opmodel.dev/prune` and the default of the controller. Before a delete they can say that the objects stay, and the controller then deletes them.
+- Controller 1.8.0 or newer, with the custom resource definitions and the role of the same release. `opm controller install` brings all three. Controller 1.7.0 and older ignore both annotations.
+- `opm` 1.8.0 or newer for everyone who deletes apps. `opm` 1.7.0 and older do not know the annotation `opmodel.dev/prune` and the default of the controller. Before a delete they can say that the objects stay, and the controller then deletes them.
 - The right to change the Namespace. Whoever has it can suspend all apps in the namespace, and can let their objects be deleted.
 
 - For a namespace whose manifest is in Git, set the annotation in Git. When Flux applies the Namespace, it takes an annotation off again that you set with plain `kubectl`: the apps go on, and the protection is gone, without a warning. For a short stop by hand, add `--field-manager=flux-client-side-apply` to each `kubectl annotate` of this page. Flux then leaves the annotation alone, unless Git sets the same one.
@@ -107,7 +107,7 @@ A "no" wins, wherever it is set:
 | not set | not set | set | Yes |
 | not set | not set | not set | No |
 
-Three rules stay above this table. PersistentVolumeClaims also need `spec.dataPolicy: Delete`. Namespaces and CustomResourceDefinitions are never deleted. An object that another app holds is left alone.
+Four rules stay above this table. An object with the annotation `opmodel.dev/keep: "true"` is not deleted, also when the table says yes: see [Mark an object so that it stays](/docs/operating/deletion-and-pruning/#mark-an-object-so-that-it-stays). PersistentVolumeClaims also need `spec.dataPolicy: Delete`. Namespaces and CustomResourceDefinitions are never deleted. An object that another app holds is left alone.
 
 Each app reports the answer, and what decided it:
 
@@ -142,7 +142,7 @@ The value "ture" of the annotation opmodel.dev/suspend on the namespace shop is 
 
 ## Before you go back to an older controller
 
-Controller 1.6.0 ignores the annotations. Apps that only an annotation suspends start again, and an annotation no longer protects anything. Do this first:
+Controller 1.7.0 ignores the annotations. Apps that only an annotation suspends start again, and an annotation no longer protects anything. Do this first:
 
 1. List the apps with what their own spec says and what the controller answers.
 
@@ -166,7 +166,7 @@ Controller 1.6.0 ignores the annotations. Apps that only an annotation suspends 
 5. Install the older release with its own custom resource definitions and role, and not only its image:
 
    ```sh
-   opm controller install --version 1.6.0
+   opm controller install --version 1.7.0
    ```
 
 The older custom resource definitions take `status.prune` away. When only the image goes back, `status.prune` keeps its last answer, and the older controller does not follow it: `opm` still says that the annotation keeps the objects, and the controller deletes them when `spec.prune` is `true`.
