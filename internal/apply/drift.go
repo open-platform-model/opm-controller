@@ -143,7 +143,8 @@ func detect(
 			continue
 		}
 		failed++
-		if first == nil {
+		// A refusal that stays is told before a failure that can pass.
+		if first == nil || (RefusedForGood(err) && !RefusedForGood(first)) {
 			first = err
 		}
 		if ctx.Err() != nil {
@@ -190,8 +191,7 @@ func (r *DriftResult) compare(
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("dry-run diff for %s/%s %s: %w",
-			resource.GetNamespace(), resource.GetName(), resource.GetKind(), err)
+		return &CompareError{Object: driftedResource(resource, nil).String(), Err: err}
 	}
 
 	switch entry.Action {

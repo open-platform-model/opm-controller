@@ -658,8 +658,12 @@ func ReconcileModuleInstance(
 	phases.driftRan = true
 	var missing []*unstructured.Unstructured
 	var unchangeable []*unstructured.Unstructured
-	missing, unchangeable, phases.driftFailed = undo.detectDrift(ctx, isNoOp, applyRM, impErr, guard.err,
+	// An app that is not taken over yet is compared as a whole, also with Undo:
+	// what follows is an apply of the whole render, or none.
+	var driftErr error
+	missing, unchangeable, driftErr = undo.detectDrift(ctx, guard.comparesEach(isNoOp), applyRM, impErr, guard.err,
 		withoutObjects(applyList, guard.takenIn))
+	phases.driftFailed = driftErr != nil
 	// A Job that cannot take the render is left as it is, so its managed-by
 	// label asks for no apply.
 	guard.otherRuntime = withoutObjects(guard.otherRuntime, unchangeable)
@@ -678,14 +682,15 @@ func ReconcileModuleInstance(
 	// whose managed-by label still names another OPM runtime. Then the whole
 	// list is applied, once, because the apply makes the label right.
 	// A NoOp says the cluster holds the render. A reader that is refused
-	// cannot say it: Ready turns False once the refusal is confirmed.
-	if refused := refusedNoOp(isNoOp, guard.err); refused != nil {
+	// cannot say it: Ready turns False once the refusal is confirmed. Nor can
+	// an app be Ready that the controller was given and may not change.
+	if end, refused := endRefusedCheck(params.EventRecorder, &mi, isNoOp, guard, driftErr, identities, conditionsAtStart, effectiveSA); refused {
 		// Health says at once what cannot be read.
 		applyHealth(&mi, judgeHealthAs(ctx, params, &mi, applyClient, impErr, inventoryEntries(mi.Status.Inventory)))
-		end := endRefusedNoOp(params.EventRecorder, &mi, identities, conditionsAtStart, effectiveSA, refused)
 		outcome, errMsg, retryAfter = end.outcome, end.errMsg, end.retryAfter
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
+	renderedInputs = guard.provenInputs(renderedInputs, driftErr)
 
 	digestsUnchanged := isNoOp
 	// With unchanged digests every missing Job with a TTL has finished. An
@@ -841,6 +846,35 @@ func ReconcileModuleInstance(
 		instanceRequeue(healthRequeue(v, &now, now.Time), intervalOf(params, &mi)))}, nil
 }
 
+// endRefusedCheck ends a reconcile that would write nothing and was refused by
+// the API server, and reports whether it was.
+func endRefusedCheck(
+	recorder events.EventRecorder, mi *releasesv1alpha1.ModuleInstance, isNoOp bool, guard guardedApply, driftErr error,
+	identities identityPlan, conditionsAtStart []metav1.Condition, effectiveSA string,
+) (phaseFail, bool) {
+	if refused := refusedNoOp(isNoOp, guard.err); refused != nil {
+		return endRefusedNoOp(recorder, mi, identities, conditionsAtStart, effectiveSA, refused), true
+	}
+	if !isNoOp || driftErr == nil {
+		return phaseFail{}, false
+	}
+	before := apimeta.FindStatusCondition(conditionsAtStart, status.ReadyCondition)
+	reported := before != nil && before.Reason == status.NotTakenOverReason
+	switch {
+	case guard.notTakenOver && apply.RefusedForGood(driftErr):
+		msg := notTakenOverNote(driftErr)
+		if !reported {
+			recorder.Eventf(mi, nil, corev1.EventTypeWarning, status.NotTakenOverReason, "Reconcile", "%s", msg)
+		}
+		return endNotTakenOver(mi, msg, msg), true
+	case reported && (guard.notTakenOver || guard.err != nil):
+		// A failure that can pass took nothing over, so what was reported stays.
+		return endNotTakenOver(mi, before.Message, driftErr.Error()), true
+	default:
+		return phaseFail{}, false
+	}
+}
+
 // refusedNoOp returns the guard's error when a reconcile that writes nothing
 // was refused the read of its own objects, and nil otherwise.
 func refusedNoOp(isNoOp bool, guardErr error) error {
@@ -874,6 +908,15 @@ func endRefusedNoOp(
 	status.MarkNotReady(mi, reason, "%s", msg)
 	retry := retryIntervalFor(FailedTransient, reconcileFailureCount(mi.Status.FailureCounters))
 	return phaseFail{outcome: FailedTransient, errMsg: msg, retryAfter: retry}
+}
+
+// endNotTakenOver ends the reconcile of an app that the cli gave to the
+// controller and that the controller could not take over. It is not stalled:
+// nothing reports a right that is given later.
+func endNotTakenOver(mi *releasesv1alpha1.ModuleInstance, msg, errMsg string) phaseFail {
+	status.MarkNotReady(mi, status.NotTakenOverReason, "%s", msg)
+	retry := retryIntervalFor(FailedTransient, reconcileFailureCount(mi.Status.FailureCounters))
+	return phaseFail{outcome: FailedTransient, errMsg: errMsg, retryAfter: retry}
 }
 
 // waitEnd is how a reconcile ends when the render slots gave it no render.
@@ -1205,11 +1248,11 @@ func updateFailureCounters(
 // dry-run the API server refuses as Forbidden sets Drifted to Unknown with
 // DriftCheckForbidden. All count as a failure. resources are the objects the
 // guard allowed, without the ones this reconcile takes in.
-// It returns the resources that do not exist on the cluster, and true if
-// drift detection failed (API error); a failure leaves the missing set
+// It returns the resources that do not exist on the cluster, and why drift
+// detection failed, nil when it did not; a failure leaves the missing set
 // unknown, so it returns none.
 // On drift: sets Drifted=True. On no drift: clears Drifted condition.
-// Counter updates are deferred to Phase 7 based on the returned bool.
+// Counter updates are deferred to Phase 7 based on the returned error.
 // Drift detection failure is non-blocking.
 func detectDrift(
 	ctx context.Context,
@@ -1217,19 +1260,19 @@ func detectDrift(
 	identityErr, guardErr error,
 	obj conditions.Setter,
 	resources []*unstructured.Unstructured,
-) (missing, unchangeable []*unstructured.Unstructured, failed bool) {
+) (missing, unchangeable []*unstructured.Unstructured, failed error) {
 	log := logf.FromContext(ctx)
 	if identityErr != nil {
 		log.Error(identityErr, "Drift detection did not run, the identity that applies could not be built")
 		status.MarkDriftUnknown(obj, status.ImpersonationFailedReason, "drift detection did not run: %s", identityErr)
-		return nil, nil, true
+		return nil, nil, identityErr
 	}
 	if guardErr != nil {
 		log.Error(guardErr, "Drift detection did not run, an object could not be read")
 		if isForbidden(guardErr) {
 			status.MarkDriftUnknown(obj, status.DriftCheckForbiddenReason, "%s", guardErr)
 		}
-		return nil, nil, true
+		return nil, nil, guardErr
 	}
 	driftResult, err := apply.DetectDrift(ctx, rm, resources)
 	if err != nil {
@@ -1239,7 +1282,7 @@ func detectDrift(
 		} else if isForbidden(err) {
 			status.MarkDriftUnknown(obj, status.DriftCheckForbiddenReason, "%s", err)
 		}
-		return nil, nil, true
+		return nil, nil, err
 	}
 	if driftResult.Drifted {
 		log.Info("Drift detected", "driftedResources", len(driftResult.Resources))
@@ -1247,7 +1290,7 @@ func detectDrift(
 	} else {
 		status.ClearDrifted(obj)
 	}
-	return driftResult.Missing, driftResult.Unchangeable, false
+	return driftResult.Missing, driftResult.Unchangeable, nil
 }
 
 // planRestore turns a reconcile with unchanged digests into a restore when

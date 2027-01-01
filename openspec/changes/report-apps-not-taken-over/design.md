@@ -19,7 +19,7 @@ The CLI and the controller record the same digests for the same render. After a 
 ### What counts as a refusal for good
 
 **Decision**: the answers 400, 403, 405, 413 and 422 of the API server to the dry-run. That holds a missing right, a policy and an object that is not valid. A timeout, a server error, a webhook that does not answer, a conflict, too many requests and an object that is not found do not count, and `Ready` stays as it was before this change.
-**Rationale**: a person has to do something about the first, and the next try settles the second.
+**Rationale**: a person has to do something about the first, and the next try settles the second. So that it does soon, such a reconcile records no render inputs, and the next one renders again. An app that already reports `NotTakenOver` keeps that report after such a failure, because nothing was taken over.
 
 ### At once, and not stalled
 
