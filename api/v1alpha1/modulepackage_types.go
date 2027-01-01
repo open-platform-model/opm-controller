@@ -95,7 +95,8 @@ type ModulePackageSpec struct {
 	// Prune enables deletion of stale resources on reconcile and of all owned
 	// resources on ModulePackage deletion. Namespaces and
 	// CustomResourceDefinitions are never deleted, and PersistentVolumeClaims
-	// are kept unless spec.dataPolicy is Delete.
+	// are kept unless spec.dataPolicy is Delete. An object with the annotation
+	// opmodel.dev/keep, set to "true", is never deleted either.
 	// +optional
 	Prune bool `json:"prune,omitempty"`
 
@@ -111,6 +112,8 @@ type ModulePackageSpec struct {
 	// true: Delete without spec.prune is accepted and prunes nothing. Claims
 	// that a StatefulSet creates from its volumeClaimTemplates are never
 	// tracked and never deleted by the controller, whatever this field says.
+	// A claim with the annotation opmodel.dev/keep, set to "true", stays also
+	// with Delete.
 	//
 	// The field also governs the forced recreate of
 	// spec.rollout.forceConflicts, with or without spec.prune. With Keep, or
