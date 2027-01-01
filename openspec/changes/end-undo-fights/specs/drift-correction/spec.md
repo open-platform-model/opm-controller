@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Undoing the same again waits longer each time
-With `Undo`, the first undo of a field SHALL come at once. When the same field of an object differs again, the next undo SHALL wait until 10 seconds after the last one, and each further one twice as long, at most `--drift-max-pause` (default one hour). An object that is deleted again and again SHALL be created again after the same pauses. During a pause `Drifted` SHALL be `True` and name the object, the field, the program, the number of undos and the time of the next one. A pause MUST NOT hold up another object, or a field that was not put back before.
+With `Undo`, the first undo of a field SHALL come at once. When the same field of an object differs again, the next undo SHALL wait until 10 seconds after the last one, and each further one twice as long, at most `--drift-max-pause` (default one hour). An object that is deleted again and again SHALL be created again after the same pauses.
 
 #### Scenario: Another program sets its value again each time
 - **GIVEN** a ModuleInstance with `Undo` and a program that sets the replica count again after each undo
@@ -11,6 +11,13 @@ With `Undo`, the first undo of a field SHALL come at once. When the same field o
 #### Scenario: The longest pause is set
 - **WHEN** the controller runs with `--drift-max-pause=15s`
 - **THEN** no pause is longer than 15 seconds
+
+#### Scenario: Deleted again and again
+- **WHEN** a program deletes a Service each time it was created again
+- **THEN** the pauses grow in the same way
+
+### Requirement: A pause is reported and holds up nothing else
+During a pause `Drifted` SHALL be `True` and name the object, the field, the program, the number of undos and the time of the next one. A pause MUST NOT hold up another object, or a field that was not put back before. The controller MUST NOT compare the object for each further edit during a pause.
 
 #### Scenario: Another object during a pause
 - **WHEN** a ConfigMap of the same instance is edited during a pause of the Deployment
@@ -23,10 +30,6 @@ With `Undo`, the first undo of a field SHALL come at once. When the same field o
 #### Scenario: Many writes during a pause
 - **WHEN** a program writes the object ten times during one pause
 - **THEN** the controller compares the object once until the pause is over
-
-#### Scenario: Deleted again and again
-- **WHEN** a program deletes a Service each time it was created again
-- **THEN** the pauses grow in the same way
 
 ### Requirement: The controller gives in after a number of undos
 When a field differs again after it was put back `--drift-max-tries` times (default 20), the controller SHALL NOT write that object again. `Drifted` SHALL be `True` with reason `DriftUndoGivenUp` and name the object, the field and the program, and one Warning event `DriftUndoGivenUp` SHALL name them with the number of tries. `Ready` MUST keep its value. The other objects SHALL be put back as before.
