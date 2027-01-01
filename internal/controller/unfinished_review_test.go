@@ -40,7 +40,7 @@ var _ = Describe("What an unfinished apply must not touch", func() {
 	instance := func(name string, render ...*kernel.Compiled) (types.NamespacedName, func(...*kernel.Compiled), func()) {
 		nn := createPeriodicInstance(ctx, name)
 		mi := get(nn)
-		mi.Spec.Prune = true
+		mi.Spec.Prune = new(true)
 		Expect(k8sClient.Update(ctx, mi)).To(Succeed())
 		renderer := &callCountingRenderer{}
 		renderer.result = stubResultOf(render...)

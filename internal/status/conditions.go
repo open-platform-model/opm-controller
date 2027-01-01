@@ -57,7 +57,12 @@ const (
 
 // Condition reasons.
 const (
-	SuspendedReason        = "Suspended"
+	SuspendedReason = "Suspended"
+	// InvalidNamespaceMarkReason is the reason of the Warning event on an
+	// object whose namespace has an OPM annotation with a value that is not
+	// allowed. No condition carries it.
+	InvalidNamespaceMarkReason = "InvalidNamespaceMark"
+
 	ResolutionFailedReason = "ResolutionFailed"
 	RenderFailedReason     = "RenderFailed"
 	// SkewRefusedReason: Ready=False, the platform's skew policy is Refuse and
@@ -388,13 +393,14 @@ func MarkReadyWithReason(obj conditions.Setter, reason, messageFormat string, me
 	conditions.MarkTrue(obj, ReadyCondition, reason, "%s", message)
 }
 
-// MarkSuspended sets Ready=False with reason Suspended and removes Reconciling and Stalled conditions,
-// and a Drifted that says that nothing differs.
-func MarkSuspended(obj conditions.Setter) {
+// MarkSuspended sets Ready=False with reason Suspended and message, which names
+// what suspends, and removes Reconciling and Stalled conditions, and a Drifted
+// that says that nothing differs.
+func MarkSuspended(obj conditions.Setter, message string) {
 	conditions.Delete(obj, ReconcilingCondition)
 	conditions.Delete(obj, StalledCondition)
 	forgetInSync(obj)
-	conditions.MarkFalse(obj, ReadyCondition, SuspendedReason, "Reconciliation is suspended")
+	conditions.MarkFalse(obj, ReadyCondition, SuspendedReason, "%s", message)
 }
 
 // MarkManagedExternally sets Ready=Unknown with reason ManagedExternally and

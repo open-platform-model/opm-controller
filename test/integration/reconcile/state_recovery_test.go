@@ -305,7 +305,7 @@ var _ = Describe("Reconcile State Recovery", func() {
 					Path:    "opmodel.dev/test/module",
 					Version: "v0.1.0",
 				},
-				Prune:  true,
+				Prune:  new(true),
 				Values: &releasesv1alpha1.RawValues{},
 			},
 		}
@@ -418,7 +418,7 @@ var _ = Describe("Reconcile State Recovery", func() {
 
 		var mi releasesv1alpha1.ModuleInstance
 		Expect(k8sClient.Get(ctx, nn, &mi)).To(Succeed())
-		Expect(mi.Spec.Prune).To(BeTrue())
+		Expect(mi.Spec.Prune).To(HaveValue(BeTrue()))
 		Expect(mi.Status.Inventory.Entries).To(HaveLen(1))
 		rendered := mi.Status.Inventory.Entries[0]
 		Expect(rendered.Name).To(Equal("test-module"))

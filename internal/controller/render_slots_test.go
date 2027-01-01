@@ -28,6 +28,7 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/tools/events"
@@ -246,6 +247,15 @@ func expectSlotFree(pool *render.Slots) {
 	release()
 }
 
+// reportsPrune gives obj the status.prune an earlier reconcile wrote, so that
+// the one under test has no change of it to report.
+func reportsPrune(ctx context.Context, nn types.NamespacedName, obj client.Object, report string) {
+	GinkgoHelper()
+	Expect(k8sClient.Get(ctx, nn, obj)).To(Succeed())
+	Expect(k8sClient.Status().Patch(ctx, obj, client.RawPatch(types.MergePatchType,
+		[]byte(`{"status":{"prune":`+report+`}}`)))).To(Succeed())
+}
+
 // statusVersion reads obj's resourceVersion fresh from the API server.
 func statusVersion(ctx context.Context, nn types.NamespacedName, obj client.Object) string {
 	Expect(k8sClient.Get(ctx, nn, obj)).To(Succeed())
@@ -332,21 +342,28 @@ var _ = Describe("Render slots", func() {
 		pool := render.NewSlots(1)
 		renderer := &countingModuleRenderer{}
 		addFinalizer(ctx, newMIReconciler(k8sClient, renderer, pool), nn)
+		reportsPrune(ctx, nn, &releasesv1alpha1.ModuleInstance{}, `{"value":false,"from":"Default"}`)
 		before := statusVersion(ctx, nn, &releasesv1alpha1.ModuleInstance{})
 
 		hold, err := pool.Acquire(ctx)
 		Expect(err).NotTo(HaveOccurred())
 		defer hold()
 
-		// The instance is read with a live context, which is then
-		// cancelled: the reconcile meets the cancellation at the slot wait.
+		// The instance and its namespace, once for each annotation, are read
+		// with a live context, which is then cancelled: the reconcile meets
+		// the cancellation at the slot wait.
+		namespaceReads := 0
 		reconcileCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		writes := &writeCounter{}
 		cancelAfterGet := interceptor.NewClient(newWatchClient(), writes.wrap(interceptor.Funcs{
 			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
 				err := c.Get(ctx, key, obj, opts...)
-				cancel()
+				if _, ok := obj.(*metav1.PartialObjectMetadata); ok {
+					if namespaceReads++; namespaceReads == 2 {
+						cancel()
+					}
+				}
 				return err
 			},
 		}))
@@ -371,6 +388,7 @@ var _ = Describe("Render slots", func() {
 		pool := render.NewSlots(1)
 		renderer := &countingPackageRenderer{inner: &stubPackageRenderer{result: stubRenderResult(ns, nil)}}
 		addFinalizer(ctx, newMPReconciler(k8sClient, &stubFetcher{pathInArtifact: renderTestPath}, renderer, pool), nn)
+		reportsPrune(ctx, nn, &releasesv1alpha1.ModulePackage{}, `{"value":true,"from":"Spec"}`)
 		before := statusVersion(ctx, nn, &releasesv1alpha1.ModulePackage{})
 
 		hold, err := pool.Acquire(ctx)

@@ -320,8 +320,8 @@ func TestWriteCallSitesAreClosed(t *testing.T) {
 		// entry and no value, behind the apply verdict.
 		"internal/apply/takeback.go": 1,
 		// Status and finalizer patches of the controller's own kinds.
-		"internal/reconcile/moduleinstance.go":                      9,
-		"internal/reconcile/modulepackage.go":                       4,
+		"internal/reconcile/moduleinstance.go":                      10,
+		"internal/reconcile/modulepackage.go":                       5,
 		"internal/reconcile/undo_apps.go":                           1,
 		"internal/controller/platform_controller.go":                1,
 		"internal/controller/transformerregistration_controller.go": 1,

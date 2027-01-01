@@ -5,7 +5,7 @@ Define how the controller registers its cleanup finalizer on a release, what the
 ## Requirements
 
 ### Requirement: Deletion cleanup with prune enabled
-When a ModuleRelease with `spec.prune=true` is deleted, the controller MUST delete every resource of `status.inventory.entries` that the delete verdict lets it delete, with the safety exclusions, and a core `PersistentVolumeClaim` only when `spec.dataPolicy` is `Delete`. What a terminating namespace takes along is not deleted.
+When a ModuleInstance or a ModulePackage is deleted and the answer of the capability `prune-decision` is yes, the controller MUST delete every resource of `status.inventory.entries` that the delete verdict lets it delete, with the safety exclusions, and a core `PersistentVolumeClaim` only when `spec.dataPolicy` is `Delete`. What a terminating namespace takes along is not deleted.
 
 #### Scenario: Delete all owned resources on CR deletion
 - **GIVEN** a ModuleRelease with `spec.prune=true`, a non-zero `DeletionTimestamp`, and inventory entries for ConfigMap `foo` and Deployment `bar`
@@ -496,7 +496,7 @@ With `spec.prune` true, a PersistentVolumeClaim that `spec.dataPolicy` keeps MUS
 - **THEN** no DELETE is sent for the claim and one `ClaimsKept` event names it
 
 ### Requirement: The inputs of the hold verdict
-As in requirement "The cleanup finalizer follows the library's hold verdict": The verdict's inputs MUST be: prune from `spec.prune`; force-orphan true only when the annotation `opm.dev/force-delete-orphan` is the literal `"true"`; the deleting identity as available, missing (the ServiceAccount does not exist) or failed (any other impersonation error).
+As in requirement "The cleanup finalizer follows the library's hold verdict": The verdict's inputs MUST be: prune from the answer of the capability `prune-decision`; force-orphan true only when the annotation `opm.dev/force-delete-orphan` is the literal `"true"`; the deleting identity as available, missing (the ServiceAccount does not exist) or failed (any other impersonation error).
 **Source**: enhancement 0012 ("The library owns the whole deletion sequence but only the per-object verdict and the order for apply").
 
 #### Scenario: Force-orphan is true only for the literal true
@@ -684,7 +684,7 @@ When a deleted object still exists 10 minutes after its `deletionTimestamp`, by 
 - **THEN** the instance is reported as blocked with no `DeletionInProgress` before it
 
 ### Requirement: A terminating namespace releases what lies inside it
-In a terminating namespace, the cleanup of a ModuleInstance or ModulePackage with `spec.prune: true` SHALL send no read and no delete for an entry of that namespace, and with nothing outside it to remove SHALL release the finalizer, whatever the ServiceAccount. An uncached read of the Namespace that is Forbidden SHALL count it as live.
+In a terminating namespace, the cleanup of a ModuleInstance or ModulePackage whose objects are deleted SHALL send no read and no delete for an entry of that namespace, and with nothing outside it to remove SHALL release the finalizer, whatever the ServiceAccount. A Namespace that cannot be read SHALL hold the deletion, as the capability `prune-decision` says.
 
 #### Scenario: The ServiceAccount went first
 - **WHEN** an instance in a terminating namespace has only objects of that namespace and its ServiceAccount is gone
@@ -692,7 +692,7 @@ In a terminating namespace, the cleanup of a ModuleInstance or ModulePackage wit
 
 #### Scenario: The right to read the namespace is missing
 - **WHEN** the read of the Namespace is refused
-- **THEN** the cleanup behaves as in a live namespace
+- **THEN** nothing is deleted, the finalizer stays, and the reconcile is retried
 
 #### Scenario: The read of the namespace fails for another cause
 - **WHEN** the read fails with a server error and the deletion has no record of a wait
@@ -729,11 +729,15 @@ In a terminating namespace, when the ServiceAccount is gone and the force-delete
 - **THEN** the ClusterRole is deleted and the finalizer is released
 
 ### Requirement: The controller role may read a namespace and delete a claim
-The controller's ClusterRole SHALL grant `get` on `namespaces`, and no other verb on them, and `delete` on `transformerregistrations`, in every form the role ships in.
+The controller's ClusterRole SHALL grant `get`, `list` and `watch` on `namespaces`, and no other verb on them, and `delete` on `transformerregistrations`, in every form the role ships in.
 
 #### Scenario: The role ships with both rights
 - **WHEN** the manifests and the module data are generated
 - **THEN** both hold the two rights
+
+#### Scenario: The role cannot change a namespace
+- **WHEN** the manifests and the module data are generated
+- **THEN** neither holds a verb on `namespaces` other than `get`, `list` and `watch`
 
 ### Requirement: A stalled deletion is looked at again after a minute
 A deletion stalled with `DeletionSAMissing` or `ImpersonationFailed` MUST be reconciled again after one minute, so that a change that nothing watches, such as the delete of its namespace, takes effect soon.

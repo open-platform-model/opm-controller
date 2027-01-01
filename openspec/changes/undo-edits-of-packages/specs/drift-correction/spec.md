@@ -48,7 +48,7 @@ An undo of a ModulePackage SHALL write only values of the render of the artifact
 - **THEN** the new artifact is rendered and applied, and no value of the earlier one is written
 
 ### Requirement: A package that does nothing undoes nothing
-While a ModulePackage is suspended, is being deleted, has a source that is not Ready or is gone, or waits for a package in `spec.dependsOn` that is not Ready, the controller MUST NOT put an edit back. When that ends the edit SHALL go back without another edit.
+While a ModulePackage is suspended, by `spec.suspend` or by the annotation on its namespace, is being deleted, has a source that is not Ready or is gone, or waits for a package in `spec.dependsOn` that is not Ready, the controller MUST NOT put an edit back. When that ends the edit SHALL go back without another edit.
 
 #### Scenario: A suspended package
 - **WHEN** an object of a suspended package is edited
