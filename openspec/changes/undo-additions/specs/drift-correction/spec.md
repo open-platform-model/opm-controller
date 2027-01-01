@@ -45,6 +45,13 @@ An annotation of an object that begins with `opmodel.dev/` and that the render d
 - **WHEN** the module sets `opmodel.dev/note` and its value is changed by hand
 - **THEN** the value of the module comes back
 
+### Requirement: Undo leaves finalizers and owners alone
+A finalizer or an owner reference that was added to an object by hand MUST NOT be removed or reported, because it says how the object is deleted and is no value of the module.
+
+#### Scenario: A finalizer
+- **WHEN** a finalizer is added to a ConfigMap with `kubectl edit`
+- **THEN** it stays and no event is emitted
+
 ### Requirement: A replica count that the module leaves open stays
 When the render of an object has no `spec.replicas`, a count that `kubectl` set MUST NOT be removed, because its removal would scale the app to the default of one.
 

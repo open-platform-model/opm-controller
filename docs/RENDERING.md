@@ -311,7 +311,10 @@ The controller does not send the dry-run as itself when the ServiceAccount
 fails. A dry-run that fails for another reason (a timeout, a server error)
 adds one to the counter and leaves `Drifted` as it was. A refusal for a list
 entry that another program holds, such as a port changed with `kubectl`, is no
-failure: the object counts as drifted. The first drift
+failure: the object counts as drifted. The other objects are compared all the
+same, and when one of them differs, `Drifted` names it. A
+PersistentVolumeClaim that was made larger than the render asks for is compared
+with its own size, because Kubernetes makes no claim smaller. The first drift
 detection that succeeds replaces `Unknown` with its verdict.
 
 ### An edit is undone
@@ -331,10 +334,26 @@ in memory. No render runs, and `status.history`, `lastAttempted*` and
 | An object was edited | That object is compared and put back |
 | `--instance-reconcile-interval` passed | Every object is compared, without a render |
 | `--drift-render-interval` passed too | The reconcile renders, and compares every object |
+| `kubectl` added a label, a variable, a container or another field | It is removed, and the event says "added by" |
+| Another program added something | It stays |
+| `kubectl rollout restart` ran | Its mark stays, also when something else on the object goes back |
+| An annotation beginning with `opmodel.dev/` was added | It stays, and nothing reports it. Where the module sets it, the value of the module counts |
+| The module sets no `spec.replicas` and `kubectl` scaled the object | The count stays |
+| Something was added to a PersistentVolumeClaim, or a finalizer or an owner to any object | It stays |
+| An object was deleted | The instance renders at once and creates it again |
+| A Job without `ttlSecondsAfterFinished` was deleted | It is not created again when the instance was `Healthy` before, because then the Job had finished. It leaves `status.inventory` |
 | The controller started | Each such instance renders once. When that render fails, the instance stays as it is and the controller tries again |
 | An object cannot be compared or put back | `Drifted` is `True` and names it, `Ready` stays, and the controller tries again after 10 seconds |
 | The instance is suspended, is being deleted or belongs to the CLI | Nothing is watched and nothing goes back |
 | A new version does not render or apply | Nothing goes back until the instance is `Ready` again |
+
+An addition cannot be removed by an apply of the render, because another
+manager holds it. The controller first asks the API server about the render as
+a dry run, then writes the addition to its own name in `managedFields`, and then
+applies. A refused dry run leaves everything as it is. When the controller stops
+in between, the next comparison finds the field and removes it.
+
+Undoing never deletes an object to make it anew.
 
 A ModulePackage has the field and does not act on `Undo`.
 

@@ -9,8 +9,10 @@ import (
 	fluxssa "github.com/fluxcd/pkg/ssa"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -131,6 +133,10 @@ type undoRun struct {
 	// unread says that the objects could not be compared at all.
 	unread bool
 	found  comparison
+	// healthy says that the instance was Healthy when the reconcile began.
+	healthy bool
+	// finished are the missing Jobs that had completed.
+	finished []*unstructured.Unstructured
 	// left are the objects that still have to be compared or put back.
 	left []notUndone
 }
@@ -138,7 +144,8 @@ type undoRun struct {
 // startUndo begins the reconcile of mi. It closes the watches of an instance
 // whose edits are not put back (any more).
 func startUndo(params *ModuleInstanceParams, mi *releasesv1alpha1.ModuleInstance) *undoRun {
-	u := &undoRun{on: undoes(params, mi), params: params, mi: mi}
+	u := &undoRun{on: undoes(params, mi), params: params, mi: mi,
+		healthy: apimeta.IsStatusConditionTrue(mi.Status.Conditions, status.HealthyCondition)}
 	if !u.on {
 		params.Undo.Forget(client.ObjectKeyFromObject(mi))
 	}
@@ -235,7 +242,7 @@ func undoEdits(
 			return ctrl.Result{}, false
 		}
 		found := compareEach(ctx, rm, guard.allowed)
-		if len(apply.Restorable(found.missing)) > 0 {
+		if restorable := apply.Restorable(found.missing); len(restorable) > len(forgottenJobs(mi, restorable)) {
 			return ctrl.Result{}, false
 		}
 		failed = found.undo(ctx, params.EventRecorder, mi, rm, undoContext(params, mi, reader, applyClient, render, kept.tasks))
@@ -325,7 +332,7 @@ type driftedObject struct {
 func compareEach(ctx context.Context, rm *fluxssa.ResourceManager, objects []*unstructured.Unstructured) comparison {
 	var c comparison
 	for _, obj := range objects {
-		result, err := apply.DetectDrift(ctx, rm, []*unstructured.Unstructured{obj})
+		result, err := apply.DetectEdits(ctx, rm, []*unstructured.Unstructured{obj})
 		if err != nil {
 			logf.FromContext(ctx).Error(err, "Failed to compare an object with the render",
 				"kind", obj.GetKind(), "namespace", obj.GetNamespace(), "name", obj.GetName())
@@ -469,7 +476,37 @@ func (u *undoRun) detectDrift(
 	}
 	u.found = compareEach(ctx, rm, resources)
 	u.found.report(u.mi)
-	return u.found.missing, u.found.unchangeable, len(u.found.failed) > 0
+	missing = u.found.missing
+	if u.healthy {
+		u.finished = jobsOf(missing)
+	} else {
+		u.finished = forgottenJobs(u.mi, missing)
+	}
+	return withoutObjects(missing, u.finished), u.found.unchangeable, len(u.found.failed) > 0
+}
+
+// jobsOf returns the Jobs of objects. Where an instance is Healthy they have
+// all completed, because health counts a Job only then.
+func jobsOf(objects []*unstructured.Unstructured) []*unstructured.Unstructured {
+	var jobs []*unstructured.Unstructured
+	for _, obj := range objects {
+		if isTask(obj) {
+			jobs = append(jobs, obj)
+		}
+	}
+	return jobs
+}
+
+// forgottenJobs returns the Jobs of missing that an earlier reconcile found
+// finished: the render of the last apply has them and the inventory does not.
+func forgottenJobs(mi *releasesv1alpha1.ModuleInstance, missing []*unstructured.Unstructured) []*unstructured.Unstructured {
+	recorded := map[livewatch.Object]bool{}
+	for _, e := range inventoryEntries(mi.Status.Inventory) {
+		recorded[livewatch.Object{Kind: schema.GroupKind{Group: e.Group, Kind: e.Kind}, Namespace: e.Namespace, Name: e.Name}] = true
+	}
+	return slices.DeleteFunc(jobsOf(missing), func(obj *unstructured.Unstructured) bool {
+		return recorded[livewatch.ObjectOf(obj)]
+	})
 }
 
 // putBack undoes what detectDrift found. Not where the whole render is

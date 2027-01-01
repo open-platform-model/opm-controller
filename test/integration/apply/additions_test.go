@@ -210,6 +210,25 @@ var _ = Describe("What DetectEdits says about an addition", func() {
 		Expect(editedFields(app)).To(ConsistOf(added(".data.extra", kubectlEdit)))
 	})
 
+	It("does not take a key of a Secret that was written as text for an addition", func() {
+		app := objectFrom(`{"apiVersion":"v1","kind":"Secret","metadata":{"name":"add-text","namespace":"default"},
+			"stringData":{"user":"shop"}}`)
+		installed(app)
+		encoded := base64.StdEncoding.EncodeToString([]byte("by hand"))
+		changeBy(kubectlEdit, app, fmt.Sprintf(`[{"op":"replace","path":"/data/user","value":%q}]`, encoded))
+
+		Expect(editedFields(app)).To(ConsistOf(apply.ChangedField{Field: ".data.user", Manager: kubectlEdit}))
+	})
+
+	It("does not name a finalizer", func() {
+		app := newUnstructuredConfigMap("add-finalizer", map[string]string{"key": "rendered"})
+		installed(app)
+		changeBy(kubectlEdit, app, `[{"op":"add","path":"/metadata/finalizers","value":["example.com/mine"]}]`)
+		DeferCleanup(changeBy, kubectlEdit, app, `[{"op":"remove","path":"/metadata/finalizers"}]`)
+
+		Expect(editedFields(app)).To(BeEmpty())
+	})
+
 	It("names what kubectl applied server-side", func() {
 		app := shop("add-applied")
 		installed(app)
@@ -470,7 +489,8 @@ var _ = Describe("PutBack of an addition", func() {
 	})
 
 	It("leaves the mark that hands a Namespace over, and removes the annotation beside it", func() {
-		app := objectFrom(`{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"gone-namespace"}}`)
+		app := objectFrom(`{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"gone-namespace",
+			"labels":{"tier":"front"}}}`)
 		installed(app)
 		annotate(kubectlAnnotate, app, fmt.Sprintf(`{%q:"x","mine":"x"}`, labels.AnnotationAdopt))
 
