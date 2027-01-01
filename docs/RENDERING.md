@@ -521,6 +521,14 @@ clears `Drifted`. The next reconcile is a `NoOp` again.
 - An object that is being deleted, or that another instance adopted, does not
   count and is not written. An expired Job is not created again.
 - If drift detection fails, nothing is applied and the next render decides.
+  While no object names the controller yet, Jobs left aside, the app is not
+  taken over. Then a refusal for good (an answer 400, 403, 405, 413 or 422, so
+  a missing right, a policy or an object that is not valid) sets `Ready=False`
+  with `NotTakenOver` at once, and the reconcile tries again on its backoff.
+  After a failure that can pass by itself `Ready` is `True` as for any failed
+  check, and the next reconcile renders again. An app that already reports
+  `NotTakenOver` keeps that report until it is taken over. `Undo` and `Report` begin when
+  the app is taken over.
 - If something writes the other value back after each apply (a webhook), the
   controller applies once per render: at most once per
   `--drift-render-interval` while the inputs are unchanged. With

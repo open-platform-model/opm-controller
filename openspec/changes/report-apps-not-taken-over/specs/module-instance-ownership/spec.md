@@ -31,6 +31,11 @@ When a reconcile with unchanged digests finds a ModuleInstance that was not take
 - **WHEN** the dry-run of such an app fails with a timeout, a server error or a conflict, or because a webhook does not answer
 - **THEN** `Ready` is what it was without this requirement, and not `NotTakenOver`
 
+#### Scenario: Such a failure after a refusal
+- **GIVEN** an app that reports `NotTakenOver`
+- **WHEN** the next dry-run fails with an error that can pass by itself
+- **THEN** `Ready` stays `False` with reason `NotTakenOver` and the same message
+
 #### Scenario: Given to the controller long ago
 - **GIVEN** an app that an earlier controller reported as `Ready=True` and never took over, with such a ServiceAccount
 - **WHEN** this controller reconciles it

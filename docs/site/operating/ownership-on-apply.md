@@ -115,6 +115,8 @@ A finished Job that still exists is not run again. The package has no record of 
 
 An instance that the CLI manages has `spec.owner: cli`. `spec.prune` does not protect it: `opm instance delete` removes its objects. To move it to a ModulePackage, delete only the record with `kubectl delete moduleinstance <name> -n <namespace>`.
 
+To move an instance from the CLI to the controller, its ServiceAccount must be allowed to change every object of the instance. When the cluster refuses a change, the controller changes nothing and `Ready` is `False` with the reason [`NotTakenOver`](/docs/diagnostics/controller-conditions/), which names what is missing.
+
 A provider cannot move to a ModulePackage, because a provider claim names a ModuleInstance.
 
 A cluster can hold two owners of one instance from before this rule. Both keep running, and the `Ready` message of each names the other. Keep one of them: set `spec.prune` to `false` on the other, then delete it. No delete and no prune removes an object that another ModuleInstance or ModulePackage lists, also after one of two owners changed its module path. A `LeftBehind` event names what stayed.

@@ -764,7 +764,7 @@ func (u *undoRun) detectDrift(
 	rm *fluxssa.ResourceManager,
 	identityErr, guardErr error,
 	resources []*unstructured.Unstructured,
-) (missing, unchangeable []*unstructured.Unstructured, failed bool) {
+) (missing, unchangeable []*unstructured.Unstructured, failed error) {
 	u.unread = identityErr != nil || guardErr != nil
 	if !u.on || !digestsUnchanged || u.unread {
 		return detectDrift(ctx, rm, identityErr, guardErr, u.app.object(), resources)
@@ -793,7 +793,10 @@ func (u *undoRun) detectDrift(
 		u.restored = dueToRestore(u.env.recorder, u.app.object(), before, apply.Restorable(missing), now)
 	}
 	u.found.report(u.app, before, resources)
-	return append(expired, u.restored...), u.found.unchangeable, len(u.found.failed) > 0
+	if len(u.found.failed) > 0 {
+		failed = u.found.failed[0].err
+	}
+	return append(expired, u.restored...), u.found.unchangeable, failed
 }
 
 // jobsOf returns the Jobs of objects. Where an instance is Healthy they have

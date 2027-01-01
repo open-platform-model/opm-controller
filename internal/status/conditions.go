@@ -74,6 +74,14 @@ const (
 	// or renames a component.
 	DuplicateIdentitiesReason = "DuplicateIdentities"
 
+	// NotTakenOverReason: Ready=False, not stalled, on a ModuleInstance that
+	// moved from the cli to the controller. The API server refuses the changes
+	// of the controller for good (a right, a policy, an object that is not
+	// valid), so the cli's objects stay as they are and the controller does not
+	// run the app. It retries on the backoff, because nothing reports a new
+	// right. Also the reason of the Warning event.
+	NotTakenOverReason = "NotTakenOver"
+
 	ApplyFailedReason = "ApplyFailed"
 	// ClaimConflictReason: Ready=False, not stalled, spec.rollout.forceConflicts
 	// is set and the API server refuses the update of a PersistentVolumeClaim.
