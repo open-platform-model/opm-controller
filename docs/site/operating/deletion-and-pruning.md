@@ -210,7 +210,7 @@ From then on the controller does not delete the object: not with the ModuleInsta
 
 A mark that you set with `kubectl` stays on the object when the controller applies a new version or a changed setting. It also stays when the module itself writes another value, such as `opmodel.dev/keep: "false"`: only you take it off again, with `kubectl annotate <object> opmodel.dev/keep-`. Where the module writes the annotation, add `--overwrite` to the first command. A `true` that came from the module goes when a new version says `false`.
 
-One case differs. When the module already marks the object `true` and you set `true` too, `kubectl` changes nothing, and Kubernetes does not record that you want the mark. A later version that says `false`, or no longer sets the mark, then takes it off. To hold the mark yourself, take it off and set it again. Do not set a mark, or take one off, while the controller applies a new version that writes the annotation: that apply does not always see your change. Look at the object afterwards.
+One case differs. When the module already marks the object `true` and you set `true` too, `kubectl` changes nothing, and Kubernetes does not record that you want the mark. A later version that says `false`, or no longer sets the mark, then takes it off. To hold the mark yourself, take it off and set it again. Do not set a mark, or take one off, while the controller applies a new version that writes the annotation: that apply does not always see your change. A mark that you set at the moment in which the controller deletes the object comes too late. Look at the object afterwards.
 
 The controller reports what stayed in one `Normal` event:
 
@@ -236,10 +236,12 @@ When the wrong value stands in the module and your own mark on the object is rig
 
 The mark does not stop everything:
 
+- **A wrong value of the module that meets an API server error.** If the controller cannot read the object for a moment while it applies an app that brings its own webhook, CustomResourceDefinition or RBAC objects, a value such as `False` in the module replaces your mark. The object is still kept, and the `InvalidMark` event names it without `in the module`. Set your mark again with `--overwrite`, or a later version that says `false` takes it off.
 - **What belongs to a deleted object.** Kubernetes removes a PersistentVolumeClaim together with the object that owns it. To keep the disks of a database that an operator runs, mark the object that the operator reads, not the claim.
 - **What the marked object needs.** A Secret with its password is deleted, unless you mark the Secret too.
 - **`kubectl delete`, and the delete of the namespace.**
 - **A finished Job whose task changed.** The controller replaces it, so that the new task runs. The new Job is another object: a mark that you set by hand on the old one is gone.
+- **A finished Job that the controller leaves as it is.** When the API server refuses its update and its task did not change, the Job does not get a mark that the module adds. Mark it yourself.
 - **An object whose name changes with its content.** A Secret or ConfigMap that is `immutable` in the module gets a new name at each change. The old one stays when it is marked, so marked copies pile up. A mark that you set by hand does not move to the new one.
 - **An older controller.** A controller older than 1.7.0 deletes a marked object without a word.
 

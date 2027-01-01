@@ -24,7 +24,8 @@ type WrongMark struct {
 	Value string
 
 	// InModule says that the module writes the value and the object in the
-	// cluster does not have it, because somebody set another one by hand.
+	// cluster does not have it: somebody set another one by hand, or the
+	// object is a Job that the apply leaves as it is.
 	InModule bool
 }
 

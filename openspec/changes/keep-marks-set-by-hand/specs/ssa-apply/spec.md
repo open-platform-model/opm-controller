@@ -24,7 +24,7 @@ When the render sets `opmodel.dev/keep` to another value than the live object ha
 - **THEN** the new Job has the value `true`
 
 #### Scenario: The object stays when the app goes
-- **GIVEN** that object after such an apply and a restart of the controller
+- **GIVEN** an object that a user marked `true` by hand under a module that writes `false`, after an apply and a restart of the controller
 - **WHEN** the instance is deleted with `spec.prune: true`
 - **THEN** the object stays with the UID it had
 
