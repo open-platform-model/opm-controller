@@ -439,6 +439,57 @@ var _ = Describe("A ModulePackage that waits for a healthy one (manager-driven)"
 		Entry("with Report", "waitfor-held-report", report),
 	)
 
+	It("does not count as healthy for a third package while its own new version waits", func() {
+		const name, last = "waitfor-middle", "waitfor-last"
+		const identity = "00000000-0000-0000-0000-000000000009"
+		d, middle, database := installed(name, off)
+		for i, version := range []string{"last:1", "last:2"} {
+			d.gives(version, func() []*kernel.Compiled { return withIdentity(identity, shopVersion(last, i+1)()...) })
+		}
+		createUndoPackage(controllerSettings{own: time.Hour}, last, off, func(pkg *releasesv1alpha1.ModulePackage) {
+			pkg.Spec.DependsOn = onHealthy(name)
+			serve(last, "last:1")
+		}, deploymentOf(last), configMapOf(last), &corev1.Service{ObjectMeta: named(last)})
+		DeferCleanup(d.stop)
+		end := d.subject(last)
+		end.waitReady()
+		database.crashes()
+
+		serve(name, nextServed)
+		Eventually(func(g Gomega) { middle.waitsFor(g, name+"-db") }, undoSettles, undoPoll).Should(Succeed())
+		serve(last, "last:2")
+
+		Eventually(func(g Gomega) { end.waitsFor(g, name) }, undoSettles, undoPoll).Should(Succeed())
+		Consistently(shopLive(last), undoNever, undoPoll).Should(Equal(shopVersions[1]))
+
+		database.becomesHealthy()
+		installs(middle, 2)
+		middle.rolledOut(name)
+		installs(end, 2)
+	})
+
+	It("keeps the generation of Healthy while a version waits that a changed spec asks for", func() {
+		const name = "waitfor-generation"
+		d, shop, database := installed(name, off)
+		database.crashes()
+		judged := func(g Gomega) *metav1.Condition {
+			return apimeta.FindStatusCondition(shop.pkg(g).Status.Conditions, status.HealthyCondition)
+		}
+		applied := judged(Default).ObservedGeneration
+
+		d.gives(firstServed, shopVersion(name, 2))
+		shop.change(func(pkg *releasesv1alpha1.ModulePackage) { pkg.Spec.Prune = true })
+
+		Eventually(func(g Gomega) { shop.waitsFor(g, name+"-db") }, undoSettles, undoPoll).Should(Succeed())
+		Consistently(func(g Gomega) int64 { return judged(g).ObservedGeneration }, undoNever, undoPoll).Should(Equal(applied))
+		Expect(shop.pkg(Default).Generation).To(BeNumerically(">", applied))
+
+		database.becomesHealthy()
+		installs(shop, 2)
+		Eventually(func(g Gomega) int64 { return judged(g).ObservedGeneration }, undoSettles, undoPoll).
+			Should(Equal(shop.pkg(Default).Generation))
+	})
+
 	It("finishes a version whose apply failed halfway before the database went down", func() {
 		const name = "waitfor-halfway"
 		_, shop, database := installed(name, off)

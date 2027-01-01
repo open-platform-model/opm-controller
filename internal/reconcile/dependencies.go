@@ -67,9 +67,11 @@ func packageReady(pkg *releasesv1alpha1.ModulePackage) bool {
 }
 
 // PackageHealthy reports whether pkg is what an entry of spec.dependsOn with
-// waitFor: Healthy asks for: its present generation is applied and works.
+// waitFor: Healthy asks for: its present version is applied and works. While a
+// new version of pkg waits itself, Healthy speaks of the one before.
 func PackageHealthy(pkg *releasesv1alpha1.ModulePackage) bool {
 	return packageReady(pkg) && pkg.Status.ObservedGeneration == pkg.Generation &&
+		!waitsForHealthy(pkg.Status.Conditions) &&
 		apimeta.IsStatusConditionTrue(pkg.Status.Conditions, status.HealthyCondition)
 }
 
@@ -167,13 +169,18 @@ func (w *versionWait) judgeOnly(ctx context.Context, patcher *patch.SerialPatche
 
 // mark says in the conditions that a new version waits. Ready stays as it was
 // in start, with the generation it was about, unless it said that the package
-// did nothing. Stalled is gone, because the version that waits may end it. A
+// did nothing. Healthy speaks of the applied version, so it keeps its
+// generation too, and a wait for the new one goes on. Stalled is gone, because the version that waits may end it. A
 // reconcile that did not go well says so instead.
 func (w *versionWait) mark(start []metav1.Condition, well bool) {
 	if !w.held || !well {
 		return
 	}
 	status.MarkReconciling(w.pkg, status.DependencyNotHealthyReason, "%s", w.message())
+	before := apimeta.FindStatusCondition(start, status.HealthyCondition)
+	if judged := apimeta.FindStatusCondition(w.pkg.Status.Conditions, status.HealthyCondition); judged != nil && before != nil {
+		judged.ObservedGeneration = before.ObservedGeneration
+	}
 	ready := apimeta.FindStatusCondition(start, status.ReadyCondition)
 	if ready == nil || slices.Contains([]string{status.DependenciesNotReadyReason, status.SuspendedReason}, ready.Reason) {
 		return

@@ -185,8 +185,8 @@ impersonation, the ServiceAccount) through the identity that applied them,
 and patches the `Healthy` condition alone, only when the judgement changed it. A skipped ModuleInstance requeues when health asks
 for it (every 5 to 10 seconds while it is not healthy, in the 10 minutes after
 an apply, an undo of an edit or a requested reconcile, and then every 2 minutes,
-or every 30 when a Job failed or a Deployment is past its progress deadline), and
-otherwise on `--instance-reconcile-interval` (see "What reconciles a healthy
+or every 30 when a Job failed or a Deployment is past its progress deadline, but
+never later than the interval below), and otherwise on `--instance-reconcile-interval` (see "What reconciles a healthy
 ModuleInstance"); a skipped ModulePackage requeues on its `spec.interval`, or
 sooner when health asks for it.
 
@@ -258,15 +258,15 @@ Rules for later changes:
 
 The ModuleInstance controller watches the ModuleInstance (spec changes only)
 and the Platform. It does not watch the objects an instance applied, unless
-the instance undoes edits (see "An edit is undone" below). A
+the instance undoes or reports edits (see "An edit is undone" below). A
 reconcile that ended well (an apply, a `NoOp` or a skipped render) with
 nothing still rolling out therefore requeues itself after
 `--instance-reconcile-interval` (default `10m`, with up to 10 percent added at
 random so instances that reconciled in one burst spread out). `0` disables
 the periodic reconcile: the instance is then reconciled only by a spec
 change, a Platform change or a controller start. A negative value stops the
-controller at start. The interval is one value for the controller; a
-ModuleInstance has no `spec.interval` (ADR-019). Suspended instances,
+controller at start. `spec.interval` of a ModuleInstance takes the place of the
+flag for that instance. Suspended instances,
 CLI-owned instances and the controller's own instance are not requeued, and a
 failed, stalled or still rolling out instance keeps the requeue of that
 state.
@@ -284,7 +284,8 @@ controller only the last apply counts.
 So `Healthy` of an unchanged instance is at most one reconcile interval old.
 `Drifted` is at most the drift render interval plus one reconcile interval
 old, because the render happens on the first periodic reconcile after the
-drift render interval: about 41 minutes at the defaults.
+drift render interval: about 41 minutes at the defaults. With `Report` or
+`Undo` it follows an edit within seconds.
 
 ### Which identity runs drift detection
 
@@ -402,7 +403,7 @@ seconds and names what `Undo` would put back. It goes on naming each object unti
 that one is as rendered. An object that differs is compared again at the earliest
 after 10 seconds. No event is written, and the controller never gives in. A
 deleted object is named as deleted, and the next render creates it again, as
-without the setting.
+without the setting. Only a finished Job is not run again, as with `Undo`.
 
 With `Report` and `Undo`, `Drifted` always gives an answer:
 

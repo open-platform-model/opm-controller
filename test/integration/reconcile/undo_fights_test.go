@@ -319,7 +319,14 @@ var _ = Describe("Undoing the same again (manager-driven)", func() {
 					return !r.watch && regexp.MustCompile("/configmaps/"+name+"$").MatchString(r.path)
 				}))
 			}
+			// The reconcile that named the pause may be followed by one more.
 			before := requests()
+			Eventually(func() bool {
+				last := before
+				time.Sleep(2 * time.Second)
+				before = requests()
+				return before == last
+			}, undoSettles, undoPoll).Should(BeTrue())
 
 			for i := 2; i <= 10; i++ {
 				write(i)

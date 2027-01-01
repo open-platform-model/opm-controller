@@ -20,7 +20,7 @@ The controller reports two things about an app. `Ready` says that the objects we
    kubectl wait moduleinstance/shop -n shop --for=condition=Healthy --timeout=5m
    ```
 
-   The command answers for the version that you applied last, not for an earlier one. It waits for the whole time also when a Job has failed. To stop early then, read the reason as in step 4.
+   The command answers for the version that you applied last, not for an earlier one. One case is different: a package whose new artifact waits for another package. `Healthy` then speaks of the applied version, and `Reconciling` names the wait. It waits for the whole time also when a Job has failed. To stop early then, read the reason as in step 4.
 
 2. Let one package wait for another.
 
@@ -77,7 +77,7 @@ The controller reports two things about an app. `Ready` says that the objects we
 
 `kubectl wait` prints `condition met` and ends with `0`. When the time is over, it ends with an error.
 
-In the first 10 minutes after an apply the controller looks every 5 to 10 seconds, so `Healthy` follows the app closely. Later it looks every 2 minutes, and every 30 minutes at an app that has failed. To get the quick looks again, [ask for a reconcile](/docs/diagnostics/controller-conditions/#ask-for-a-reconcile). A healthy app is judged again every `spec.interval`, so a later crash shows after that time at the latest.
+In the first 10 minutes after an apply the controller looks every 5 to 10 seconds, so `Healthy` follows the app closely. Later it looks every 2 minutes. An app that has failed is looked at every `spec.interval`, at the latest after 30 minutes. To get the quick looks again, [ask for a reconcile](/docs/diagnostics/controller-conditions/#ask-for-a-reconcile). A healthy app is judged again every `spec.interval`, so a later crash shows after that time at the latest.
 
 ## Related
 

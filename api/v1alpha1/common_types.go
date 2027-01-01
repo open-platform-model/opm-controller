@@ -103,7 +103,8 @@ type RolloutSpec struct {
 	// module sets was changed on an object of the app, by hand or by another
 	// program. None reports the change in the Drifted condition and leaves
 	// it. Report names within seconds what Undo would put back, and writes
-	// nothing. Undo puts the value back within seconds, with a DriftUndone
+	// nothing. Undo puts the value back within seconds and removes what was
+	// added with kubectl, such as a label or a variable, with a DriftUndone
 	// event that names the object, the field and the program. An absent value
 	// means None. An object of a ModulePackage is compared only with Report or
 	// Undo.

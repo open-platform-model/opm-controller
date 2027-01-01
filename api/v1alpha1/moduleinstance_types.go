@@ -233,7 +233,8 @@ type ModuleInstanceStatus struct {
 	// While the digest matches the current inputs and renderedAt is younger
 	// than the manager's --drift-render-interval, a reconcile of a Ready
 	// object that has observed its generation does not render, so drift is
-	// re-evaluated at most once per interval while nothing changes.
+	// re-evaluated at most once per interval while nothing changes, unless
+	// spec.rollout.driftCorrection is Report or Undo.
 	// +optional
 	LastAppliedInputs *RenderInputs `json:"lastAppliedInputs,omitempty"`
 

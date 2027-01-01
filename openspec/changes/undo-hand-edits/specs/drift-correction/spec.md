@@ -1,3 +1,7 @@
+## Purpose
+
+Drift correction puts back what somebody changed on the objects of a ModuleInstance or a ModulePackage, or only names it, when `spec.rollout.driftCorrection` asks for it. It says which changes go back, which stay, and when the controller gives in to another program.
+
 ## ADDED Requirements
 
 ### Requirement: A rollout setting decides whether changed values are put back
