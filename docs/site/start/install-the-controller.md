@@ -273,9 +273,9 @@ An object in this list whose instance belongs to the controller shows such an ap
 
 **A failed Job is named.** `Healthy` is `False` with the reason `JobFailed`, where it said `NotRolledOut` before. An alert that looks for the reason needs a check.
 
-**A custom resource counts as healthy later.** It counts only when its own controller has seen the last change. Before, its earlier answer counted. The same holds for a route and a gateway.
+**A custom resource counts as healthy later.** It counts only when its own controller has seen the last change. Before, its earlier answer counted. The same holds for a route and a gateway. A resource of another API group that shares its name with one of Kubernetes, such as the `Service` of Knative, is now judged by its own `Ready` condition.
 
-**Two things are new, and off unless you turn them on.** The controller can [undo hand edits](/docs/operating/undo-hand-edits/), and a package can [wait until another one works](/docs/operating/wait-until-an-app-works/). Undoing needs `list` and `watch` for the ServiceAccount of the app.
+**Two things are new, and off unless you turn them on.** The controller can [undo hand edits](/docs/operating/undo-hand-edits/), and a package can [wait until another one works](/docs/operating/wait-until-an-app-works/). Undoing needs `list` and `watch` for the ServiceAccount of the app. Before you turn it on, set it to `Report` and read what would go. A volume of a Deployment that you moved to another claim by hand would go back to the claim of the module.
 
 `opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too: without them the API server drops the new fields.
 

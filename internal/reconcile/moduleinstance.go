@@ -741,6 +741,7 @@ func ReconcileModuleInstance(
 		// Judged before the deferred NoOp commit, which patches it.
 		v := judgeHealthAs(ctx, params, &mi, applyClient, impErr, inventoryEntries(mi.Status.Inventory))
 		applyHealth(&mi, v)
+		params.Undo.sawCompleted(client.ObjectKeyFromObject(&mi), v.completed)
 		undo.keep(keyDigest(renderedInputs), converted)
 		return ctrl.Result{RequeueAfter: undo.requeue(
 			instanceRequeue(healthRequeue(v, undo.followedSince(mi.Status.LastAppliedAt), time.Now()), intervalOf(params, &mi)))}, nil
@@ -980,11 +981,14 @@ func instanceRenderFailed(
 	conditionsAtStart []metav1.Condition,
 	err error,
 ) waitEnd {
-	if res, done := undo.renderFailed(ctx, patcher, conditionsAtStart, err); done {
+	failed := err
+	err = explainRender(ctx, params.Client, err)
+	later := &heldEvents{to: params.EventRecorder}
+	outcome, errMsg := classifyRenderError(mi, later, err)
+	if res, done := undo.renderFailed(ctx, patcher, slices.Clone(conditionsAtStart), failed); done {
 		return waitEnd{nothingAttempted: true, result: res}
 	}
-	err = explainRender(ctx, params.Client, err)
-	outcome, errMsg := classifyRenderError(mi, params.EventRecorder, err)
+	later.release()
 	retry := renderRetry(outcome, mi, err, params.AwaitPlatform)
 	return waitEnd{phaseFail: phaseFail{outcome: outcome, errMsg: errMsg, retryAfter: retry}, result: ctrl.Result{RequeueAfter: retry}}
 }

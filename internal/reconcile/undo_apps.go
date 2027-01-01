@@ -165,6 +165,7 @@ func (i undoInstance) judgeSkipped(
 		return ctrl.Result{}, false
 	}
 	applyHealth(i.mi, v)
+	i.params.Undo.sawCompleted(client.ObjectKeyFromObject(i.mi), v.completed)
 	patchSkipped(ctx, patcher, i.mi)
 	return ctrl.Result{RequeueAfter: instanceRequeue(
 		healthRequeue(v, i.params.Undo.followedSince(client.ObjectKeyFromObject(i.mi), i.mi.Status.LastAppliedAt), time.Now()), intervalOf(i.params, i.mi))}, true
@@ -261,6 +262,7 @@ func (p *undoPackage) judgeSkipped(
 		return ctrl.Result{}, false
 	}
 	applyHealth(p.pkg, v)
+	p.params.Undo.sawCompleted(client.ObjectKeyFromObject(p.pkg), v.completed)
 	patchSkipped(ctx, patcher, p.pkg)
 	return ctrl.Result{RequeueAfter: packageRequeue(
 		healthRequeue(v, p.params.Undo.followedSince(client.ObjectKeyFromObject(p.pkg), p.pkg.Status.LastAppliedAt), time.Now()), p.interval)}, true

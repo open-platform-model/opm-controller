@@ -67,7 +67,7 @@ The controller SHALL keep the objects of the last render of a ModuleInstance wit
 #### Scenario: The render of a new process fails
 - **GIVEN** the same instance, and a registry that does not answer
 - **WHEN** it reconciles for the first time
-- **THEN** its status stays as it is, and the controller tries the render again
+- **THEN** its status stays as it is, except that `Drifted` does not say `InSync`, and the controller tries the render again
 
 #### Scenario: Changed inputs are not compared with an old render
 - **WHEN** the module version changes and an object is edited at the same time

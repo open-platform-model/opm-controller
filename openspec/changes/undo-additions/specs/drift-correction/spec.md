@@ -96,18 +96,34 @@ When a volume of a StatefulSet was moved to another claim by hand, undoing MUST 
 - **THEN** the StatefulSet keeps that claim, and `Drifted` names it with the reason
 
 ### Requirement: A deleted object comes back within seconds
-With `Undo`, a deleted object of a ModuleInstance SHALL be created again without waiting for a periodic reconcile. A Job without `ttlSecondsAfterFinished` that had finished MUST NOT be created again: when the instance was `Healthy` before the Job was missing, the Job counts as finished and leaves `status.inventory`. When it was not `Healthy`, the Job is created again as with every setting.
+With `Undo`, a deleted object of a ModuleInstance SHALL be created again without waiting for a periodic reconcile.
 
 #### Scenario: A deleted Service
 - **WHEN** a Service of a Ready instance is deleted
 - **THEN** it exists again within 5 seconds
+
+### Requirement: A finished Job is not run again
+A Job without `ttlSecondsAfterFinished` that had finished MUST NOT be created again: when the instance was `Healthy` before the Job was missing, or the controller saw the Job completed since the last apply, the Job counts as finished and leaves `status.inventory`. Else the Job is created again as with every setting. What the controller saw is kept in memory, so after its start only `Healthy` and the Jobs that it sees from then on count.
 
 #### Scenario: A deleted Job that had finished
 - **GIVEN** a `Healthy` instance with a completed Job without a TTL
 - **WHEN** the Job is deleted
 - **THEN** it is not created again, and the instance stays `Healthy`
 
+#### Scenario: A deleted Job that had finished in an app that does not work
+- **GIVEN** an instance with a completed Job and a Deployment that is not ready
+- **WHEN** the Job is deleted
+- **THEN** it is not created again
+
 #### Scenario: A deleted Job that had not finished
 - **GIVEN** an instance that is not `Healthy` because its Job has not completed
 - **WHEN** the Job is deleted
 - **THEN** it is created again
+
+### Requirement: A failed render for a deleted object leaves the rest alone
+Only a render creates a deleted object. When that render fails, `Ready` SHALL stay as it is, the controller SHALL try again, and edits of the other objects SHALL still go back.
+
+#### Scenario: A deleted Service while nothing renders
+- **GIVEN** a Ready instance, and a registry that does not answer
+- **WHEN** its Service is deleted and another object is edited
+- **THEN** the instance stays `Ready`, the edit goes back, and the Service exists again after the registry answers

@@ -809,14 +809,19 @@ var _ = Describe("Undoing a changed value (manager-driven)", func() {
 			s := undoSettings(name)
 			s.stop()
 			before := s.instance(Default).Status
+			withoutDrifted := func(st releasesv1alpha1.ModuleInstanceStatus) releasesv1alpha1.ModuleInstanceStatus {
+				apimeta.RemoveStatusCondition(&st.Conditions, status.DriftedCondition)
+				return st
+			}
 
 			again := startController(func(string) ([]*kernel.Compiled, error) {
 				return nil, errors.New("the registry does not answer")
 			})
 			Eventually(again.renderer.count, undoSettles, undoPoll).Should(Equal(1))
 
-			Consistently(func(g Gomega) releasesv1alpha1.ModuleInstanceStatus { return s.instance(g).Status },
-				undoNever, undoPoll).Should(Equal(before), "without Undo it would not have rendered")
+			s.expectNotLookedFor(status.RenderFailedReason)
+			Consistently(func(g Gomega) releasesv1alpha1.ModuleInstanceStatus { return withoutDrifted(s.instance(g).Status) },
+				undoNever, undoPoll).Should(Equal(withoutDrifted(before)), "without Undo it would not have rendered")
 		})
 
 		It("and never with the one of an earlier version", func() {

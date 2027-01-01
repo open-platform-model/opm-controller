@@ -78,6 +78,18 @@ With `Report` or `Undo`, `Drifted` SHALL be `False` with reason `InSync` when th
 - **WHEN** `spec.suspend` is set on an instance that is in order
 - **THEN** `Drifted` is not `InSync` any more
 
+### Requirement: Drifted does not say that nothing differs while nobody compares
+While the app is not compared because a reconcile failed, `Drifted` SHALL NOT be `False`: it SHALL be `Unknown` with the reason of that failure, as `Ready` names it. This holds for a version that does not render or apply, for a source and for a package in `spec.dependsOn` that are not `Ready`, and for a render that only an undo needs. What was found to differ before SHALL stay named. The next comparison SHALL replace the answer.
+
+#### Scenario: A new version does not render
+- **GIVEN** an instance with `Undo` that is in order
+- **WHEN** its new version does not render
+- **THEN** `Drifted` is `Unknown` with the reason `RenderFailed`, and `InSync` again after the next good reconcile
+
+#### Scenario: The source of a package is not Ready
+- **WHEN** the source of a package with `Undo` is not `Ready`
+- **THEN** `Drifted` is `Unknown`, and an edit goes back when the source is `Ready`
+
 ### Requirement: A missing right to watch is reported
 When the API server forbids the list or the watch of a kind of the app, and nothing differs, `Drifted` SHALL be `False` with reason `WatchForbidden`. The message SHALL name the ServiceAccount, the rights `list` and `watch`, the resource and the namespace, and how often the whole app is looked at. An edit SHALL then be found at the latest after that time. When the right is given, `Drifted` SHALL become `InSync` without a change of the instance.
 

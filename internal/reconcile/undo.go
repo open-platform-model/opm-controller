@@ -57,13 +57,17 @@ type Undo struct {
 	fights  map[types.NamespacedName]*fights
 	// requests is when a reconcile of each app was last asked for.
 	requests map[types.NamespacedName]time.Time
+	// done are the Jobs of each app that were seen completed since its last
+	// apply. Such a Job is not run again when it is deleted, also when the app
+	// is not healthy for another reason.
+	done map[types.NamespacedName]map[livewatch.Object]bool
 }
 
 // NewUndo returns an Undo that learns of edits from watcher.
 func NewUndo(watcher *livewatch.Watcher, limits UndoLimits) *Undo {
 	return &Undo{watcher: watcher, limits: limits,
 		renders: map[types.NamespacedName]*keptRender{}, fights: map[types.NamespacedName]*fights{},
-		requests: map[types.NamespacedName]time.Time{}}
+		requests: map[types.NamespacedName]time.Time{}, done: map[types.NamespacedName]map[livewatch.Object]bool{}}
 }
 
 // keptRender is the last render that the cluster confirmed.
@@ -142,6 +146,42 @@ func (u *Undo) stop(name types.NamespacedName) {
 	defer u.mu.Unlock()
 	delete(u.renders, name)
 	delete(u.fights, name)
+	delete(u.done, name)
+}
+
+// sawCompleted remembers the Jobs that a judgement of health read as completed,
+// for an app whose edits are looked for.
+func (u *Undo) sawCompleted(name types.NamespacedName, jobs []livewatch.Object) {
+	if u == nil || len(jobs) == 0 {
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.fights[name] == nil {
+		return
+	}
+	if u.done[name] == nil {
+		u.done[name] = map[livewatch.Object]bool{}
+	}
+	for _, job := range jobs {
+		u.done[name][job] = true
+	}
+}
+
+// completed returns those of jobs that were seen completed.
+func (u *Undo) completed(name types.NamespacedName, jobs []*unstructured.Unstructured) []*unstructured.Unstructured {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return slices.DeleteFunc(jobs, func(job *unstructured.Unstructured) bool {
+		return !u.done[name][livewatch.ObjectOf(job)]
+	})
+}
+
+// forgetCompleted begins anew with an apply, which can run a Job again.
+func (u *Undo) forgetCompleted(name types.NamespacedName) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	delete(u.done, name)
 }
 
 // fightsOf returns what the undos of an instance before this one left behind.
@@ -257,6 +297,7 @@ func (u *undoRun) withoutRender(ctx context.Context, patcher *patch.SerialPatche
 		if !done {
 			// The render compares every object. Until it did, they are due.
 			kept.comparedAt = time.Time{}
+			u.onlyForUndo = u.app.renderSkippable(ctx)
 		}
 		return res, done
 	}
@@ -360,11 +401,14 @@ func undoEdits(
 			}
 			found.remember(before, missing)
 		} else {
-			if len(dueToRestore(env.recorder, obj, before, missing, now)) > 0 {
-				return ctrl.Result{}, false
-			}
+			// The render creates what is missing. The edits beside it do not
+			// wait for it, because it can fail.
+			restore := dueToRestore(env.recorder, obj, before, missing, now)
 			found.undo(ctx, env.recorder, obj, rm,
 				undoContext(app, reader, applyClient, render, kept.tasks), before)
+			if len(restore) > 0 {
+				return ctrl.Result{}, false
+			}
 		}
 	}
 	reportNotUndone(app, before, render)
@@ -778,7 +822,8 @@ func (u *undoRun) detectDrift(
 	if u.healthy {
 		u.finished = jobsOf(missing)
 	} else {
-		u.finished = forgottenJobs(u.app.applied().inventory, missing)
+		u.finished = append(forgottenJobs(u.app.applied().inventory, missing),
+			u.env.undo.completed(u.name, jobsOf(missing))...)
 	}
 	missing = withoutObjects(missing, u.finished)
 	expired := apply.Expired(missing)
@@ -838,6 +883,8 @@ func (u *undoRun) putBack(
 	if !isNoOp && !restoring {
 		u.restored = nil
 		u.env.undo.beginAnew(u.name, u.report)
+		// The apply can run a Job again.
+		u.env.undo.forgetCompleted(u.name)
 	}
 	if u.unread || u.report || (!isNoOp && !restoring) {
 		return
@@ -897,6 +944,10 @@ func (u *undoRun) renderFailed(
 	obj := u.app.object()
 	marked := obj.GetConditions()
 	obj.SetConditions(conditionsAtStart)
+	building := builtMeanwhile(renderErr, u.env.awaitPlatform)
+	if failed := apimeta.FindStatusCondition(marked, status.ReadyCondition); failed != nil && !building {
+		status.DoubtInSync(obj, failed.Reason)
+	}
 	_, applyClient, buildErr := u.app.applyClient(ctx)
 	res, done := u.app.judgeSkipped(ctx, patcher, applyClient, buildErr)
 	if !done {
@@ -905,7 +956,7 @@ func (u *undoRun) renderFailed(
 	}
 	logf.FromContext(ctx).Info("The render that an undo needs failed, trying again", "reason", renderErr.Error())
 	retry := undoRenderRetry
-	if builtMeanwhile(renderErr, u.env.awaitPlatform) {
+	if building {
 		retry = BackoffBaseDelay
 	}
 	if res.RequeueAfter <= 0 || res.RequeueAfter > retry {
