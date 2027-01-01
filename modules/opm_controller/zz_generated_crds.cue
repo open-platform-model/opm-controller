@@ -191,6 +191,18 @@ package opm_controller
 	"""
 									type: "boolean"
 								}
+								revisionHistoryLimit: {
+									description: """
+	RevisionHistoryLimit is how many versions of the instance
+	status.revisions remembers, 10 when the field is absent. The newest one
+	and the last one before it that was healthy stay also above the limit.
+	With 0 none is remembered, and those that are there are removed.
+	"""
+									format:  "int32"
+									maximum: 50
+									minimum: 0
+									type:    "integer"
+								}
 								rollout: {
 									description: "RolloutSpec configures apply behavior for a release."
 									properties: {
@@ -545,6 +557,150 @@ package opm_controller
 	could have proceeded, which is the safe direction for a guard.
 	"""
 									items: type: "string"
+									type:                     "array"
+									"x-kubernetes-list-type": "atomic"
+								}
+								revisions: {
+									description: """
+	revisions are the versions of the instance that were applied, the newest
+	last, so that an earlier one can be brought back with its values. A new
+	entry comes when the module, its version or the values change. They hold
+	the values of earlier versions in plain text, as spec.values holds those
+	of today: who may read the ModuleInstance can read them.
+
+	Written by the owner of the instance only. spec.revisionHistoryLimit says
+	how many there are.
+	"""
+									items: {
+										description: "Revision is one version of an instance that was applied."
+										properties: {
+											appliedAt: {
+												description: "appliedAt is when this version was applied."
+												format:      "date-time"
+												type:        "string"
+											}
+											catalogs: {
+												description: """
+	catalogs are the catalogs that this version was built with. They are
+	noted only when the CLI built it in a cluster without a Platform.
+	"""
+												items: {
+													description: "CatalogReference is a catalog and its version."
+													properties: {
+														path: {
+															description: """
+	path is the module path of the catalog with its major version, such as
+	opmodel.dev/catalogs/opm@v5.
+	"""
+															type: "string"
+														}
+														version: {
+															description: "version is the release of the catalog, such as v5.0.0."
+															type:        "string"
+														}
+													}
+													required: [
+														"path",
+														"version",
+													]
+													type: "object"
+												}
+												type:                     "array"
+												"x-kubernetes-list-type": "atomic"
+											}
+											healthyAt: {
+												description: """
+	healthyAt is when this version was first seen healthy. It is absent when
+	it never was.
+	"""
+												format: "date-time"
+												type:   "string"
+											}
+											module: {
+												description: "module is the module and its version, as in spec.module."
+												properties: {
+													path: {
+														description: """
+	Path is the CUE module import path.
+	Example: "opmodel.dev/modules/cert_manager@v0"
+	"""
+														minLength: 1
+														type:      "string"
+													}
+													version: {
+														description: """
+	Version is the pinned module version to resolve from the registry.
+	Example: "v0.2.1"
+	"""
+														minLength: 1
+														type:      "string"
+													}
+												}
+												required: [
+													"path",
+													"version",
+												]
+												type: "object"
+											}
+											packageFields: {
+												description: """
+	packageFields names the fields that only the files of the instance set:
+	the object and the path of the field, such as
+	Deployment/shop-web .spec.replicas. It never holds a value of a field.
+	"""
+												items: type: "string"
+												maxItems:                 20
+												type:                     "array"
+												"x-kubernetes-list-type": "atomic"
+											}
+											renderDigest: {
+												description: "renderDigest is the digest of the objects of this version."
+												type:        "string"
+											}
+											restore: {
+												description: """
+	restore says whether the ModuleInstance alone can build this version
+	again. Exact: it builds the same objects. PackageFields: the files of the
+	instance set something beside the values, which packageFields names.
+	LocalModule: the module came from files and not from a registry.
+	TooLarge: the values are too large to keep. Absent: nobody checked it.
+	"""
+												enum: [
+													"Exact",
+													"PackageFields",
+													"LocalModule",
+													"TooLarge",
+												]
+												type: "string"
+											}
+											restoredFrom: {
+												description: """
+	restoredFrom is the number of the earlier version that this one brought
+	back. It is absent when it is no way back.
+	"""
+												format: "int64"
+												type:   "integer"
+											}
+											revision: {
+												description: "revision counts the versions of the instance, from 1."
+												format:      "int64"
+												minimum:     1
+												type:        "integer"
+											}
+											values: {
+												description:                            "values are the values, as in spec.values."
+												type:                                   "object"
+												"x-kubernetes-preserve-unknown-fields": true
+											}
+										}
+										required: [
+											"appliedAt",
+											"module",
+											"renderDigest",
+											"revision",
+										]
+										type: "object"
+									}
 									type:                     "array"
 									"x-kubernetes-list-type": "atomic"
 								}
