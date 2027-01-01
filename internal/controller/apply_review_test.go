@@ -300,7 +300,7 @@ var _ = Describe("An apply that must not destroy or repeat", func() {
 	It("deletes an adopted object that a stale record still lists", func() {
 		nn := createPeriodicInstance(ctx, "review-adopter")
 		mi := get(nn)
-		mi.Spec.Prune = true
+		mi.Spec.Prune = new(true)
 		Expect(k8sClient.Update(ctx, mi)).To(Succeed())
 		r := periodicReconciler(&callCountingRenderer{}, 0)
 		once := func() {
@@ -444,7 +444,7 @@ var _ = Describe("An apply that must not destroy or repeat", func() {
 			ObjectMeta: named(name),
 			Spec: releasesv1alpha1.ModulePackageSpec{
 				SourceRef: releasesv1alpha1.SourceReference{Kind: opmsource.SourceKindOCIRepository, Name: src.Name},
-				Path:      "app", Interval: metav1.Duration{Duration: time.Minute}, Prune: true,
+				Path:      "app", Interval: metav1.Duration{Duration: time.Minute}, Prune: new(true),
 			},
 		}
 		Expect(k8sClient.Create(ctx, pkg)).To(Succeed())

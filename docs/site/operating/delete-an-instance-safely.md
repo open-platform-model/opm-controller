@@ -46,7 +46,7 @@ Check against: cli/internal/cmd/instance/delete.go, cli/internal/inventory/owner
    Check against: cli/internal/workflow/apply/apply.go, cli/internal/inventory/stale.go, cli/internal/kubernetes/client.go, core/src/transformer.cue, core/src/module_instance.cue -->
 8. Release a delete stuck in Terminating.
 
-   This step is for a controller-managed instance. With `spec.prune: true` the controller deletes the instance's resources and keeps the ModuleInstance until they are gone, so a delete takes at least about a second and can take as long as the slowest Pod needs to stop. When it takes longer than you expect, read the `Ready` condition:
+   This step is for a controller-managed instance. When its resources are to be deleted, by `spec.prune: true`, by the [annotation on its namespace](/docs/operating/suspend-or-protect-a-namespace/) or by the default of the controller, the controller deletes the instance's resources and keeps the ModuleInstance until they are gone, so a delete takes at least about a second and can take as long as the slowest Pod needs to stop. When it takes longer than you expect, read the `Ready` condition:
 
    ```sh
    kubectl get moduleinstance <name> -n <namespace> -o jsonpath='{.status.conditions[?(@.type=="Ready")]}'
@@ -77,7 +77,7 @@ Check against: cli/internal/cmd/instance/delete.go, cli/internal/inventory/owner
      kubectl patch moduleinstance <name> -n <namespace> --type=merge -p '{"spec":{"prune":false}}'
      ```
 
-     The controller then removes its finalizer within seconds. The resources that were terminating stay terminating, and nothing tracks them any more.
+     The controller then removes its finalizer within seconds. The resources that were terminating stay terminating, and nothing tracks them any more. The annotation `opmodel.dev/prune=false` on the namespace does the same for every instance that is being deleted there.
 
    The annotation `opm.dev/force-delete-orphan` does not release this wait. It is for a missing ServiceAccount only.
 
