@@ -599,6 +599,9 @@ func (p *Plan) Run(
 			}
 		}
 		result, err := Apply(ctx, rm, p.Apply, opts)
+		if result != nil {
+			result.Unmanaged = withoutComponentLines(result.Unmanaged)
+		}
 		return done, result, err
 	}
 
@@ -626,6 +629,7 @@ func (p *Plan) Run(
 	if len(failed) > 0 {
 		return done, nil, errors.Join(failed...)
 	}
+	total.Unmanaged = withoutComponentLines(total.Unmanaged)
 	return done, total, nil
 }
 

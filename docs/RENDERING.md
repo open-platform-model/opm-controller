@@ -427,6 +427,7 @@ drift and for `Undo`.
 | The annotation goes away | The next apply sets the value of the render, with `Undo` within seconds |
 | A program writes the object during the apply | The controller reads and applies again, at most five times. Its value stays |
 | A line names no field, or a position such as `containers[0]` | It stops nothing. A Warning event `UnmanagedFieldNotFound` names it |
+| The module sets it on a component, which gives it to each of its objects | An object that lacks the field gives no warning while another object of the component has it |
 | The object lacks a named field that Kubernetes requires | The API server refuses the apply and names the field. Take the line away, or set the field |
 
 The `Applied` event, and `Drifted` with `Report` or `Undo`, name the fields that

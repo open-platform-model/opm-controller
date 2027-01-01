@@ -185,15 +185,15 @@ func Guard(ctx context.Context, c client.Reader, in GuardInput) (*GuardResult, e
 			if live != nil && inInventory && namesOtherRuntime(live, resource) && !namesOtherInstance(live, in.Identity) {
 				result.OtherRuntime = append(result.OtherRuntime, resource)
 			}
-			if _, note := keepUnmanaged(live, resource); len(note.Differs)+len(note.NotFound) > 0 {
-				result.Unmanaged = append(result.Unmanaged, note)
-			}
+			_, note := keepUnmanaged(live, resource)
+			result.Unmanaged = append(result.Unmanaged, note)
 		case verdict.Refuse == ownership.RefuseAdoptedElsewhere:
 			result.LetGo = append(result.LetGo, judged(resource, verdict, inInventory))
 		default:
 			result.Refused = append(result.Refused, judged(resource, verdict, inInventory))
 		}
 	}
+	result.Unmanaged = withoutComponentLines(result.Unmanaged)
 	return result, nil
 }
 

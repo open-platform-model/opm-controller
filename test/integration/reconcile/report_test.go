@@ -120,6 +120,35 @@ var _ = Describe("Reporting hand edits (manager-driven)", func() {
 			Expect(s.renderer.count()).To(Equal(renders), "it compared with the last render")
 		})
 
+		It("names what differs beside a port that stands in the way of the comparison", func() {
+			const name = "report-port"
+			const port = `.spec.template.spec.containers[name="web"].ports[containerPort=8080,protocol="TCP"]`
+			s := undoInstance(name, report, "", always(shopOf(name)), deploymentOf(name))
+
+			editAs(someUI, deploymentOf(name), `[
+				{"op":"replace","path":"/spec/template/spec/containers/0/ports/0/containerPort","value":8080},
+				{"op":"remove","path":"/spec/template/spec/containers/0/env/0"}]`)
+			scaleToOne(name)
+			labelAs(kubectlLabel, deploymentOf(name), "mine")
+
+			names := And(ContainSubstring(port+" changed by "+someUI),
+				ContainSubstring(".spec.replicas changed by kubectl"),
+				ContainSubstring(".metadata.labels.mine added by "+kubectlLabel),
+				ContainSubstring(`.spec.template.spec.containers[name="web"].env[name="MODE"]`))
+			s.expectReported(reportsAgainWithin, names)
+			message := s.drift(Default).Message
+			Expect(strings.Count(message, ".ports[")).To(Equal(1), message)
+			Expect(message).NotTo(ContainSubstring("unmanaged-fields"))
+
+			By("putting it back")
+			s.change(func(mi *releasesv1alpha1.ModuleInstance) { mi.Spec.Rollout.DriftCorrection = undo })
+			s.expectInSync(undoSettles)
+			Eventually(s.undoneNotes, undoWithin, undoPoll).Should(names)
+			live := deploymentNamed(name)
+			Expect(*live.Spec.Replicas).To(Equal(int32(3)))
+			Expect(live.Labels).NotTo(HaveKey("mine"))
+		})
+
 		It("names the key of a Secret and no value", func() {
 			const name = "report-secret"
 			encoded := func(value string) string { return base64.StdEncoding.EncodeToString([]byte(value)) }
