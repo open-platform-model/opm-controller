@@ -272,6 +272,12 @@ var _ = Describe("ModuleInstance Healthy condition", func() {
 		Expect(h.Status).To(Equal(metav1.ConditionFalse))
 		Expect(h.Reason).To(Equal(status.ProgressDeadlineExceededReason))
 		Expect(h.Message).To(ContainSubstring("Deployment " + namespace + "/" + healthDeploymentName))
+
+		By("an interval that is longer, and one that is sooner")
+		r.ReconcileInterval = time.Hour
+		Expect(reconcileOnce(ctx, r, nn).RequeueAfter).To(Equal(opmreconcile.StalledRecheckInterval))
+		r.ReconcileInterval = periodicInterval
+		Expect(reconcileOnce(ctx, r, nn).RequeueAfter).To(beThePeriodicRequeue())
 	})
 
 	It("re-judges on a NoOp", func() {

@@ -104,7 +104,12 @@ const (
 	// DriftUndoGivenUpReason: Drifted=True, an object was changed again after
 	// each undo and is not put back any more. Ready is not moved. Also the
 	// reason of the Warning event.
-	DriftUndoGivenUpReason  = "DriftUndoGivenUp"
+	DriftUndoGivenUpReason = "DriftUndoGivenUp"
+	// InSyncReason: Drifted=False, the last comparison found no difference.
+	InSyncReason = "InSync"
+	// WatchForbiddenReason: Drifted=False, the identity of the instance may
+	// not list or watch its objects, so edits are found on the interval only.
+	WatchForbiddenReason    = "WatchForbidden"
 	ManagedExternallyReason = "ManagedExternally"
 	// SelfManagementRefusedReason: Ready=False, Stalled=True, the instance
 	// deploys the controller itself and its owner is absent or controller. The

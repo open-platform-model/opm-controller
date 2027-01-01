@@ -108,6 +108,12 @@ type ModuleInstanceSpec struct {
 	// +optional
 	ServiceAccountName string `json:"serviceAccountName,omitempty"`
 
+	// Interval is how often the controller looks at the whole app, also when
+	// nothing changed. An absent value means the interval that the controller
+	// has for all instances, 10 minutes unless it is set.
+	// +optional
+	Interval *metav1.Duration `json:"interval,omitempty"`
+
 	// +optional
 	Rollout *RolloutSpec `json:"rollout,omitempty"`
 }

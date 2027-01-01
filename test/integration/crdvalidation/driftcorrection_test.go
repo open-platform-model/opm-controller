@@ -16,8 +16,8 @@ import (
 )
 
 // spec.rollout.driftCorrection is an optional enum on ModuleInstance and
-// ModulePackage. An object without it is stored without it, None and Undo are
-// admitted, and the API server refuses every other value.
+// ModulePackage. An object without it is stored without it, None, Report and
+// Undo are admitted, and the API server refuses every other value.
 func TestDriftCorrectionEnumAtAdmission(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
@@ -74,7 +74,8 @@ func TestDriftCorrectionEnumAtAdmission(t *testing.T) {
 		})
 
 		for name, want := range map[string]releasesv1alpha1.DriftCorrection{
-			"none": releasesv1alpha1.DriftCorrectionNone, "undo": releasesv1alpha1.DriftCorrectionUndo,
+			"none": releasesv1alpha1.DriftCorrectionNone, "report": releasesv1alpha1.DriftCorrectionReport,
+			"undo": releasesv1alpha1.DriftCorrectionUndo,
 		} {
 			t.Run(kind+" "+string(want)+" is admitted", func(t *testing.T) {
 				got, _, err := create(t, name, map[string]any{"driftCorrection": string(want)})

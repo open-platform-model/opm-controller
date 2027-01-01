@@ -99,20 +99,23 @@ type RolloutSpec struct {
 	// DriftCorrection says what the controller does when a value that the
 	// module sets was changed on an object of the app, by hand or by another
 	// program. None reports the change in the Drifted condition and leaves
-	// it. Undo puts the value back within seconds, with a DriftUndone event
-	// that names the object, the field and the program. An absent value means
-	// None. A ModulePackage does not act on Undo.
+	// it. Report names within seconds what Undo would put back, and writes
+	// nothing. Undo puts the value back within seconds, with a DriftUndone
+	// event that names the object, the field and the program. An absent value
+	// means None. A ModulePackage does not act on Report or Undo.
 	// +optional
 	DriftCorrection DriftCorrection `json:"driftCorrection,omitempty"`
 }
 
 // DriftCorrection says whether changed values are put back.
-// +kubebuilder:validation:Enum=None;Undo
+// +kubebuilder:validation:Enum=None;Report;Undo
 type DriftCorrection string
 
 const (
 	// DriftCorrectionNone leaves changed values as they are.
 	DriftCorrectionNone DriftCorrection = "None"
+	// DriftCorrectionReport names what Undo would put back, and writes nothing.
+	DriftCorrectionReport DriftCorrection = "Report"
 	// DriftCorrectionUndo puts changed values back.
 	DriftCorrectionUndo DriftCorrection = "Undo"
 )

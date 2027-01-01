@@ -125,6 +125,14 @@ package opm_controller
 									]
 									type: "string"
 								}
+								interval: {
+									description: """
+	Interval is how often the controller looks at the whole app, also when
+	nothing changed. An absent value means the interval that the controller
+	has for all instances, 10 minutes unless it is set.
+	"""
+									type: "string"
+								}
 								module: {
 									description: "Module identifies the CUE module to evaluate from the OCI registry."
 									properties: {
@@ -196,12 +204,14 @@ package opm_controller
 	DriftCorrection says what the controller does when a value that the
 	module sets was changed on an object of the app, by hand or by another
 	program. None reports the change in the Drifted condition and leaves
-	it. Undo puts the value back within seconds, with a DriftUndone event
-	that names the object, the field and the program. An absent value means
-	None. A ModulePackage does not act on Undo.
+	it. Report names within seconds what Undo would put back, and writes
+	nothing. Undo puts the value back within seconds, with a DriftUndone
+	event that names the object, the field and the program. An absent value
+	means None. A ModulePackage does not act on Report or Undo.
 	"""
 											enum: [
 												"None",
+												"Report",
 												"Undo",
 											]
 											type: "string"
@@ -800,12 +810,14 @@ package opm_controller
 	DriftCorrection says what the controller does when a value that the
 	module sets was changed on an object of the app, by hand or by another
 	program. None reports the change in the Drifted condition and leaves
-	it. Undo puts the value back within seconds, with a DriftUndone event
-	that names the object, the field and the program. An absent value means
-	None. A ModulePackage does not act on Undo.
+	it. Report names within seconds what Undo would put back, and writes
+	nothing. Undo puts the value back within seconds, with a DriftUndone
+	event that names the object, the field and the program. An absent value
+	means None. A ModulePackage does not act on Report or Undo.
 	"""
 											enum: [
 												"None",
+												"Report",
 												"Undo",
 											]
 											type: "string"

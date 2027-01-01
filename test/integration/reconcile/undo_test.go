@@ -233,6 +233,8 @@ func startController(of func(version string) ([]*kernel.Compiled, error)) *contr
 type controllerSettings struct {
 	limits            opmreconcile.UndoLimits
 	reconcile, render time.Duration
+	// own is no flag but spec.interval of the instance.
+	own time.Duration
 }
 
 func startControllerWith(
@@ -313,6 +315,9 @@ func undoInstanceWith(
 	}
 	if correction != "" {
 		mi.Spec.Rollout = &releasesv1alpha1.RolloutSpec{DriftCorrection: correction}
+	}
+	if settings.own > 0 {
+		mi.Spec.Interval = &metav1.Duration{Duration: settings.own}
 	}
 	Expect(k8sClient.Create(ctx, mi)).To(Succeed())
 	nn := client.ObjectKeyFromObject(mi)
@@ -506,6 +511,14 @@ func expectBack(name string) {
 func expectStays(name string) {
 	GinkgoHelper()
 	Consistently(keyOf(name, "one"), undoNever, undoPoll).Should(Equal(byHand))
+}
+
+// served waits until the API server knows the rights of the tenant.
+func (t *tenant) served() {
+	GinkgoHelper()
+	c := t.client()
+	Eventually(func() bool { return apierrors.IsNotFound(readDeployment("none")(c)) },
+		undoSettles, undoPoll).Should(BeTrue())
 }
 
 var _ = Describe("Undoing a changed value (manager-driven)", func() {
@@ -832,18 +845,10 @@ var _ = Describe("Undoing a changed value (manager-driven)", func() {
 	})
 
 	Describe("as the ServiceAccount of the instance", func() {
-		// serving waits until the API server knows the rights of the tenant.
-		serving := func(t *tenant) {
-			GinkgoHelper()
-			c := t.client()
-			Eventually(func() bool { return apierrors.IsNotFound(readDeployment("none")(c)) },
-				undoSettles, undoPoll).Should(BeTrue())
-		}
-
 		It("watches the metadata of the objects in their namespace, and puts back", func() {
 			const name = "undo-tenant"
 			t := newTenant(name, allVerbs)
-			serving(t)
+			t.served()
 			s := undoInstance(name, undo, t.name, always(settings(name, asRendered), threePods(name)),
 				configMapOf(name), &appsv1.Deployment{ObjectMeta: named(name)})
 
@@ -866,7 +871,7 @@ var _ = Describe("Undoing a changed value (manager-driven)", func() {
 		It("is Ready without the right to watch, and puts back when it compares", func() {
 			const name = "undo-no-watch"
 			t := newTenant(name, []string{"get", "create", "update", "patch", "delete"})
-			serving(t)
+			t.served()
 			s := undoInstance(name, undo, t.name, always(threePods(name)), &appsv1.Deployment{ObjectMeta: named(name)})
 			scaleToOne(name)
 
