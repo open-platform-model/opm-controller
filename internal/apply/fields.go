@@ -54,8 +54,9 @@ func readLive(ctx context.Context, reader client.Reader, obj *unstructured.Unstr
 	return live, reader.Get(ctx, client.ObjectKeyFromObject(obj), live)
 }
 
-// dryRunOf returns obj as an apply would leave it in the cluster.
-func dryRunOf(ctx context.Context, c client.Client, obj *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+// dryRun sends obj as the server-side apply the real one would be, and returns
+// the object as that apply would leave it.
+func dryRun(ctx context.Context, c client.Client, obj *unstructured.Unstructured) (*unstructured.Unstructured, error) {
 	applied := obj.DeepCopy()
 	return applied, c.Patch(ctx, applied, client.Apply, //nolint:staticcheck // the apply Flux sends
 		client.FieldOwner(controllerFieldManager), client.ForceOwnership, client.DryRunAll)
@@ -71,7 +72,7 @@ func changedFields(
 		return nil, nil, err
 	}
 	kept, _ := keepUnmanaged(live, obj)
-	applied, err := dryRunOf(ctx, c, kept)
+	applied, err := dryRun(ctx, c, kept)
 	if err != nil {
 		return live, nil, err
 	}

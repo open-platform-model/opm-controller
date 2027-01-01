@@ -95,17 +95,21 @@ type DriftResult struct {
 // yet (CreatedAction) are not considered drifted and are returned in Missing;
 // unchanged resources are neither.
 //
+// Each resource is compared as an apply would send it (AsApplied), so a keep
+// mark that a user set by hand over another value of the render is no drift.
+//
 // A resource whose dry run the API server refuses because another program
 // holds a list entry that the render does not have is drifted too, whichever
 // program it is (heldByAnother). Nothing is taken here.
 //
-// The identity is the one of rm's client. DetectDrift sends no read of its
-// own before the diff, only after such a refusal and to name the fields of a
-// drifted object: the caller hands it objects the apply guard (Guard) read
-// through the same identity. Flux's Diff reads each object and drops the error
-// of that read, so an identity that may patch but not get would be given a
-// verdict against an object it never saw; the guard's read is what fails for
-// such an identity, before DetectDrift is called.
+// The identity is the one of rm's client. DetectDrift sends a read of its own
+// after such a refusal, to name the fields of a drifted object, and before the
+// diff only for an object whose render sets the keep annotation or names
+// fields: the caller hands it objects the apply guard (Guard) read through the
+// same identity. Flux's Diff reads each object and drops the error of that
+// read, so an identity that may patch but not get would be given a verdict
+// against an object it never saw; the guard's read is what fails for such an
+// identity, before DetectDrift is called.
 //
 // A PersistentVolumeClaim that was made larger is compared with its live size
 // (keepGrownClaim), and every object with its live value in the fields that it
@@ -164,7 +168,11 @@ func (r *DriftResult) compare(
 ) error {
 	log := logf.FromContext(ctx).WithValues(
 		"kind", resource.GetKind(), "namespace", resource.GetNamespace(), "name", resource.GetName())
-	asked := keepGrownClaim(ctx, rm.Client(), resource)
+	marked, err := AsApplied(ctx, rm.Client(), resource)
+	if err != nil {
+		return fmt.Errorf("reading %s/%s %s: %w", resource.GetNamespace(), resource.GetName(), resource.GetKind(), err)
+	}
+	asked := keepGrownClaim(ctx, rm.Client(), marked)
 	if namesFields(asked) {
 		asked = keepFresh(ctx, rm.Client(), asked)
 	}

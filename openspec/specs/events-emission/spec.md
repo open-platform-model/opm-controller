@@ -181,7 +181,7 @@ The `ClaimsKept` event MUST state the count, name the kept claims as `<namespace
 - **THEN** its message names ten claims and says that two more were kept
 
 ### Requirement: A ClaimConflict event is emitted when a claim recreate is refused
-The controller MUST emit one `Warning` event with reason `ClaimConflict` and action `Apply` when an apply refused the forced recreate of a PersistentVolumeClaim. The controller MUST NOT also emit an `ApplyFailed` event for that apply.
+The controller MUST emit one `Warning` event with reason `ClaimConflict` and action `Apply` when an apply refused the forced recreate of an unmarked PersistentVolumeClaim. The controller MUST NOT also emit an `ApplyFailed` event for that apply.
 
 #### Scenario: Refused claim recreate
 - **GIVEN** a ModuleInstance with `spec.rollout.forceConflicts: true` and no `spec.dataPolicy`, whose render changes an immutable field of the live PersistentVolumeClaim `media/config`
@@ -214,12 +214,22 @@ The controller MUST emit one event with reason `LeftBehind` when a prune or a de
 - **THEN** no event with reason `LeftBehind` is emitted
 
 ### Requirement: The LeftBehind event type depends on why objects were left
-The `LeftBehind` event type MUST be `Normal` when every object left is a Namespace or a CustomResourceDefinition that OPM never deletes, and `Warning` when at least one object was left because it is not managed by OPM, belongs to another instance or is adopted by another instance.
+The `LeftBehind` event type MUST be `Normal` when every object left is a Namespace or a CustomResourceDefinition that OPM never deletes, or is marked to stay with `opmodel.dev/keep`, and `Warning` when at least one object was left because it is not managed by OPM, belongs to another instance or is adopted by another instance.
 
 #### Scenario: Only a Namespace left on deletion
 - **GIVEN** a ModuleInstance being deleted whose inventory holds a core Namespace and a Deployment of its own
 - **WHEN** the deletion cleanup completes
 - **THEN** a `Normal` event with reason `LeftBehind` and action `Delete` is emitted, naming the Namespace
+
+#### Scenario: Only a marked object left
+- **GIVEN** an instance whose prune or deletion cleanup left one marked ConfigMap
+- **WHEN** the reconcile completes
+- **THEN** a `Normal` event with reason `LeftBehind` is emitted, with the text `<Kind>/<namespace>/<name> is marked with opmodel.dev/keep; left in place`
+
+#### Scenario: A marked object and an object of another instance left
+- **GIVEN** an instance whose prune left a marked ConfigMap and a ConfigMap of another instance
+- **WHEN** the reconcile completes
+- **THEN** one `Warning` event with reason `LeftBehind` is emitted that names both, the ConfigMap of the other instance first
 
 ### Requirement: The LeftBehind message states the count and the library messages
 The `LeftBehind` event MUST state the count and MUST carry, for each object, the message the library words for the skip, with owners named (at most ten objects, and fewer when the messages would take the event past 1024 characters; then the number of the rest), with the objects left for an ownership reason first. The event text MUST NOT carry an enhancement reference.
@@ -247,10 +257,10 @@ A prune or a deletion cleanup that failed for another entry MUST NOT emit the `L
 - **AND** the reconcile that later prunes with success emits one
 
 ### Requirement: No LeftBehind event for an absent object or a kept claim
-The controller MUST NOT emit a `LeftBehind` event for an object that was already absent or for a kept PersistentVolumeClaim, which has its own event.
+The controller MUST NOT emit a `LeftBehind` event for an object that was already absent or for a kept PersistentVolumeClaim, which has its own event. A claim that is marked with `opmodel.dev/keep` is no kept claim: `LeftBehind` names it.
 
 #### Scenario: Absent object and kept claim
-- **WHEN** a prune or a deletion cleanup meets an object that was already absent, or keeps a PersistentVolumeClaim
+- **WHEN** a prune or a deletion cleanup meets an object that was already absent, or keeps an unmarked PersistentVolumeClaim
 - **THEN** no event with reason `LeftBehind` is emitted for them
 
 ### Requirement: An AdoptedElsewhere event is emitted when the count of adopted objects changes, whether the reconcile applies, restores or does nothing
@@ -380,3 +390,100 @@ When the text is longer than an event note may be, it MUST end after a whole obj
 #### Scenario: Many fields of one object
 - **WHEN** an apply took back twelve variables of a Deployment and a port of a Service
 - **THEN** the event ends with the number of the fields and of the objects that it does not name
+
+### Requirement: An InvalidMark event is emitted when a keep mark has a value that is not allowed
+The controller MUST emit one `Warning` event with reason `InvalidMark` on a ModuleInstance or ModulePackage for each apply that writes, each prune and each deletion cleanup that meets objects whose annotation `opmodel.dev/keep` is neither `true` nor `false`. The action MUST be `Apply`, `Prune` or `Delete`. One event MUST name all such objects of that phase.
+
+#### Scenario: A wrong value at an apply
+- **GIVEN** a ModuleInstance whose ConfigMap `media/settings` a user marked with the value `ture`
+- **WHEN** a changed render is applied
+- **THEN** one `Warning` event with reason `InvalidMark` and action `Apply` names `ConfigMap/media/settings` and `"ture"`
+
+#### Scenario: A wrong value at a prune
+- **GIVEN** an instance with `spec.prune: true` and an object marked with the value `ture`
+- **WHEN** a new render no longer has the object
+- **THEN** the object stays, and one `InvalidMark` event with action `Prune` names it, beside the `LeftBehind` event
+
+#### Scenario: A wrong value at a delete
+- **GIVEN** an instance with `spec.prune: true` and an object marked with the value `ture`
+- **WHEN** the instance is deleted
+- **THEN** the object stays, the instance is gone, and one `InvalidMark` event with action `Delete` names the object
+
+#### Scenario: A marked claim with a wrong value
+- **GIVEN** an instance with `spec.prune: true` and a PersistentVolumeClaim marked with the value `ture`
+- **WHEN** the instance is deleted, with `spec.dataPolicy` `Keep` or `Delete`
+- **THEN** the claim stays, and the `InvalidMark` event names it
+
+### Requirement: The value after the apply decides about the InvalidMark event
+At an apply the controller MUST judge the value that the object has afterwards, as the check before the first write shows it. When that one is allowed or missing and the rendered value is not allowed, it MUST name the rendered value as one in the module. A value that the apply corrects or takes away gives no event, unless the check got no answer about the object.
+
+#### Scenario: The render corrects the value
+- **GIVEN** an object whose value `ture` came from an earlier render, and a new render that sets `true`
+- **WHEN** the render is applied
+- **THEN** no `InvalidMark` event is emitted
+
+#### Scenario: A wrong value in the module under a mark set by hand
+- **GIVEN** an object that a user marked `true` by hand, and a render that sets `False`
+- **WHEN** the render is applied
+- **THEN** the annotation is still `true`, and the `InvalidMark` event says that the object has `"False"` in the module
+
+#### Scenario: A wrong value in the cluster and in the module
+- **GIVEN** an object that a user marked `ture` by hand, and a render that sets `False`
+- **WHEN** the render is applied
+- **THEN** the `InvalidMark` event names the object once, with `"ture"`
+
+#### Scenario: The render takes its own wrong value away
+- **GIVEN** an object whose value `ture` came from an earlier render, and a new render without the annotation
+- **WHEN** the new render is applied
+- **THEN** no `InvalidMark` event is emitted
+
+#### Scenario: The apply takes a list entry over
+- **GIVEN** an object with the value `ture` set by hand and a port changed with `kubectl`
+- **WHEN** the render is applied
+- **THEN** one `InvalidMark` event names the object, beside the `FieldsTakenBack` event
+
+#### Scenario: The render brings the wrong value
+- **GIVEN** a render that sets the value `ture` on an object that does not exist yet
+- **WHEN** the render is applied
+- **THEN** an `InvalidMark` event names the object
+
+### Requirement: A wrong keep mark stops nothing
+A value that is not allowed MUST NOT change `Ready`, the outcome of the reconcile or the release of the finalizer. The controller MUST NOT emit an `InvalidMark` event for a reconcile that applies, prunes and deletes nothing, or for an apply that was refused before its first write.
+
+#### Scenario: An instance at rest
+- **GIVEN** a Ready instance with an object whose mark has the value `ture`
+- **WHEN** a reconcile without a change runs
+- **THEN** no `InvalidMark` event is emitted, and `Ready` stays `True`
+
+#### Scenario: A write that fails afterwards
+- **GIVEN** an object whose mark has the value `ture` and an apply whose check passed
+- **WHEN** the write then fails
+- **THEN** the `InvalidMark` event is emitted beside the `ApplyFailed` event
+
+#### Scenario: A refused forced recreate
+- **GIVEN** an instance with `spec.rollout.forceConflicts: true` and an object marked with the value `ture`
+- **WHEN** the API server refuses its update as immutable
+- **THEN** the message of `ApplyFailed` names the value and the two allowed ones, and no `InvalidMark` event is emitted
+
+### Requirement: The InvalidMark message names objects, values and the allowed ones
+The message MUST state the count, MUST name each object with its value in quotes, and MUST name `true` and `false`. It MUST name at most ten objects and then the number of the rest, MUST cut a value after 40 characters, MUST stay on one line, and MUST fit an event. It MUST say that an object is kept until the value is corrected only of an object that has the value in the cluster.
+
+#### Scenario: One object
+- **WHEN** one Cluster `shop/shop-db` has the value `ture`
+- **THEN** the message is `The annotation opmodel.dev/keep has a value that is not allowed on 1 object(s): Cluster/shop/shop-db has "ture". Allowed are "true" and "false". Each object is kept until it is corrected.`
+
+#### Scenario: One object with the value in the module only
+- **WHEN** the module writes `False` on the Cluster `shop/shop-db`, which has `true` in the cluster
+- **THEN** the message is `The annotation opmodel.dev/keep has a value that is not allowed on 1 object(s): Cluster/shop/shop-db has "False" in the module. Allowed are "true" and "false".`
+
+#### Scenario: Values in the cluster and in the module
+- **WHEN** one object has a wrong value in the cluster and another one only in the module
+- **THEN** the message ends with `Each object with such a value in the cluster is kept until it is corrected.`
+
+#### Scenario: Twelve objects
+- **WHEN** twelve objects have a wrong value
+- **THEN** the message states 12, names at most ten and gives the number of the rest
+
+#### Scenario: A very long value
+- **WHEN** the value has 5000 characters, with line breaks among them
+- **THEN** the message shows its first 40 characters on one line, says that it is cut, and still names the allowed values

@@ -122,9 +122,11 @@ func disowned(group, kind string, live *unstructured.Unstructured) bool {
 
 // asJudged is live as the delete verdict is to see it. The verdict is the
 // library's and knows no claim that was let go, so a disowned claim is shown
-// to it as an object no OPM runtime manages, which it leaves in place.
+// to it as an object no OPM runtime manages, which it leaves in place. One that
+// is marked to stay is shown as it is: the mark holds it too, and is the reason
+// to report.
 func asJudged(entry k8sinventory.Entry, live *unstructured.Unstructured) *unstructured.Unstructured {
-	if !disowned(entry.Group, entry.Kind, live) {
+	if !disowned(entry.Group, entry.Kind, live) || ownership.MarkedKeep(live.GetAnnotations()) {
 		return live
 	}
 	judged := live.DeepCopy()
@@ -301,18 +303,23 @@ func SplitKeptClaims(
 // with the library's delete verdict and no comparison of its own:
 //
 //   - A claim the verdict would let the instance delete is kept.
+//   - A claim that is the instance's own and marked to stay is left behind,
+//     with the reason and message of the mark.
 //   - A claim the verdict skips for every identity is left behind, with the
 //     reason and message of the first verdict.
 //   - A claim that is gone is not reported.
 //   - A claim that cannot be read is kept without an error: nothing is going
 //     to be deleted, so the failed read must not fail a prune or hold a
 //     finalizer.
+//
+// invalid names the claims that only their mark held and whose mark has a value
+// that is not allowed.
 func ClassifyKeptClaims(
 	ctx context.Context,
 	c client.Reader,
 	identities []string,
 	claims []releasesv1alpha1.InventoryEntry,
-) (kept []releasesv1alpha1.InventoryEntry, left []LeftBehind) {
+) (kept []releasesv1alpha1.InventoryEntry, left []LeftBehind, invalid []InvalidMark) {
 	log := logf.FromContext(ctx)
 	for _, entry := range claims {
 		live, err := readEntry(ctx, c, k8sinventory.Entry(entry))
@@ -329,13 +336,16 @@ func ClassifyKeptClaims(
 		verdict := judgeDelete(obj, live, identities)
 		if !verdict.Proceed() {
 			left = append(left, LeftBehind{Entry: entry, Reason: verdict.Skip, Message: verdict.Message})
+			if verdict.Skip == ownership.SkipMarkedKeep {
+				invalid = append(invalid, invalidMarks(obj, live.GetAnnotations())...)
+			}
 			continue
 		}
 		log.Info("Keeping PersistentVolumeClaim and the data on it",
 			"namespace", entry.Namespace, "name", entry.Name)
 		kept = append(kept, entry)
 	}
-	return kept, left
+	return kept, left, invalid
 }
 
 // Deleted returns the steps whose DELETE the API server accepted, over every

@@ -140,10 +140,12 @@ func (a applyContext) unchangedTask(obj *unstructured.Unstructured) (unchanged, 
 }
 
 // run applies the plan of preflight, between the record of the apply and its
-// end, and reports each thing done beside the apply.
+// end, and reports each thing done beside the apply. It names the keep marks
+// with a wrong value first, so also when a write fails.
 func (a *applyContext) run(
 	ctx context.Context, rm *fluxssa.ResourceManager, plan *apply.Plan, opts apply.ApplyOptions,
 ) (*apply.ApplyResult, error) {
+	reportInvalidMarks(a.recorder, a.obj, "Apply", plan.InvalidMarks)
 	done, result, err := plan.Run(ctx, a.reader, a.client, rm, opts)
 	for _, removed := range done.Removed {
 		a.recorder.Eventf(a.obj, nil, corev1.EventTypeNormal, status.SecretKeysRemovedReason, "Apply",

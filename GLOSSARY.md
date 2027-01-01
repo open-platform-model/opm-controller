@@ -112,6 +112,10 @@ _Avoid_: garbage collection, cleanup (cleanup is the finalizer path)
 The rule that prune never deletes a Namespace or a CustomResourceDefinition, whatever `spec.prune` says.
 _Avoid_: protected resource, allowlist
 
+**Keep annotation**:
+The annotation `opmodel.dev/keep` that a module author or a user sets on an object so that the controller does not delete it. An object that it holds is **marked to stay**, and is still the instance's own. When a render drops it, it leaves the inventory. The library reads the annotation, and the controller asks the library.
+_Avoid_: delete protection, resource policy, pin
+
 **Data claim**:
 A PersistentVolumeClaim, kept by default under `spec.dataPolicy: Keep`. `Delete` lets prune and a forced recreate remove it.
 _Avoid_: claim (alone, which means a TransformerRegistration), volume

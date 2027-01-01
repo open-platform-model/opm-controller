@@ -279,7 +279,7 @@ func takeAdditions(ctx context.Context, c client.Client, obj *unstructured.Unstr
 
 // renderedFields asks the API server which fields an apply of obj owns.
 func renderedFields(ctx context.Context, c client.Client, obj *unstructured.Unstructured) (*fieldpath.Set, error) {
-	applied, err := dryRunOf(ctx, c, obj)
+	applied, err := dryRun(ctx, c, obj)
 	if err != nil {
 		return nil, err
 	}

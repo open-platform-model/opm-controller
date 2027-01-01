@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -56,7 +57,8 @@ type PreflightInput struct {
 	Render []*unstructured.Unstructured
 
 	// Force is ApplyOptions.Force: an existing object refused only because a
-	// field cannot change is recreated by the apply, except a Job.
+	// field cannot change is recreated by the apply, except a Job and an
+	// object that is marked to stay.
 	Force bool
 
 	// Own reports whether an existing Job is this instance's to delete: it is
@@ -74,11 +76,21 @@ type PreflightInput struct {
 
 // Plan is the outcome of a preflight that refused nothing.
 type Plan struct {
-	// Apply is the apply list without the Jobs that are left as they are.
+	// Apply is the apply list without the Jobs that are left as they are. An
+	// object whose render would take over a keep mark that a user set by hand
+	// is in it as a copy without that annotation.
 	Apply []*unstructured.Unstructured
 
 	// Replace are the live Jobs to delete before the apply.
 	Replace []*unstructured.Unstructured
+
+	// InvalidMarks names the judged objects whose keep mark has a value that
+	// is not allowed after the apply, a Job that is left as it is included.
+	// TakeBack adds the objects that it takes something over on.
+	InvalidMarks []InvalidMark
+
+	// rendered are the objects as the render has them, by position in Apply.
+	rendered []*unstructured.Unstructured
 
 	// live are the objects that exist, by position in Apply.
 	live []*unstructured.Unstructured
@@ -150,10 +162,14 @@ type preflight struct {
 	// unanswered is set in place of message when there is no verdict.
 	unanswered string
 	live       *unstructured.Unstructured
-	replace    bool
-	leave      bool
-	message    string
-	err        error
+	// send is the object as the apply sends it (withoutLostMark).
+	send    *unstructured.Unstructured
+	replace bool
+	leave   bool
+	message string
+	err     error
+	// annotations are those the object has after the apply.
+	annotations map[string]string
 
 	// open is the takeover after which the API server accepts the object; err
 	// is its refusal until then.
@@ -193,6 +209,10 @@ type preflight struct {
 // A batch/v1 Job that the API server refuses to update because a field cannot
 // change is left alone when the task did not change, replaced when it changed,
 // is finished and is the instance's own, and refuses the apply otherwise.
+//
+// Under in.Force, an object of another kind that the apply would delete and
+// create again refuses the apply when it is marked with opmodel.dev/keep, in
+// the cluster or in the render (*MarkedKeptError within the *RefusedError).
 func Preflight(ctx context.Context, reader client.Reader, c client.Client, in PreflightInput) (*Plan, error) {
 	around := surroundingsOf(in.Resources)
 	around.webhook = bringsWebhook(in.Render)
@@ -237,9 +257,16 @@ func Preflight(ctx context.Context, reader client.Reader, c client.Client, in Pr
 			refused.Messages = append(refused.Messages, r.message)
 			refused.errs = append(refused.errs, r.err)
 		case r.leave:
+			plan.InvalidMarks = append(plan.InvalidMarks, invalidMarksAfter(in.Resources[i], r.annotations)...)
 		default:
+			if r.open == nil {
+				// TakeBack names the mark of an open object, from the dry run
+				// that the API server then answers.
+				plan.InvalidMarks = append(plan.InvalidMarks, invalidMarksAfter(in.Resources[i], r.annotations)...)
+			}
 			plan.inTurns = plan.inTurns || r.accepted
-			plan.Apply = append(plan.Apply, in.Resources[i])
+			plan.Apply = append(plan.Apply, r.send)
+			plan.rendered = append(plan.rendered, in.Resources[i])
 			plan.live = append(plan.live, r.live)
 			plan.open = append(plan.open, r.open)
 			plan.heldBy = append(plan.heldBy, r.heldBy)
@@ -309,24 +336,31 @@ func judgeBeforeApply(
 	around surroundings,
 	obj *unstructured.Unstructured,
 ) preflight {
-	result := preflight{}
+	result, unread := preflight{}, false
 	live := &unstructured.Unstructured{}
 	live.SetGroupVersionKind(obj.GroupVersionKind())
 	switch err := reader.Get(ctx, client.ObjectKeyFromObject(obj), live); {
 	case err == nil:
 		result.live = live
-	case apierrors.IsNotFound(err), meta.IsNoMatchError(err), exempt(err, around, obj):
+	case apierrors.IsNotFound(err), meta.IsNoMatchError(err):
+	case exempt(err, around, obj):
+		unread = true
 	case around.webhook && serverError(err) && !hasTransition(obj):
-		result.accepted = true
+		unread, result.accepted = true, true
 	default:
 		// Without the live object no removed key is found, and the apply
 		// would drop the record they are found by.
 		return noVerdict(obj, err)
 	}
 
+	rendered := obj
+	obj = withoutLostMark(result.live, obj, unread)
+	result.send = obj
 	asked, _ := keepUnmanaged(result.live, obj)
-	err := dryRun(ctx, c, asked)
+	result.annotations = expectedAnnotations(result.live, asked)
+	applied, err := dryRun(ctx, c, asked)
 	if err == nil {
+		result.annotations = applied.GetAnnotations()
 		return result
 	}
 	move, heldBy := answerRefusal(result.live, asked, err, in.From)
@@ -348,8 +382,11 @@ func judgeBeforeApply(
 	case !refuses(err):
 		return noVerdict(obj, err)
 	case result.live != nil && isJob(obj) && isImmutableField(err):
-		return judgeChangedJob(ctx, c, in, around, obj, result.live, err)
+		return judgeChangedJob(ctx, c, in, around, rendered, result.live, err)
 	case result.live != nil && !isJob(obj) && in.Force && ssaerrors.IsImmutableError(err):
+		if kept := markedKept(objectOf(obj), err, result.live.GetAnnotations(), obj.GetAnnotations()); kept != nil {
+			result.message, result.err = kept.Error()+heldByNote(heldBy), kept
+		}
 		return result
 	}
 	result.message = describeObject(obj) + ": " + err.Error() + heldByNote(heldBy)
@@ -357,10 +394,16 @@ func judgeBeforeApply(
 	return result
 }
 
-// dryRun sends obj as the server-side apply the real one would be.
-func dryRun(ctx context.Context, c client.Client, obj *unstructured.Unstructured) error {
-	_, err := dryRunOf(ctx, c, obj)
-	return err
+// expectedAnnotations returns the annotations obj has after the apply, as far
+// as they are known without the answer of a dry run: those of the cluster and
+// over them the rendered ones.
+func expectedAnnotations(live, obj *unstructured.Unstructured) map[string]string {
+	annotations := map[string]string{}
+	if live != nil {
+		maps.Copy(annotations, live.GetAnnotations())
+	}
+	maps.Copy(annotations, obj.GetAnnotations())
+	return annotations
 }
 
 // judgeNewJob asks, before the old Job is deleted, whether the cluster would
@@ -376,8 +419,10 @@ func judgeNewJob(
 	probe := obj.DeepCopy()
 	name := obj.GetName()
 	probe.SetName(strings.TrimRight(name[:min(len(name), longest-len(suffix))], "-.") + suffix)
-	result := preflight{live: live, replace: true}
-	err := dryRun(ctx, c, probe)
+	// The new Job is another object: a mark set by hand on the old one is
+	// gone with it.
+	result := preflight{live: live, send: obj, replace: true, annotations: obj.GetAnnotations()}
+	_, err := dryRun(ctx, c, probe)
 	switch {
 	case err == nil:
 		return result
@@ -437,6 +482,8 @@ func noVerdict(obj *unstructured.Unstructured, err error) preflight {
 }
 
 // judgeChangedJob decides about a live Job the API server refuses to update.
+// obj is the Job as the render has it: a new one gets the mark of the module,
+// whatever somebody set by hand on the old one.
 func judgeChangedJob(
 	ctx context.Context,
 	c client.Client,
@@ -445,7 +492,7 @@ func judgeChangedJob(
 	obj, live *unstructured.Unstructured,
 	err error,
 ) preflight {
-	result := preflight{live: live}
+	result := preflight{live: live, annotations: live.GetAnnotations()}
 	if unchanged, known := in.UnchangedTask(obj); known && unchanged {
 		result.leave = true
 		return result
@@ -592,6 +639,7 @@ func (p *Plan) Run(
 			opts.named[objectOf(p.Apply[i])] = true
 		}
 	}
+	ctx = keepRenderedMarks(ctx, p.rendered)
 	if !p.inTurns {
 		for i := range p.Apply {
 			if err := p.prepare(ctx, reader, c, i, &done); err != nil {
