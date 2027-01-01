@@ -261,6 +261,24 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### After controller 1.7.0
+
+**An app that the controller could never change is not `Ready` any more.** After you gave an app from the CLI to the controller with `spec.owner`, it was `Ready` even when its ServiceAccount, or a policy, did not allow any change. Now `Ready` is `False` with the reason `NotTakenOver`, which names what is refused. Before you upgrade, look for apps whose objects still carry the label of the CLI:
+
+```bash
+kubectl get deployments,statefulsets,services,configmaps -A -l app.kubernetes.io/managed-by=opm-cli
+```
+
+An object in this list whose instance belongs to the controller shows such an app. Give its ServiceAccount the rights, and the controller takes the app over by itself.
+
+**A failed Job is named.** `Healthy` is `False` with the reason `JobFailed`, where it said `NotRolledOut` before. An alert that looks for the reason needs a check.
+
+**A custom resource counts as healthy later.** It counts only when its own controller has seen the last change. Before, its earlier answer counted. The same holds for a route and a gateway.
+
+**Two things are new, and off unless you turn them on.** The controller can [undo hand edits](/docs/operating/undo-hand-edits/), and a package can [wait until another one works](/docs/operating/wait-until-an-app-works/). Undoing needs `list` and `watch` for the ServiceAccount of the app.
+
+`opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too: without them the API server drops the new fields.
+
 ### Controller 1.7.0
 
 **You can mark an object so that it stays.** The controller does not delete an object with the annotation `opmodel.dev/keep` set to `true`: not with its instance, not when a new version no longer has it, and not with `spec.rollout.forceConflicts`. Nothing changes for an object without the annotation. See [Deletion and pruning](/docs/operating/deletion-and-pruning/).

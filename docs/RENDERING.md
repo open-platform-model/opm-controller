@@ -340,7 +340,7 @@ in memory. No render runs, and `status.history`, `lastAttempted*` and
 | `kubectl` added a label, a variable, a container or another field | It is removed, and the event says "added by" |
 | Another program added something | It stays |
 | `kubectl rollout restart` ran | Its mark stays, also when something else on the object goes back |
-| An annotation beginning with `opmodel.dev/` was added | It stays, and nothing reports it. Where the module sets it, the value of the module counts |
+| An annotation beginning with `opmodel.dev/` was added | It stays, and nothing reports it. Where the module sets it, the value of the module counts, except over a mark `opmodel.dev/keep` that was set by hand |
 | The module sets no `spec.replicas` and `kubectl` scaled the object | The count stays |
 | Something was added to a PersistentVolumeClaim, or a finalizer or an owner to any object | It stays |
 | A volume of a StatefulSet was moved to another claim | It stays, because the data is there now. `Drifted` is `True` and says so |

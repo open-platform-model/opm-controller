@@ -66,6 +66,7 @@ The controller can put back a value that somebody changed with `kubectl`, within
    | A disk that was made larger | It stays larger |
    | A volume of a StatefulSet that was moved to another claim | It stays, because the data is there now. `Drifted` names it |
    | An annotation that begins with `opmodel.dev/` and that the module does not set | It stays |
+   | The [mark `opmodel.dev/keep`](/docs/operating/deletion-and-pruning/#mark-an-object-so-that-it-stays), set by hand | It stays, also when the module writes another value |
    | A deleted object | It is created again. A finished Job is not run again |
 
 6. Stop it in an emergency.
