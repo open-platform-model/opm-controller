@@ -191,6 +191,14 @@ package opm_controller
 								rollout: {
 									description: "RolloutSpec configures apply behavior for a release."
 									properties: {
+										driftCorrection: {
+											description: """
+	DriftCorrection says what the controller does when a value that the
+	module sets was changed on an object of the app, by hand or by another
+	program. An absent value means None.
+	"""
+											type: "string"
+										}
 										forceConflicts: {
 											description: """
 	ForceConflicts lets the controller delete and create again an object
@@ -780,6 +788,14 @@ package opm_controller
 								rollout: {
 									description: "Rollout configures apply behavior."
 									properties: {
+										driftCorrection: {
+											description: """
+	DriftCorrection says what the controller does when a value that the
+	module sets was changed on an object of the app, by hand or by another
+	program. An absent value means None.
+	"""
+											type: "string"
+										}
 										forceConflicts: {
 											description: """
 	ForceConflicts lets the controller delete and create again an object

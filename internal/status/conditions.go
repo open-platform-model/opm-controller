@@ -98,7 +98,10 @@ const (
 	// dry-run of drift detection for the identity that applies the instance,
 	// so whether an object drifted is not known. Ready is not moved.
 	DriftCheckForbiddenReason = "DriftCheckForbidden"
-	ManagedExternallyReason   = "ManagedExternally"
+	// DriftUndoneReason is the event for an object whose changed values were
+	// put back.
+	DriftUndoneReason       = "DriftUndone"
+	ManagedExternallyReason = "ManagedExternally"
 	// SelfManagementRefusedReason: Ready=False, Stalled=True, the instance
 	// deploys the controller itself and its owner is absent or controller. The
 	// controller never applies, prunes or finalizes the instance that deploys

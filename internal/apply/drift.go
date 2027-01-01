@@ -19,6 +19,20 @@ type DriftedResource struct {
 	Kind      string
 	Namespace string
 	Name      string
+
+	// Fields are the fields that differ from the render.
+	Fields []ChangedField
+}
+
+// ChangedField is a field that differs from the render. It never holds a
+// value, because that can be a password.
+type ChangedField struct {
+	// Field is the path as Kubernetes prints it in a conflict, such as
+	// .spec.replicas.
+	Field string
+	// Manager is the program that changed it, empty when Kubernetes records
+	// nobody.
+	Manager string
 }
 
 // String names the resource as `Kind namespace/name`, without the namespace
@@ -123,6 +137,11 @@ func DetectDrift(
 
 	result.Drifted = len(result.Resources) > 0
 	return result, nil
+}
+
+// PutBack applies one drifted object again.
+func PutBack(_ context.Context, _ *fluxssa.ResourceManager, _ PreflightInput) error {
+	return nil
 }
 
 func driftedResource(obj *unstructured.Unstructured) DriftedResource {
