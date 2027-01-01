@@ -182,6 +182,11 @@ func (in *ModuleInstanceSpec) DeepCopyInto(out *ModuleInstanceSpec) {
 		*out = new(RawValues)
 		(*in).DeepCopyInto(*out)
 	}
+	if in.Interval != nil {
+		in, out := &in.Interval, &out.Interval
+		*out = new(v1.Duration)
+		**out = **in
+	}
 	if in.Rollout != nil {
 		in, out := &in.Rollout, &out.Rollout
 		*out = new(RolloutSpec)
