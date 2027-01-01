@@ -133,6 +133,8 @@ Only `"true"` and `"false"` are allowed, in small letters. Kubernetes accepts an
 The value "ture" of the annotation opmodel.dev/suspend on the namespace shop is not allowed: set "true" or "false". Until then it suspends
 ```
 
+A typing error in the **name** of an annotation is not reported. `opmodel.dev/suspended` does nothing, and the apps go on. So look at the apps after you set an annotation: `Ready` has the reason `Suspended`, and `status.prune` says `from: Namespace` when the annotation decides. With `spec.prune: false`, or with `true` in both places, it says `from: Spec`.
+
 ## Cases that surprise
 
 - **An app that installs into another namespace.** The namespace that holds the app counts, not the one that gets the objects. A `ModulePackage` in `flux-system` that installs into `shop` follows the annotations of `flux-system`. An annotation on `shop` does not reach it.
