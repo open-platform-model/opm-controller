@@ -634,7 +634,7 @@ When the claim check holds a render (capability `registration-removal-guard`), t
 - **THEN** apply, inventory, prune and the reported outcome are unaffected by the check
 
 ### Requirement: An apply is recorded before its first write
-Before the first write of an apply of the whole render, the reconciler MUST store in one status write `status.applyStartedAt` and, in `status.inventory`, the union of the entries it held and the objects about to be applied. It MUST send no apply when that write fails. `status.applyStartedAt` MUST be cleared only by a reconcile whose apply and prune succeeded. A restore of missing objects records its objects and sets no mark. A reconcile that applies nothing writes neither.
+Before the first write of an apply of the whole render, takeovers apart, the reconciler MUST store in one status write `status.applyStartedAt` and, in `status.inventory`, the union of the entries it held and the objects about to be applied. It MUST send no apply when that write fails. `status.applyStartedAt` MUST be cleared only by a reconcile whose apply and prune succeeded. A restore of missing objects records its objects and sets no mark. A reconcile that applies nothing writes neither.
 
 #### Scenario: The controller stops during an apply
 - **GIVEN** a controller that stops after it stored the record

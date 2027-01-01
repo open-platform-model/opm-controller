@@ -511,7 +511,7 @@ func TestKeptClaimsAreSplitAndClassified(t *testing.T) {
 	c := newRequestLog(mine.object(), earlier.object(), theirs.object(), unreadable.object(), foreign.object())
 	c.failGet["unreadable"] = errForbidden
 
-	kept, left := ClassifyKeptClaims(context.Background(), c, []string{idA, idB}, claims)
+	kept, left, _ := ClassifyKeptClaims(context.Background(), c, []string{idA, idB}, claims)
 
 	keptNames := make([]string, 0, len(kept))
 	for _, e := range kept {
@@ -535,5 +535,39 @@ func TestKeptClaimsAreSplitAndClassified(t *testing.T) {
 	}
 	if len(c.requests) != len(claims) {
 		t.Fatalf("requests = %+v, want one read per claim", c.requests)
+	}
+}
+
+// A kept claim is judged apart from the plan, so its wrong mark is named
+// there: only when the mark is what held it.
+func TestKeptClaimsNameWrongMarks(t *testing.T) {
+	claim := func(name, uuid, mark string) *unstructured.Unstructured {
+		obj := liveSpec{kind: claimKind, name: name, managedBy: labels.ManagedByController, uuid: uuid}.object()
+		obj.SetAnnotations(map[string]string{labels.AnnotationKeep: mark})
+		return obj
+	}
+	entry := func(name string) releasesv1alpha1.InventoryEntry {
+		return liveSpec{kind: claimKind, name: name}.entry()
+	}
+	c := newRequestLog(claim("typo", idA, "ture"), claim("earlier", idB, "True"), claim("theirs", idX, "ture"),
+		claim("marked", idA, "true"), claim("unmarked", idA, "false"))
+
+	kept, left, invalid := ClassifyKeptClaims(context.Background(), c, []string{idA, idB},
+		[]releasesv1alpha1.InventoryEntry{
+			entry("typo"), entry("earlier"), entry("theirs"), entry("marked"), entry("unmarked"), entry("gone"),
+		})
+
+	object := func(name string) ownership.Object {
+		return ownership.Object{Kind: claimKind, Namespace: "default", Name: name}
+	}
+	want := []InvalidMark{{Object: object("typo"), Value: "ture"}, {Object: object("earlier"), Value: "True"}}
+	if !slices.Equal(invalid, want) {
+		t.Errorf("invalid = %+v, want %+v", invalid, want)
+	}
+	if len(kept) != 1 || kept[0].Name != "unmarked" || len(left) != 4 {
+		t.Errorf("kept = %+v, left = %+v, want the wrong marks to change neither", kept, left)
+	}
+	if len(c.requests) != 6 {
+		t.Errorf("requests = %+v, want one read per claim", c.requests)
 	}
 }

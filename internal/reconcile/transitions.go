@@ -34,6 +34,9 @@ type applyContext struct {
 
 	// identities are the instance's own.
 	identities []string
+	// ownsIdentity returns the error of an identity that another object owns
+	// (checkIdentity).
+	ownsIdentity func(ctx context.Context) error
 	// inventory is what the status listed before this apply, and takenIn what
 	// this apply brings under the instance.
 	inventory []releasesv1alpha1.InventoryEntry
@@ -51,6 +54,8 @@ type applyContext struct {
 // of resources would start on another disk than the one that holds its data
 // (apply.CheckDisks), then about every object of resources: the API server as
 // a dry run, and what the apply itself refuses before it writes (apply.Check).
+// Then it takes over the list entries that make the API server refuse an
+// object (apply.Plan.TakeBack), which changes who owns them and no value.
 //
 // The disks come first. The API server's refusal of a changed claim template
 // would hide them, and deleting the StatefulSet, which that refusal suggests,
@@ -74,7 +79,25 @@ func (a *applyContext) preflight(
 	if err != nil {
 		return nil, err
 	}
-	if err := apply.Check(ctx, rm, plan.Apply, opts); err != nil {
+	if err := apply.Check(ctx, rm, plan.Settled(), opts); err != nil {
+		return nil, err
+	}
+	if len(plan.Settled()) < len(plan.Apply) {
+		// The claim that follows the preflight may still refuse the apply.
+		if err := a.ownsIdentity(ctx); err != nil {
+			return nil, err
+		}
+	}
+	// Last, because it writes. The objects it is about are accepted by the API
+	// server afterwards, so Check has nothing to refuse there.
+	taken, err := plan.TakeBack(ctx, a.reader, a.client)
+	if len(taken) > 0 {
+		// One event also when the apply stops here: the next one has nothing
+		// left to take, so nothing would name it.
+		a.recorder.Eventf(a.obj, nil, corev1.EventTypeNormal, status.FieldsTakenBackReason, "Apply",
+			"%s", status.FieldsTakenBackNote(taken))
+	}
+	if err != nil {
 		return nil, err
 	}
 	a.plan = plan
@@ -116,10 +139,12 @@ func (a applyContext) unchangedTask(obj *unstructured.Unstructured) (unchanged, 
 }
 
 // run applies the plan of preflight, between the record of the apply and its
-// end, and reports each thing done beside the apply.
+// end, and reports each thing done beside the apply. It names the keep marks
+// with a wrong value first, so also when a write fails.
 func (a *applyContext) run(
 	ctx context.Context, rm *fluxssa.ResourceManager, plan *apply.Plan, opts apply.ApplyOptions,
 ) (*apply.ApplyResult, error) {
+	reportInvalidMarks(a.recorder, a.obj, "Apply", plan.InvalidMarks)
 	done, result, err := plan.Run(ctx, a.reader, a.client, rm, opts)
 	for _, removed := range done.Removed {
 		a.recorder.Eventf(a.obj, nil, corev1.EventTypeNormal, status.SecretKeysRemovedReason, "Apply",

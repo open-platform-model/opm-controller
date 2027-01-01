@@ -234,6 +234,49 @@ var _ = Describe("An apply that must not destroy or repeat", func() {
 		Expect(jobUID(task)).To(Equal(first))
 	})
 
+	// The module writes false on the Job. A mark set by hand stays there, and
+	// is no reason to take the Job for one that was not written.
+	for _, byHand := range []bool{false, true} {
+		It(fmt.Sprintf("records a changed task when a later object fails, marked by hand: %v", byHand), func() {
+			name := fmt.Sprintf("review-keep-%v", byHand)
+			remove(&batchv1.Job{ObjectMeta: named(name)}, ingressNamed(name))
+			fail := false
+			c := through(func(_ client.WithWatch, obj client.Object, _ client.Patch, opts []client.PatchOption) error {
+				o := &client.PatchOptions{}
+				o.ApplyOptions(opts)
+				if fail && obj.GetName() == name && obj.GetObjectKind().GroupVersionKind().Kind == "Ingress" && len(o.DryRun) == 0 {
+					return fmt.Errorf("injected apply failure")
+				}
+				return nil
+			})
+			nn, once := instance(name+"-mi", c, false)
+			task := func(parallelism int) *kernel.Compiled {
+				return stubObject("batch/v1", "Job", name, ns, fmt.Sprintf(`metadata: annotations: "opmodel.dev/keep": "false"
+					spec: {parallelism: %d, template: spec: {restartPolicy: "Never", containers: [{name: "run", image: "busybox:1"}]}}`,
+					parallelism))
+			}
+			once(task(1), ingress(name, 1))
+			Expect(ready(nn).Status).To(Equal(metav1.ConditionTrue), ready(nn).Message)
+			Expect(get(nn).Status.Tasks).To(HaveLen(1))
+			before := get(nn).Status.Tasks[0].Digest
+			if byHand {
+				Expect(k8sClient.Patch(ctx, &batchv1.Job{ObjectMeta: named(name)}, client.RawPatch(types.MergePatchType,
+					[]byte(`{"metadata":{"annotations":{"opmodel.dev/keep":"true"}}}`)),
+					client.FieldOwner("kubectl-annotate"))).To(Succeed())
+			}
+
+			fail = true
+			once(task(2), ingress(name, 2))
+
+			Expect(ready(nn).Message).To(ContainSubstring("injected apply failure"))
+			var live batchv1.Job
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: ns}, &live)).To(Succeed())
+			Expect(live.Spec.Parallelism).To(HaveValue(BeEquivalentTo(2)), "the Job was written before the failure")
+			Expect(get(nn).Status.Tasks).To(HaveLen(1))
+			Expect(get(nn).Status.Tasks[0].Digest).NotTo(Equal(before), "the record follows the Job")
+		})
+	}
+
 	It("applies nothing again for a finished Job a policy changed before the hand-over", func() {
 		const task = "review-handover-job"
 		remove(&batchv1.Job{ObjectMeta: named(task)})

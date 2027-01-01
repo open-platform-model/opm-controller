@@ -3,6 +3,7 @@ package apply
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -76,6 +77,65 @@ func TestClaimGuardDelete(t *testing.T) {
 			}
 			if deletes != 1 {
 				t.Fatalf("the delete reached the API %d time(s), want 1", deletes)
+			}
+		})
+	}
+}
+
+// The mark counts for every kind, for a claim also under a context that allows
+// its deletion, and with every value but "false".
+func TestDeleteGuardKeepsAMarkedObject(t *testing.T) {
+	const mark = "opmodel.dev/keep"
+	marked := func(obj *unstructured.Unstructured, value string) *unstructured.Unstructured {
+		obj.SetAnnotations(map[string]string{mark: value})
+		return obj
+	}
+	typed := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{
+		Name: "data", Namespace: "default", Annotations: map[string]string{mark: "true"}}}
+	tests := []struct {
+		name string
+		obj  client.Object
+		ctx  context.Context
+		kept bool
+	}{
+		{"config map", marked(unstructuredOf("", "ConfigMap", "data"), "true"), context.Background(), true},
+		{"typed config map", typed, context.Background(), true},
+		{"custom resource", marked(unstructuredOf("example.com", "Widget", "data"), "true"), context.Background(), true},
+		{"claim", marked(ownedClaim("claim"), "true"), context.Background(), true},
+		{"claim under a context that allows it", marked(ownedClaim("claim"), "true"),
+			allowClaimDeletion(context.Background()), true},
+		{"typing error", marked(unstructuredOf("", "ConfigMap", "data"), "ture"), context.Background(), true},
+		{"empty value", marked(unstructuredOf("", "ConfigMap", "data"), ""), context.Background(), true},
+		{"false", marked(unstructuredOf("", "ConfigMap", "data"), "false"), context.Background(), false},
+		{"claim marked false under a context that allows it", marked(ownedClaim("claim"), "false"),
+			allowClaimDeletion(context.Background()), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			deletes := 0
+			guard := deleteGuard{countingDeletes{Client: fake.NewClientBuilder().Build(), deletes: &deletes}}
+
+			err := guard.Delete(tt.ctx, tt.obj)
+			if !tt.kept {
+				if err != nil || deletes != 1 {
+					t.Fatalf("Delete = %v with %d delete(s) sent, want one delete", err, deletes)
+				}
+				return
+			}
+			if deletes != 0 {
+				t.Fatalf("the delete of a marked object reached the API %d time(s)", deletes)
+			}
+			kept, ok := errors.AsType[*MarkedKeptError](err)
+			if !ok {
+				t.Fatalf("Delete = %v, want a *MarkedKeptError", err)
+			}
+			if kept.Object != objectOf(tt.obj) {
+				t.Errorf("the error is about %s, want %s", kept.Object, objectOf(tt.obj))
+			}
+			for _, want := range []string{"default/" + tt.obj.GetName(), mark} {
+				if !strings.Contains(kept.Error(), want) {
+					t.Errorf("message %q does not contain %q", kept.Error(), want)
+				}
 			}
 		})
 	}

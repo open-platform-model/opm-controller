@@ -15,7 +15,7 @@ Out of scope: what never is deleted today (Namespaces, CustomResourceDefinitions
 
 SemVer: MINOR. Without the annotation and the parameter nothing is deleted that was kept before, and the other way round. The Go type of `spec.prune` changes from `bool` to a pointer; the stored objects do not.
 
-**Update the cli first.** The cli 1.6.0 reads `spec.prune` only. Where the annotation or the parameter says yes, its `opm instance delete` announces that the objects stay, and the controller deletes them.
+**Update the cli first.** The cli 1.7.0 reads `spec.prune` only. Where the annotation or the parameter says yes, its `opm instance delete` announces that the objects stay, and the controller deletes them.
 
 ## User stories
 

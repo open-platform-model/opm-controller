@@ -209,6 +209,18 @@ func claimIdentity(ctx context.Context, reader client.Reader, self record, ident
 	}
 	ownerClaims.Lock()
 	defer ownerClaims.Unlock()
+	if err := checkIdentity(ctx, reader, self, identity); err != nil {
+		return err
+	}
+	return store()
+}
+
+// checkIdentity returns what claimIdentity would refuse identity with, and
+// claims nothing.
+func checkIdentity(ctx context.Context, reader client.Reader, self record, identity string) error {
+	if identity == "" || self.owns([]string{identity}) {
+		return nil
+	}
 	peers, err := peersOf(ctx, reader, self.uid, []string{identity})
 	if err != nil {
 		return err
@@ -216,7 +228,7 @@ func claimIdentity(ctx context.Context, reader client.Reader, self record, ident
 	if len(peers) > 0 {
 		return &duplicateOwnerError{owners: peers, forPackage: self.kind == "ModulePackage"}
 	}
-	return store()
+	return nil
 }
 
 // sharedNote is what the Ready message of an object says when another object

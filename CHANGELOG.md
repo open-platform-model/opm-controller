@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.7.0](https://github.com/open-platform-model/opm-controller/compare/v1.6.1...v1.7.0) (2027-01-01)
+
+
+### Features
+
+* **apply:** keep an object that is marked with opmodel.dev/keep ([#536](https://github.com/open-platform-model/opm-controller/issues/536)) ([411f56e](https://github.com/open-platform-model/opm-controller/commit/411f56e8b49c2e38ee0a6b1b0c7011513a0fc9c3))
+
+## [1.6.1](https://github.com/open-platform-model/opm-controller/compare/v1.6.0...v1.6.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **apply:** take back a list entry that kubectl changed ([#534](https://github.com/open-platform-model/opm-controller/issues/534)) ([1dfabb4](https://github.com/open-platform-model/opm-controller/commit/1dfabb42f00b265b4177fbc0048643b2b8f74f98))
+
 ## [1.6.0](https://github.com/open-platform-model/opm-controller/compare/v1.5.0...v1.6.0) (2026-12-26)
 
 

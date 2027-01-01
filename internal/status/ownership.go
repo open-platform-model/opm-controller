@@ -34,6 +34,10 @@ const (
 	// removed from a Secret before an apply.
 	SecretKeysRemovedReason = "SecretKeysRemoved"
 
+	// FieldsTakenBackReason: the reason of the event that names the list
+	// entries an apply took over from another program.
+	FieldsTakenBackReason = "FieldsTakenBack"
+
 	// TaskReplacedReason: the reason of the event that names a finished Job
 	// that was deleted to run the changed task.
 	TaskReplacedReason = "TaskReplaced"
@@ -134,15 +138,22 @@ type LeftObject struct {
 }
 
 // LeftBehindEventType is the type of a LeftBehind event: Normal when every
-// object left is of a kind OPM never deletes, Warning when at least one was
-// left for an ownership reason.
+// object left stayed by a rule somebody chose (staysByRule), Warning when at
+// least one was left for an ownership reason.
 func LeftBehindEventType(left []LeftObject) string {
 	for _, l := range left {
-		if l.Reason != ownership.SkipSafetyExcluded {
+		if !staysByRule(l.Reason) {
 			return corev1.EventTypeWarning
 		}
 	}
 	return corev1.EventTypeNormal
+}
+
+// staysByRule reports whether the reason says nothing about whose the object
+// is: its kind is one OPM never deletes, or a user or the module marked it to
+// stay.
+func staysByRule(reason ownership.SkipReason) bool {
+	return reason == ownership.SkipSafetyExcluded || reason == ownership.SkipMarkedKeep
 }
 
 // LeftBehindNote is the note of a LeftBehind event: how many objects were
@@ -153,12 +164,12 @@ func LeftBehindEventType(left []LeftObject) string {
 func LeftBehindNote(left []LeftObject) string {
 	ordered := make([]LeftObject, 0, len(left))
 	for _, l := range left {
-		if l.Reason != ownership.SkipSafetyExcluded {
+		if !staysByRule(l.Reason) {
 			ordered = append(ordered, l)
 		}
 	}
 	for _, l := range left {
-		if l.Reason == ownership.SkipSafetyExcluded {
+		if staysByRule(l.Reason) {
 			ordered = append(ordered, l)
 		}
 	}
@@ -174,9 +185,14 @@ func LeftBehindNote(left []LeftObject) string {
 // It carries at most leftBehindMaxMessages of them, and fewer when they would
 // take the text past the event note limit; the rest is a count.
 func listMessages(head string, all []string) string {
+	return listMessagesWithin(eventNoteLimit, head, all)
+}
+
+// listMessagesWithin is listMessages with another limit than the event's.
+func listMessagesWithin(limit int, head string, all []string) string {
 	// Room for the messages: the limit less the head and the longest
 	// possible tail.
-	budget := eventNoteLimit - len(head) - len(fmt.Sprintf("; and %d more.", len(all)))
+	budget := limit - len(head) - len(fmt.Sprintf("; and %d more.", len(all)))
 
 	var messages []string
 	used := 0

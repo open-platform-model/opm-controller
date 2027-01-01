@@ -23,6 +23,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -35,6 +36,7 @@ import (
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
 	"github.com/open-platform-model/opm-controller/internal/apply"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
+	"github.com/open-platform-model/opm-controller/internal/render"
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
@@ -299,6 +301,93 @@ var _ = Describe("Drift Detection", func() {
 				ObjectMeta: metav1.ObjectMeta{Name: "drift-clear-mr", Namespace: namespace},
 			})).To(Succeed())
 		})
+	})
+})
+
+// The API server refuses the dry run of a Deployment whose port was changed by
+// hand: the old entry and the one of the render have the same name.
+var _ = Describe("Drift Detection of a port changed with kubectl", func() {
+	var (
+		rec  *actionRecorder
+		name string
+		s    takeBackSubject
+	)
+
+	// app is the render, the same on every reconcile.
+	app := func() *render.RenderResult {
+		return rendered(portedDeployment(name, 80), ownedObject("v1", "ConfigMap", name, `data: key: "rendered"`))
+	}
+
+	// start installs the app and changes the port of its Deployment.
+	start := func(instance string) {
+		GinkgoHelper()
+		name, rec = instance, &actionRecorder{}
+		c, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+		Expect(err).NotTo(HaveOccurred())
+		at := metav1.ObjectMeta{Name: name, Namespace: namespace}
+		DeferCleanup(func() {
+			for _, o := range []client.Object{&appsv1.Deployment{ObjectMeta: at}, &corev1.ConfigMap{ObjectMeta: at}} {
+				Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, o))).To(Succeed())
+			}
+		})
+		s = takeBackInstance(name, c, rec)
+		s.reconcile(app())
+		s.expectReady()
+		editPort(deploymentNamed(name))
+	}
+
+	// expectDrifted asserts that Drifted names the objects, that the check did
+	// not fail and that the port is still the changed one.
+	expectDrifted := func(objects ...string) {
+		GinkgoHelper()
+		st := instanceStatus(types.NamespacedName{Name: name, Namespace: namespace})
+		if st.FailureCounters != nil {
+			Expect(st.FailureCounters.Drift).To(BeZero(), "the check did not fail")
+		}
+		drifted := apimeta.FindStatusCondition(st.Conditions, status.DriftedCondition)
+		Expect(drifted).NotTo(BeNil())
+		Expect(drifted.Status).To(Equal(metav1.ConditionTrue))
+		Expect(drifted.Reason).To(Equal(status.DriftDetectedReason))
+		for _, object := range objects {
+			Expect(drifted.Message).To(ContainSubstring(object))
+		}
+		s.expectReady()
+		Expect(portOfDeployment(name)).To(Equal(int32(8080)))
+		Expect(rec.withReason(status.FieldsTakenBackReason)).To(BeEmpty())
+	}
+
+	It("names the Deployment and leaves it as it is", func() {
+		start("drift-port-mi")
+		before := deploymentNamed(name)
+
+		s.reconcile(app())
+
+		expectDrifted("Deployment " + namespace + "/" + name)
+		after := deploymentNamed(name)
+		Expect(after.ResourceVersion).To(Equal(before.ResourceVersion))
+		Expect(after.ManagedFields).To(Equal(before.ManagedFields))
+	})
+
+	It("names another object that was changed too", func() {
+		start("drift-port-both-mi")
+		cm := liveConfigMapNamed(name)
+		cm.Data["key"] = "edited"
+		Expect(k8sClient.Update(ctx, cm)).To(Succeed())
+
+		s.reconcile(app())
+
+		expectDrifted("Deployment "+namespace+"/"+name, "ConfigMap "+namespace+"/"+name)
+		Expect(liveConfigMapNamed(name).Data).To(HaveKeyWithValue("key", "edited"))
+	})
+
+	It("creates a deleted object of the same app again", func() {
+		start("drift-port-deleted-mi")
+		Expect(k8sClient.Delete(ctx, liveConfigMapNamed(name))).To(Succeed())
+
+		s.reconcile(app())
+
+		expectDrifted("Deployment " + namespace + "/" + name)
+		Expect(liveConfigMapNamed(name).Data).To(HaveKeyWithValue("key", "rendered"))
 	})
 })
 

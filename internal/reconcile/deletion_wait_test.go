@@ -280,16 +280,18 @@ func TestCleanupWaitsOnlyForDeletedObjects(t *testing.T) {
 	})
 }
 
-// TestCleanupReportsOncePerDeletion: ClaimsKept and LeftBehind are emitted by
+// TestCleanupReportsOncePerDeletion: ClaimsKept, LeftBehind and InvalidMark are emitted by
 // the first reconcile that reaches a release verdict, and not again by the
 // rechecks of the same wait.
 func TestCleanupReportsOncePerDeletion(t *testing.T) {
 	forEachCleanupKind(t, func(t *testing.T, kind cleanupKind) {
 		held := ownedConfigMap("held", holdFinalizer)
 		namespace := releasesv1alpha1.InventoryEntry{Version: "v1", Kind: "Namespace", Name: "team-a"}
+		typo := ownedConfigMap("typo")
+		typo.Annotations = map[string]string{labels.AnnotationKeep: "ture"}
 		run := newCleanupRun(t, kind, cleanupFixture{prune: true, entries: []releasesv1alpha1.InventoryEntry{
-			claimEntry("data"), namespace, configMapEntry("held"),
-		}}, nil, nil, ownedClaim("data"), held)
+			claimEntry("data"), namespace, configMapEntry("held"), configMapEntry("typo"),
+		}}, nil, nil, ownedClaim("data"), held, typo)
 
 		for range 3 {
 			run.mustReconcile()
@@ -300,7 +302,9 @@ func TestCleanupReportsOncePerDeletion(t *testing.T) {
 			t.Fatal("the deletion did not complete")
 		}
 		evs := drainEvents(run.rec)
-		for _, reason := range []string{status.ClaimsKeptReason, status.LeftBehindReason, status.DeletionInProgressReason} {
+		for _, reason := range []string{
+			status.ClaimsKeptReason, status.LeftBehindReason, status.InvalidMarkReason, status.DeletionInProgressReason,
+		} {
 			if got := countEventsWithReason(evs, reason); got != 1 {
 				t.Errorf("%d %s events, want exactly one; events = %v", got, reason, evs)
 			}
