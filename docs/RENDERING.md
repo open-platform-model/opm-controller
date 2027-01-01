@@ -340,6 +340,7 @@ in memory. No render runs, and `status.history`, `lastAttempted*` and
 | An annotation beginning with `opmodel.dev/` was added | It stays, and nothing reports it. Where the module sets it, the value of the module counts |
 | The module sets no `spec.replicas` and `kubectl` scaled the object | The count stays |
 | Something was added to a PersistentVolumeClaim, or a finalizer or an owner to any object | It stays |
+| A volume of a StatefulSet was moved to another claim | It stays, because the data is there now. `Drifted` is `True` and says so |
 | An object was deleted | The instance renders at once and creates it again |
 | A Job without `ttlSecondsAfterFinished` was deleted | It is not created again when the instance was `Healthy` before, because then the Job had finished. It leaves `status.inventory` |
 | The controller started | Each such instance renders once. When that render fails, the instance stays as it is and the controller tries again |

@@ -83,6 +83,13 @@ Before the controller takes over an addition, the API server SHALL have accepted
 - **WHEN** the object is compared again
 - **THEN** the addition is removed
 
+### Requirement: Undo leaves a StatefulSet on the disk that it uses
+When a volume of a StatefulSet was moved to another claim by hand, undoing MUST NOT move it back, because the data is on the claim that it uses now. `Drifted` SHALL name the object and say why.
+
+#### Scenario: A volume moved to another claim
+- **WHEN** the claim of a volume of a StatefulSet is changed with `kubectl patch`
+- **THEN** the StatefulSet keeps that claim, and `Drifted` names it with the reason
+
 ### Requirement: A deleted object comes back within seconds
 With `Undo`, a deleted object of a ModuleInstance SHALL be created again without waiting for a periodic reconcile. A Job without `ttlSecondsAfterFinished` that had finished MUST NOT be created again: when the instance was `Healthy` before the Job was missing, the Job counts as finished and leaves `status.inventory`. When it was not `Healthy`, the Job is created again as with every setting.
 

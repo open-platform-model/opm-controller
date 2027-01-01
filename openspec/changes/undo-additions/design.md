@@ -59,6 +59,6 @@ Reconcile phases: Plan (the comparison) and Apply (one object). Source, Render, 
 ## Risks / Trade-offs
 
 - [Something added with `kubectl` keeps the app alive] -> it goes within seconds. `Undo` is off by default, and the event names what went.
-- [A volume was moved to another claim by hand] -> it goes back, and the pods restart with the claim of the module. The pages for users say so.
+- [A volume was moved to another claim by hand] -> in a Deployment it goes back, and the pods restart with the claim of the module. A StatefulSet stays, because the check of its disks (`CheckDisks`) also holds for an undo; `Drifted` names it with the reason.
 - [A webhook adds fields during a request of `kubectl`] -> Kubernetes records them for `kubectl`, and they go too. The webhook adds them again with the apply, then for the controller.
 - [A Job deleted on purpose to run it again] -> it does not come back while the instance was `Healthy`. A new version of the Job runs.
