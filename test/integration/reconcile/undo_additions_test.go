@@ -68,10 +68,11 @@ func labelAs(manager string, obj client.Object, key string) {
 	editAs(manager, obj, fmt.Sprintf(`[{"op":"add","path":"/metadata/labels/%s","value":"x"}]`, key))
 }
 
-func annotateAs(manager string, obj client.Object, annotations string) {
+// annotate does what kubectl annotate does.
+func annotate(obj client.Object, annotations string) {
 	GinkgoHelper()
 	Expect(k8sClient.Patch(ctx, obj, client.RawPatch(types.MergePatchType,
-		fmt.Appendf(nil, `{"metadata":{"annotations":%s}}`, annotations)), client.FieldOwner(manager))).To(Succeed())
+		fmt.Appendf(nil, `{"metadata":{"annotations":%s}}`, annotations)), client.FieldOwner(kubectlAnnotate))).To(Succeed())
 }
 
 // restart does what kubectl rollout restart does.
@@ -314,7 +315,7 @@ var _ = Describe("Undoing an addition (manager-driven)", func() {
 		const name = "undo-note"
 		s := undoSettings(name)
 
-		annotateAs(kubectlAnnotate, configMapOf(name), fmt.Sprintf(`{%q:"x","mine":"x"}`, opmNote))
+		annotate(configMapOf(name), fmt.Sprintf(`{%q:"x","mine":"x"}`, opmNote))
 
 		Eventually(annotationsOf(name), undoWithin, undoPoll).ShouldNot(HaveKey("mine"))
 		Consistently(annotationsOf(name), undoNever, undoPoll).Should(HaveKeyWithValue(opmNote, "x"))
@@ -326,7 +327,7 @@ var _ = Describe("Undoing an addition (manager-driven)", func() {
 		undoInstance(name, undo, "", always(ownedObject("v1", "ConfigMap", name,
 			fmt.Sprintf(`metadata: annotations: %q: "of the module"`, opmNote))), configMapOf(name))
 
-		annotateAs(kubectlAnnotate, configMapOf(name), fmt.Sprintf(`{%q:"by hand"}`, opmNote))
+		annotate(configMapOf(name), fmt.Sprintf(`{%q:"by hand"}`, opmNote))
 
 		Eventually(annotationsOf(name), undoWithin, undoPoll).Should(HaveKeyWithValue(opmNote, "of the module"))
 	})
