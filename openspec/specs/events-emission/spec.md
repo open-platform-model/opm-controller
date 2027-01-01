@@ -487,3 +487,52 @@ The message MUST state the count, MUST name each object with its value in quotes
 #### Scenario: A very long value
 - **WHEN** the value has 5000 characters, with line breaks among them
 - **THEN** the message shows its first 40 characters on one line, says that it is cut, and still names the allowed values
+
+### Requirement: The Suspended event is sent once for each cause
+The controller MUST emit the `Suspended` event when a ModuleInstance becomes suspended and when what suspends it changes, with the message of the `Ready` condition. A reconcile that finds the instance suspended for the same cause MUST NOT emit it again.
+
+#### Scenario: Reconciled twice while suspended
+- **WHEN** a suspended instance is reconciled again and its cause is the same
+- **THEN** no second `Suspended` event is emitted
+
+#### Scenario: The cause changes
+- **GIVEN** an instance suspended by the annotation of its namespace
+- **WHEN** `spec.suspend` is set to `true` too
+- **THEN** a `Suspended` event with the new message is emitted
+
+### Requirement: A wrong value of a namespace annotation is reported by a warning
+When the value of `opmodel.dev/suspend` on the namespace of a ModuleInstance is not allowed, the controller MUST emit a `Warning` event with reason `InvalidNamespaceMark` and action `Suspend` on the instance, which names the annotation, the value and the namespace. It MUST be emitted once for each wrong value.
+
+#### Scenario: A typing error
+- **WHEN** the annotation of namespace `shop` is set to `ture`
+- **THEN** each instance the controller reconciles in it gets one `InvalidNamespaceMark` event that names `opmodel.dev/suspend`, `ture` and `shop`
+
+#### Scenario: Another wrong value
+- **WHEN** the value changes from `ture` to `yes`
+- **THEN** one more event names `yes`
+
+#### Scenario: Reconciled again
+- **WHEN** the instance is reconciled again with the same wrong value
+- **THEN** no further event is emitted
+
+### Requirement: The events of a suspended namespace are sent for a package
+For a ModulePackage the controller MUST emit the `Suspended` event once for each cause and the `InvalidNamespaceMark` event once for each wrong value, as for a ModuleInstance.
+
+#### Scenario: Reconciled twice while suspended
+- **WHEN** a suspended package is reconciled again and its cause is the same
+- **THEN** no second `Suspended` event is emitted
+
+#### Scenario: A typing error
+- **WHEN** the annotation has the value `ture`
+- **THEN** the package gets one `InvalidNamespaceMark` event that names the annotation, the value and the namespace
+
+### Requirement: A wrong value of the prune annotation is reported by a warning
+When the value of `opmodel.dev/prune` on the namespace of a ModuleInstance or a ModulePackage is not allowed, the controller MUST emit a `Warning` event with reason `InvalidNamespaceMark` and action `Prune` on the object, which names the annotation, the value and the namespace, once for each wrong value.
+
+#### Scenario: Both annotations are wrong
+- **WHEN** `opmodel.dev/suspend` and `opmodel.dev/prune` both have the value `ture`
+- **THEN** the object gets one event for each of the two
+
+#### Scenario: Reconciled again
+- **WHEN** the object is reconciled again with the same wrong value
+- **THEN** no further event is emitted
