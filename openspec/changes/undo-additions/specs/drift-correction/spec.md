@@ -35,7 +35,7 @@ The mark that `kubectl rollout restart` writes on the pod template SHALL NOT be 
 - **THEN** the replica count goes back and the mark of the restart stays
 
 ### Requirement: Undo leaves the annotations of OPM alone
-An annotation of an object that begins with `opmodel.dev/` and that the render does not set MUST NOT be removed or reported, whoever wrote it. Where the render sets it, its value counts like any other.
+An annotation of an object that begins with `opmodel.dev/` and that the render does not set MUST NOT be removed or reported, whoever wrote it. Where the render sets it, its value counts like any other, except that a mark `opmodel.dev/keep` set by hand stays over another value of the render, as in an apply (`ssa-apply`).
 
 #### Scenario: Set by hand
 - **WHEN** the annotation `opmodel.dev/note` is added with `kubectl` beside another annotation
@@ -44,6 +44,11 @@ An annotation of an object that begins with `opmodel.dev/` and that the render d
 #### Scenario: Set by the module
 - **WHEN** the module sets `opmodel.dev/note` and its value is changed by hand
 - **THEN** the value of the module comes back
+
+#### Scenario: A mark to stay that was set by hand
+- **GIVEN** an object whose module writes `opmodel.dev/keep: "false"` and that somebody marked with `"true"`
+- **WHEN** a value of it is changed by hand
+- **THEN** the value goes back, the mark stays with its owner, nothing reports it, and the object is not deleted
 
 ### Requirement: Undo leaves finalizers and owners alone
 A finalizer or an owner reference that was added to an object by hand MUST NOT be removed or reported, because it says how the object is deleted and is no value of the module.
