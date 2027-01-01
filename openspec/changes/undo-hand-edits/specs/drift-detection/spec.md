@@ -33,8 +33,8 @@ Drift detection MUST run on every reconcile that renders, even when digest compa
 - **AND** apply is still skipped (no source/config/render changes)
 
 ### Requirement: A reconcile that skips its render runs no drift detection and drift runs at most once per interval
-A reconcile that skips its render because its inputs are unchanged (`render-input-key`) has no rendered objects to compare and MUST NOT run drift detection; it leaves the `Drifted` condition and the drift counter as they were. A ModuleInstance with `spec.rollout.driftCorrection: Undo` is the exception: its last render is in memory, and it compares (`drift-correction`).
-The drift render interval (`--drift-render-interval`) bounds how long such skips last, so without `Undo` drift detection runs at most once per interval for an object whose inputs do not change, on the first reconcile after the interval.
+A reconcile that skips its render (`render-input-key`) MUST NOT run drift detection, and leaves the `Drifted` condition and the drift counter as they were, except for a ModuleInstance with `spec.rollout.driftCorrection: Undo` (`drift-correction`).
+The drift render interval (`--drift-render-interval`) bounds how long such skips last, so drift detection runs at most once per interval while the inputs do not change, on the first reconcile after it.
 
 #### Scenario: A skipped render runs no drift detection
 - **GIVEN** a Ready ModuleInstance without `Undo` whose inputs are unchanged and whose last confirming render is younger than the drift render interval
