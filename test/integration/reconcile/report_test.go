@@ -33,7 +33,7 @@ const (
 // drift is the condition Drifted, and fails g when there is none.
 func (s *undoSubject) drift(g Gomega) *metav1.Condition {
 	GinkgoHelper()
-	condition := apimeta.FindStatusCondition(s.instance(g).Status.Conditions, status.DriftedCondition)
+	condition := apimeta.FindStatusCondition(s.app(g).GetConditions(), status.DriftedCondition)
 	g.Expect(condition).NotTo(BeNil(), "there is no condition Drifted")
 	return condition
 }

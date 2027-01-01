@@ -182,7 +182,7 @@ func (s *undoSubject) fieldsNotFound(g Gomega) []eventsv1.Event {
 	g.Expect(k8sClient.List(ctx, &list, client.InNamespace(namespace))).To(Succeed())
 	var out []eventsv1.Event
 	for _, e := range list.Items {
-		if e.Reason == status.UnmanagedFieldNotFoundReason && e.Regarding.Name == s.nn.Name {
+		if e.Reason == status.UnmanagedFieldNotFoundReason && s.regards(&e) {
 			out = append(out, e)
 		}
 	}

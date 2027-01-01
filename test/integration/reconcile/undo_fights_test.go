@@ -140,7 +140,7 @@ func rivalOfService(name string) *rival {
 // drifted returns the condition when it is True, and fails g otherwise.
 func (s *undoSubject) drifted(g Gomega) *metav1.Condition {
 	GinkgoHelper()
-	condition := apimeta.FindStatusCondition(s.instance(g).Status.Conditions, status.DriftedCondition)
+	condition := apimeta.FindStatusCondition(s.app(g).GetConditions(), status.DriftedCondition)
 	g.Expect(condition).NotTo(BeNil())
 	g.Expect(condition.Status).To(Equal(metav1.ConditionTrue))
 	return condition
@@ -162,7 +162,7 @@ func (s *undoSubject) expectGivenUp() string {
 func (s *undoSubject) expectNotDrifted() {
 	GinkgoHelper()
 	Eventually(func(g Gomega) bool {
-		return apimeta.IsStatusConditionTrue(s.instance(g).Status.Conditions, status.DriftedCondition)
+		return apimeta.IsStatusConditionTrue(s.app(g).GetConditions(), status.DriftedCondition)
 	}, undoSettles, undoPoll).Should(BeFalse())
 }
 
@@ -173,7 +173,7 @@ func (s *undoSubject) givenUp(g Gomega) []eventsv1.Event {
 	g.Expect(k8sClient.List(ctx, &list, client.InNamespace(namespace))).To(Succeed())
 	var out []eventsv1.Event
 	for _, e := range list.Items {
-		if e.Reason == status.DriftUndoGivenUpReason && e.Regarding.Name == s.nn.Name {
+		if e.Reason == status.DriftUndoGivenUpReason && s.regards(&e) {
 			out = append(out, e)
 		}
 	}

@@ -150,13 +150,13 @@ func (t *wireTap) watches(resource string) []wireRequest {
 	return t.matching(func(r wireRequest) bool { return r.watch && strings.HasSuffix(r.path, "/"+resource) })
 }
 
-// openWatches is the number of watches of a resource that are open now.
-func (t *wireTap) openWatches(resource string) int {
+// openWatches is the number of watches of ConfigMaps that are open now.
+func (t *wireTap) openWatches() int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	n := 0
 	for path, open := range t.open {
-		if strings.HasSuffix(path, "/"+resource) {
+		if strings.HasSuffix(path, "/configmaps") {
 			n += open
 		}
 	}
@@ -227,10 +227,12 @@ func (r *versionRenderer) count() int {
 	return r.calls
 }
 
-// controllerProcess is one run of the ModuleInstance controller in a manager.
+// controllerProcess is one run of a controller in a manager. The fetcher is the
+// one of the ModulePackage controller.
 type controllerProcess struct {
 	tap      *wireTap
 	renderer *versionRenderer
+	fetcher  *versionFetcher
 	stop     func()
 }
 
@@ -255,7 +257,17 @@ func startControllerWith(
 ) *controllerProcess {
 	GinkgoHelper()
 	p := &controllerProcess{tap: &wireTap{}, renderer: &versionRenderer{of: of}}
-	restConfig := p.tap.config()
+	p.stop = runManager(p.tap, func(mgr ctrl.Manager, restConfig *rest.Config) error {
+		return p.instances(mgr, restConfig, settings)
+	})
+	return p
+}
+
+// runManager starts a manager with the controllers that register sets up, and
+// returns what stops it.
+func runManager(tap *wireTap, register func(ctrl.Manager, *rest.Config) error) (stop func()) {
+	GinkgoHelper()
+	restConfig := tap.config()
 	skipNameValidation := true
 	mgr, err := ctrl.NewManager(restConfig, ctrl.Options{
 		Scheme:                 scheme.Scheme,
@@ -264,7 +276,26 @@ func startControllerWith(
 		Controller:             config.Controller{SkipNameValidation: &skipNameValidation},
 	})
 	Expect(err).NotTo(HaveOccurred())
-	Expect((&opmcontroller.ModuleInstanceReconciler{
+	Expect(register(mgr, restConfig)).To(Succeed())
+
+	mgrCtx, cancelManager := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer GinkgoRecover()
+		defer close(done)
+		_ = mgr.Start(mgrCtx)
+	}()
+	stop = func() {
+		cancelManager()
+		Eventually(done, 40*time.Second).Should(BeClosed())
+	}
+	DeferCleanup(stop)
+	return stop
+}
+
+// instances sets the ModuleInstance controller up as cmd does.
+func (p *controllerProcess) instances(mgr ctrl.Manager, restConfig *rest.Config, settings controllerSettings) error {
+	return (&opmcontroller.ModuleInstanceReconciler{
 		ClaimSources:        unusedClaimSources(),
 		Client:              mgr.GetClient(),
 		APIReader:           mgr.GetAPIReader(),
@@ -278,27 +309,42 @@ func startControllerWith(
 		DriftRenderInterval: cmp.Or(settings.render, 30*time.Minute),
 		ReconcileInterval:   settings.reconcile,
 		DriftLimits:         settings.limits,
-	}).SetupWithManager(mgr)).To(Succeed())
-
-	mgrCtx, cancelManager := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() {
-		defer GinkgoRecover()
-		defer close(done)
-		_ = mgr.Start(mgrCtx)
-	}()
-	p.stop = func() {
-		cancelManager()
-		Eventually(done, 40*time.Second).Should(BeClosed())
-	}
-	DeferCleanup(p.stop)
-	return p
+	}).SetupWithManager(mgr)
 }
 
-// undoSubject is a ModuleInstance that the controller looks after.
+const (
+	instanceKind = "ModuleInstance"
+	packageKind  = "ModulePackage"
+)
+
+// undoSubject is an app that the controller looks after.
 type undoSubject struct {
 	*controllerProcess
 	nn types.NamespacedName
+	// kind is instanceKind or packageKind.
+	kind string
+}
+
+// undoApp is what both kinds of apps have.
+type undoApp interface {
+	client.Object
+	GetConditions() []metav1.Condition
+}
+
+func (s *undoSubject) app(g Gomega) undoApp {
+	GinkgoHelper()
+	if s.kind == packageKind {
+		var pkg releasesv1alpha1.ModulePackage
+		g.Expect(k8sClient.Get(ctx, s.nn, &pkg)).To(Succeed())
+		return &pkg
+	}
+	return s.instance(g)
+}
+
+// regards reports whether the event is on the app of s, and not on one of the
+// other kind with the same name.
+func (s *undoSubject) regards(e *eventsv1.Event) bool {
+	return e.Regarding.Kind == s.kind && e.Regarding.Name == s.nn.Name
 }
 
 // undoInstance creates a ModuleInstance with the setting, starts the
@@ -341,7 +387,7 @@ func undoInstanceWith(
 				client.PropagationPolicy(metav1.DeletePropagationBackground)))).To(Succeed())
 		}
 	})
-	s := &undoSubject{controllerProcess: startControllerWith(settings, of), nn: nn}
+	s := &undoSubject{controllerProcess: startControllerWith(settings, of), nn: nn, kind: instanceKind}
 	s.waitReady()
 	return s
 }
@@ -381,7 +427,7 @@ func (s *undoSubject) waitReady() {
 
 func (s *undoSubject) condition(kind string) *metav1.Condition {
 	GinkgoHelper()
-	return apimeta.FindStatusCondition(s.instance(Default).Status.Conditions, kind)
+	return apimeta.FindStatusCondition(s.app(Default).GetConditions(), kind)
 }
 
 func (s *undoSubject) change(mutate func(*releasesv1alpha1.ModuleInstance)) {
@@ -416,7 +462,7 @@ func (s *undoSubject) rolledOut(name string) {
 	}
 	Expect(k8sClient.Status().Update(ctx, live)).To(Succeed())
 	Eventually(func(g Gomega) bool {
-		return apimeta.IsStatusConditionTrue(s.instance(g).Status.Conditions, status.HealthyCondition)
+		return apimeta.IsStatusConditionTrue(s.app(g).GetConditions(), status.HealthyCondition)
 	}, undoSettles, undoPoll).Should(BeTrue())
 }
 
@@ -427,7 +473,7 @@ func (s *undoSubject) undone(g Gomega) []eventsv1.Event {
 	g.Expect(k8sClient.List(ctx, &list, client.InNamespace(namespace))).To(Succeed())
 	var out []eventsv1.Event
 	for _, e := range list.Items {
-		if e.Reason == status.DriftUndoneReason && e.Regarding.Name == s.nn.Name {
+		if e.Reason == status.DriftUndoneReason && s.regards(&e) {
 			out = append(out, e)
 		}
 	}
@@ -689,11 +735,11 @@ var _ = Describe("Undoing a changed value (manager-driven)", func() {
 				mi.Spec.Rollout = &releasesv1alpha1.RolloutSpec{DriftCorrection: undo}
 			})
 			expectBack(name)
-			Eventually(func() int { return s.tap.openWatches("configmaps") }, undoWithin, undoPoll).Should(Equal(1))
+			Eventually(func() int { return s.tap.openWatches() }, undoWithin, undoPoll).Should(Equal(1))
 
 			By("taking it off")
 			s.change(func(mi *releasesv1alpha1.ModuleInstance) { mi.Spec.Rollout = nil })
-			Eventually(func() int { return s.tap.openWatches("configmaps") }, undoSettles, undoPoll).Should(BeZero())
+			Eventually(func() int { return s.tap.openWatches() }, undoSettles, undoPoll).Should(BeZero())
 			editKey(kubectlEdit, name, "one")
 			expectStays(name)
 		})
@@ -813,7 +859,7 @@ var _ = Describe("Undoing a changed value (manager-driven)", func() {
 		// watched.
 		letGo := func(s *undoSubject, change func()) {
 			GinkgoHelper()
-			watches := func() int { return s.tap.openWatches("configmaps") }
+			watches := func() int { return s.tap.openWatches() }
 			Eventually(watches, undoWithin, undoPoll).Should(Equal(1), "the objects are watched before")
 			change()
 			Eventually(watches, undoSettles, undoPoll).Should(BeZero())
