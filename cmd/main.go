@@ -89,6 +89,7 @@ func main() {
 	var driftRenderInterval time.Duration
 	var instanceReconcileInterval time.Duration
 	var renderTimeout time.Duration
+	var driftLimits reconcile.UndoLimits
 	var metricsAddr string
 	var metricsCertPath, metricsCertName, metricsCertKey string
 	var webhookCertPath, webhookCertName, webhookCertKey string
@@ -148,6 +149,7 @@ func main() {
 			"does, for a healthy ModuleInstance). 0 disables the skip: every reconcile renders.")
 	registerInstanceReconcileIntervalFlag(flag.CommandLine, &instanceReconcileInterval)
 	registerRenderTimeoutFlag(flag.CommandLine, &renderTimeout)
+	registerDriftLimitFlags(flag.CommandLine, &driftLimits)
 	flag.BoolVar(&enableHTTP2, "enable-http2", false,
 		"If set, HTTP/2 will be enabled for the metrics and webhook servers")
 	opts := zap.Options{
@@ -168,6 +170,10 @@ func main() {
 	}
 	if err := validateInstanceReconcileInterval(instanceReconcileInterval); err != nil {
 		setupLog.Error(err, "Invalid flag value", "value", instanceReconcileInterval.String())
+		os.Exit(1)
+	}
+	if err := validateDriftLimits(driftLimits); err != nil {
+		setupLog.Error(err, "Invalid flag value")
 		os.Exit(1)
 	}
 	if err := validateRenderTimeout(renderTimeout); err != nil {
@@ -362,6 +368,7 @@ func main() {
 		LibraryVersion:        libraryVersion,
 		DriftRenderInterval:   driftRenderInterval,
 		ReconcileInterval:     instanceReconcileInterval,
+		DriftLimits:           driftLimits,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "ModuleInstance")
 		os.Exit(1)
@@ -543,8 +550,22 @@ func reconcileWorkers(renders int) int { return renders + renderSeats(renders) +
 
 // registerDriftLimitFlags registers --drift-max-tries and --drift-max-pause on
 // fs.
-func registerDriftLimitFlags(_ *flag.FlagSet, _ *reconcile.UndoLimits) {}
+func registerDriftLimitFlags(fs *flag.FlagSet, limits *reconcile.UndoLimits) {
+	fs.IntVar(&limits.MaxTries, "drift-max-tries", 20,
+		"How often the controller puts the same edit of an object back when another program sets its value again "+
+			"(spec.rollout.driftCorrection: Undo). After that it gives in for the object and reports it.")
+	fs.DurationVar(&limits.MaxPause, "drift-max-pause", time.Hour,
+		"The longest pause between two of these tries. The pauses begin at 10 seconds and double up to this.")
+}
 
 // validateDriftLimits refuses a number of tries below 1 and a pause of zero or
 // less.
-func validateDriftLimits(_ reconcile.UndoLimits) error { return nil }
+func validateDriftLimits(limits reconcile.UndoLimits) error {
+	if limits.MaxTries < 1 {
+		return fmt.Errorf("--drift-max-tries must be 1 or more, got %d", limits.MaxTries)
+	}
+	if limits.MaxPause <= 0 {
+		return fmt.Errorf("--drift-max-pause must be more than 0, got %s", limits.MaxPause)
+	}
+	return nil
+}

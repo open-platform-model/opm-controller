@@ -344,7 +344,7 @@ in memory. No render runs, and `status.history`, `lastAttempted*` and
 | An object was deleted | The instance renders at once and creates it again |
 | A Job without `ttlSecondsAfterFinished` was deleted | It is not created again when the instance was `Healthy` before, because then the Job had finished. It leaves `status.inventory` |
 | The controller started | Each such instance renders once. When that render fails, the instance stays as it is and the controller tries again |
-| An object cannot be compared or put back | `Drifted` is `True` and names it, `Ready` stays, and the controller tries again after 10 seconds |
+| An object cannot be compared or put back | `Drifted` is `True` and names it, `Ready` stays, and the controller tries again after the pauses below |
 | The instance is suspended, is being deleted or belongs to the CLI | Nothing is watched and nothing goes back |
 | A new version does not render or apply | Nothing goes back until the instance is `Ready` again |
 
@@ -355,6 +355,26 @@ applies. A refused dry run leaves everything as it is. When the controller stops
 in between, the next comparison finds the field and removes it.
 
 Undoing never deletes an object to make it anew.
+
+#### When the same is changed again
+
+The first undo of a field comes at once. When the field differs again, the next
+undo waits 10 seconds, and each further one twice as long, at most
+`--drift-max-pause` (default one hour). Edits during a pause wake nobody and go
+back with its end. Meanwhile `Drifted` is `True` and names the number of undos
+and the time of the next one.
+
+After `--drift-max-tries` undos (default 20, about 11 hours) the controller gives
+in for that object and writes it no more. `Drifted` has the reason
+`DriftUndoGivenUp`, and a Warning event names the object, the field and the
+program. The other objects go on being put back. An object that is deleted again
+and again is counted in the same way, and an undo that the API server refuses
+counts as a try.
+
+The count is kept in memory for each field of an object. It begins anew with the
+apply of a new version, with `opmodel.dev/reconcile-requested-at`, when the
+rendered values held for one hour, and when the controller starts. A render that
+only `--drift-render-interval` asked for changes nothing.
 
 A ModulePackage has the field and does not act on `Undo`.
 

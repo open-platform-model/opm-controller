@@ -17,7 +17,7 @@ With `Undo`, the first undo of a field SHALL come at once. When the same field o
 - **THEN** the pauses grow in the same way
 
 ### Requirement: A pause is reported and holds up nothing else
-During a pause `Drifted` SHALL be `True` and name the object, the field, the program, the number of undos and the time of the next one. A pause MUST NOT hold up another object, or a field that was not put back before. The controller MUST NOT compare the object for each further edit during a pause.
+During a pause `Drifted` SHALL be `True` and name the object, the field, the program, the number of undos and the time of the next one. A pause MUST NOT hold up another object. The controller MUST NOT compare the object for each further edit during a pause: what is edited meanwhile goes back with the end of the pause.
 
 #### Scenario: Another object during a pause
 - **WHEN** a ConfigMap of the same instance is edited during a pause of the Deployment
@@ -32,12 +32,17 @@ During a pause `Drifted` SHALL be `True` and name the object, the field, the pro
 - **THEN** the controller compares the object once until the pause is over
 
 ### Requirement: The controller gives in after a number of undos
-When a field differs again after it was put back `--drift-max-tries` times (default 20), the controller SHALL NOT write that object again. `Drifted` SHALL be `True` with reason `DriftUndoGivenUp` and name the object, the field and the program, and one Warning event `DriftUndoGivenUp` SHALL name them with the number of tries. `Ready` MUST keep its value. The other objects SHALL be put back as before.
+When a field differs again after it was put back `--drift-max-tries` times (default 20), the controller SHALL NOT write that object again. An undo that the API server refuses SHALL count as a try, until one is accepted. `Drifted` SHALL be `True` with reason `DriftUndoGivenUp` and name the object, the field and the program, and one Warning event `DriftUndoGivenUp` SHALL name them with the number of tries. `Ready` MUST keep its value. The other objects SHALL be put back as before.
 
 #### Scenario: The end
 - **GIVEN** `--drift-max-tries=3`
 - **WHEN** a program sets its value again after the third undo
 - **THEN** the value of the program stays, `Drifted` has the reason `DriftUndoGivenUp`, and there is one such event
+
+#### Scenario: A policy refuses the undo
+- **GIVEN** `--drift-max-tries=3`
+- **WHEN** the API server refuses each undo of an object
+- **THEN** the pauses between the tries grow, and after the third one `Drifted` has the reason `DriftUndoGivenUp` and names the object and the reason of the refusal
 
 #### Scenario: Another object after the end
 - **WHEN** another object of the instance is edited afterwards

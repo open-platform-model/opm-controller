@@ -350,10 +350,8 @@ var _ = Describe("Undoing the same again (manager-driven)", func() {
 				}
 				return at
 			}
-			Eventually(tries, fightEnds, undoPoll).Should(HaveLen(3))
-			gaps := gapsOf(tries())
-			Expect(gaps[0]).To(And(BeNumerically(">", 4*time.Second), BeNumerically("<", 9*time.Second)), "%v", gaps)
-			Expect(gaps[1]).To(And(BeNumerically(">", 9*time.Second), BeNumerically("<", 18*time.Second)), "%v", gaps)
+			Eventually(tries, fightGrows, undoPoll).Should(HaveLen(3))
+			expectDoubled(tries())
 		})
 	})
 
@@ -446,21 +444,24 @@ var _ = Describe("Undoing the same again (manager-driven)", func() {
 			Expect(program.count()).To(Equal(2))
 		})
 
-		It("never for an object that the API server refuses", func() {
+		It("for an object that the API server refuses, and names the reason", func() {
 			const name = "fight-refused"
-			s := settingsWith(limited(2, time.Second), name)
+			s := settingsWith(limited(3, time.Second), name)
 			s.tap.refuseWhen(func(r wireRequest) bool { return writesTo("configmaps", name)(r) && !r.dryRun })
 			before := s.storedWrites("configmaps", name)
 
 			editKey(kubectlEdit, name, "one")
 
-			Eventually(func() int { return s.storedWrites("configmaps", name) - before },
-				undoSettles, undoPoll).Should(BeNumerically(">=", 5))
-			Expect(s.drifted(Default).Reason).To(Equal(status.DriftDetectedReason))
-			Expect(s.givenUp(Default)).To(BeEmpty())
+			Expect(s.expectGivenUp()).To(And(ContainSubstring("ConfigMap "+namespace+"/"+name+" (not put back"),
+				ContainSubstring(".data.one changed by "+kubectlEdit), ContainSubstring("tried 3 times")))
+			Consistently(func() int { return s.storedWrites("configmaps", name) - before },
+				undoNever, undoPoll).Should(Equal(3))
+			Eventually(s.givenUp, undoWithin, undoPoll).Should(HaveExactElements(
+				HaveField("Note", ContainSubstring("3 tries"))))
 
-			By("accepting the next one, without a new edit")
+			By("accepting the next one, which is asked for")
 			s.tap.refuseWhen(nil)
+			s.reconcileNow("the policy is gone")
 			expectBack(name)
 			s.expectNotDrifted()
 		})

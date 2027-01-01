@@ -1,6 +1,7 @@
 package reconcile
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -29,9 +30,6 @@ import (
 )
 
 const (
-	// undoRetryAfter is when an edit that could not be put back is tried again.
-	undoRetryAfter = 10 * time.Second
-
 	// undoRenderRetry is when a render that only an undo needs is tried again
 	// after it failed.
 	undoRenderRetry = time.Minute
@@ -52,22 +50,13 @@ type Undo struct {
 
 	mu      sync.Mutex
 	renders map[types.NamespacedName]*keptRender
-}
-
-// UndoLimits says when undoing the same again ends. Zero values mean the defaults.
-type UndoLimits struct {
-	// MaxTries is how often one object is put back, 20 by default.
-	MaxTries int
-	// MaxPause is the longest pause between two tries, one hour by default.
-	MaxPause time.Duration
-	// HeldFor is how long a value has to hold until its tries are forgotten,
-	// one hour by default.
-	HeldFor time.Duration
+	fights  map[types.NamespacedName]*fights
 }
 
 // NewUndo returns an Undo that learns of edits from watcher.
 func NewUndo(watcher *livewatch.Watcher, limits UndoLimits) *Undo {
-	return &Undo{watcher: watcher, limits: limits, renders: map[types.NamespacedName]*keptRender{}}
+	return &Undo{watcher: watcher, limits: limits,
+		renders: map[types.NamespacedName]*keptRender{}, fights: map[types.NamespacedName]*fights{}}
 }
 
 // keptRender is the last render that the cluster confirmed.
@@ -92,6 +81,24 @@ func (u *Undo) Forget(name types.NamespacedName) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	delete(u.renders, name)
+	delete(u.fights, name)
+}
+
+// fightsOf returns what the undos of an instance before this one left behind.
+func (u *Undo) fightsOf(name types.NamespacedName) *fights {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.fights[name] == nil {
+		u.fights[name] = newFights(u.limits)
+	}
+	return u.fights[name]
+}
+
+// beginAnew forgets the undos before.
+func (u *Undo) beginAnew(name types.NamespacedName) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	delete(u.fights, name)
 }
 
 func (u *Undo) kept(name types.NamespacedName) *keptRender {
@@ -100,20 +107,14 @@ func (u *Undo) kept(name types.NamespacedName) *keptRender {
 	return u.renders[name]
 }
 
-// keep remembers render and lets edits wake the instance. The objects of
-// failed are tried again with the next reconcile.
-func (u *Undo) keep(name types.NamespacedName, render *keptRender, failed []notUndone) {
+// keep remembers render and lets edits wake the instance, except those of
+// objects that wait.
+func (u *Undo) keep(name types.NamespacedName, render *keptRender) {
 	u.mu.Lock()
 	u.renders[name] = render
 	u.mu.Unlock()
+	u.watcher.Hush(name, u.fightsOf(name).waiting())
 	u.watcher.Arm(name)
-	u.remind(name, failed)
-}
-
-func (u *Undo) remind(name types.NamespacedName, failed []notUndone) {
-	for _, f := range failed {
-		u.watcher.Remind(name, livewatch.ObjectOf(f.object))
-	}
 }
 
 // drop forgets the render of an instance, so that the next reconcile renders.
@@ -150,8 +151,8 @@ type undoRun struct {
 	healthy bool
 	// finished are the missing Jobs that had completed.
 	finished []*unstructured.Unstructured
-	// left are the objects that still have to be compared or put back.
-	left []notUndone
+	// restored are the deleted objects that this reconcile creates again.
+	restored []*unstructured.Unstructured
 }
 
 // startUndo begins the reconcile of mi. It closes the watches of an instance
@@ -159,8 +160,11 @@ type undoRun struct {
 func startUndo(params *ModuleInstanceParams, mi *releasesv1alpha1.ModuleInstance) *undoRun {
 	u := &undoRun{on: undoes(params, mi), params: params, mi: mi,
 		healthy: apimeta.IsStatusConditionTrue(mi.Status.Conditions, status.HealthyCondition)}
-	if !u.on {
-		params.Undo.Forget(client.ObjectKeyFromObject(mi))
+	switch name := client.ObjectKeyFromObject(mi); {
+	case !u.on:
+		params.Undo.Forget(name)
+	case requestPending(mi):
+		params.Undo.beginAnew(name)
 	}
 	return u
 }
@@ -228,15 +232,16 @@ func undoEdits(
 	now time.Time,
 ) (ctrl.Result, bool) {
 	name := client.ObjectKeyFromObject(mi)
-	edited := params.Undo.watcher.Edited(name)
-	due := kept.due(params, now, len(edited) > 0)
+	edited, before := params.Undo.watcher.Edited(name), params.Undo.fightsOf(name)
+	due := kept.due(params, now, len(edited) > 0 || before.anyDue(now))
 	if due && !instanceRenderSkippable(ctx, params, mi) {
 		return ctrl.Result{}, false
 	}
 	render := deepCopies(kept.resources)
 	var objects []*unstructured.Unstructured
 	for _, obj := range render {
-		if _, ok := edited[livewatch.ObjectOf(obj)]; ok || due {
+		id := livewatch.ObjectOf(obj)
+		if _, ok := edited[id]; (ok || due || before.due(id, now)) && !before.waits(id, now, due) {
 			objects = append(objects, obj)
 		}
 	}
@@ -244,7 +249,6 @@ func undoEdits(
 	if err != nil {
 		return ctrl.Result{}, false
 	}
-	var failed []notUndone
 	if len(objects) > 0 {
 		reader := appliedReader(EffectiveServiceAccount(mi.Spec.ServiceAccountName, params.DefaultServiceAccount),
 			applyClient, params.APIReader, params.Client)
@@ -255,18 +259,20 @@ func undoEdits(
 			return ctrl.Result{}, false
 		}
 		found := compareEach(ctx, rm, guard.allowed)
-		if restorable := apply.Restorable(found.missing); len(restorable) > len(forgottenJobs(mi, restorable)) {
+		missing := apply.Restorable(found.missing)
+		missing = withoutObjects(missing, forgottenJobs(mi, missing))
+		if len(dueToRestore(params.EventRecorder, mi, before, missing, now)) > 0 {
 			return ctrl.Result{}, false
 		}
-		failed = found.undo(ctx, params.EventRecorder, mi, rm, undoContext(params, mi, reader, applyClient, render, kept.tasks))
-		reportNotUndone(mi, failed)
-		params.Undo.remind(name, failed)
+		found.undo(ctx, params.EventRecorder, mi, rm, undoContext(params, mi, reader, applyClient, render, kept.tasks), before)
+		reportNotUndone(mi, before, render)
 	}
+	params.Undo.watcher.Hush(name, before.waiting())
 	res, done := judgeSkippedAs(ctx, params, patcher, mi, applyClient, nil)
 	if done && due {
 		kept.comparedAt = now
 	}
-	res.RequeueAfter = undoRequeue(res.RequeueAfter, failed)
+	res.RequeueAfter = sooner(res.RequeueAfter, before.next(time.Now()))
 	return res, done
 }
 
@@ -294,12 +300,13 @@ func deepCopies(objects []*unstructured.Unstructured) []*unstructured.Unstructur
 	return out
 }
 
-// undoRequeue is after, or sooner when an undo has to be tried again.
-func undoRequeue(after time.Duration, failed []notUndone) time.Duration {
-	if len(failed) > 0 && (after <= 0 || after > undoRetryAfter) {
-		return undoRetryAfter
+// sooner is the shorter one of two times to a next reconcile, of which zero
+// means none.
+func sooner(a, b time.Duration) time.Duration {
+	if a <= 0 || b <= 0 {
+		return max(a, b)
 	}
-	return after
+	return min(a, b)
 }
 
 // undoContext is what an undo is judged with before it writes: the digests are
@@ -331,6 +338,7 @@ type notUndone struct {
 // comparison is what compareEach found.
 type comparison struct {
 	drifted               []driftedObject
+	right                 []*unstructured.Unstructured
 	failed                []notUndone
 	missing, unchangeable []*unstructured.Unstructured
 }
@@ -349,12 +357,14 @@ func compareEach(ctx context.Context, rm *fluxssa.ResourceManager, objects []*un
 		if err != nil {
 			logf.FromContext(ctx).Error(err, "Failed to compare an object with the render",
 				"kind", obj.GetKind(), "namespace", obj.GetNamespace(), "name", obj.GetName())
-			name := apply.DriftedResource{Kind: obj.GetKind(), Namespace: obj.GetNamespace(), Name: obj.GetName()}.String()
-			c.failed = append(c.failed, notUndone{object: obj, name: name + " (not compared" + becauseOf(err) + ")", err: err})
+			c.failed = append(c.failed, notUndone{object: obj, name: nameOf(obj) + " (not compared" + becauseOf(err) + ")", err: err})
 			continue
 		}
 		for _, resource := range result.Resources {
 			c.drifted = append(c.drifted, driftedObject{obj, resource})
+		}
+		if len(result.Resources)+len(result.Missing)+len(result.Unchangeable) == 0 {
+			c.right = append(c.right, obj)
 		}
 		c.missing = append(c.missing, result.Missing...)
 		c.unchangeable = append(c.unchangeable, result.Unchangeable...)
@@ -375,18 +385,38 @@ func becauseOf(err error) string {
 	return ""
 }
 
-// undo puts the drifted objects back, each with one event, and returns the
-// objects that still have to be compared or put back.
+// undo puts the drifted objects back that are due, each with one event. What
+// is left over stands in before, the fights of the instance.
 func (c comparison) undo(
 	ctx context.Context,
 	recorder events.EventRecorder,
 	mi *releasesv1alpha1.ModuleInstance,
 	rm *fluxssa.ResourceManager,
 	judged *applyContext,
-) []notUndone {
-	failed := slices.Clone(c.failed)
+	before *fights,
+) {
+	failed := func(left notUndone, name, why string) {
+		if before.setFailed(left, time.Now()) {
+			warnGivenUp(recorder, mi, left.object, name, before.limits.MaxTries, why)
+		}
+	}
+	for _, obj := range c.right {
+		before.setRight(livewatch.ObjectOf(obj), time.Now())
+	}
+	for _, f := range c.failed {
+		failed(f, nameOf(f.object), "it could not be compared"+becauseOf(f.err))
+	}
 	for _, drifted := range c.drifted {
-		changes := drifted.Changes()
+		changes, fields := drifted.Changes(), fieldsIn(drifted.DriftedResource)
+		named := cmp.Or(changes, "what the module sets")
+		switch before.differs(drifted.object, drifted.String(), named, fields, time.Now()) {
+		case giveUp:
+			warnGivenUp(recorder, mi, drifted.object, drifted.String(), before.limits.MaxTries, named)
+			continue
+		case gaveUp, undoLater:
+			continue
+		case undoNow:
+		}
 		if err := judged.putBack(ctx, rm, drifted.object); err != nil {
 			logf.FromContext(ctx).Error(err, "Failed to put an edited object back",
 				"kind", drifted.Kind, "namespace", drifted.Namespace, "name", drifted.Name)
@@ -394,21 +424,53 @@ func (c comparison) undo(
 			if changes != "" {
 				name += ", " + changes
 			}
-			failed = append(failed, notUndone{object: drifted.object, name: name + ")", err: err, compared: true})
+			failed(notUndone{object: drifted.object, name: name + ")", err: err, compared: true},
+				drifted.String(), named+" (not put back"+becauseOf(err)+")")
 			continue
 		}
-		if changes == "" {
-			changes = "what the module sets"
-		}
+		before.setUndone(livewatch.ObjectOf(drifted.object), fields, time.Now())
 		// Kubernetes merges events that say the same about the same object. The
 		// version of the edited object keeps two undos apart.
 		recorder.Eventf(mi, &corev1.ObjectReference{
 			APIVersion: drifted.object.GetAPIVersion(), Kind: drifted.Kind,
 			Namespace: drifted.Namespace, Name: drifted.Name,
 			UID: drifted.UID, ResourceVersion: drifted.ResourceVersion,
-		}, corev1.EventTypeNormal, status.DriftUndoneReason, "Undo", "%s: put back %s", drifted.String(), changes)
+		}, corev1.EventTypeNormal, status.DriftUndoneReason, "Undo", "%s: put back %s", drifted.String(), named)
 	}
-	return failed
+}
+
+// dueToRestore returns the deleted objects that are created again now. Those
+// that were deleted again and again wait, or are left as they are.
+func dueToRestore(
+	recorder events.EventRecorder, mi *releasesv1alpha1.ModuleInstance, before *fights,
+	missing []*unstructured.Unstructured, now time.Time,
+) []*unstructured.Unstructured {
+	var due []*unstructured.Unstructured
+	for _, obj := range missing {
+		name := nameOf(obj)
+		switch before.differs(obj, name, deletedField, []string{deletedField}, now) {
+		case undoNow:
+			due = append(due, obj)
+		case giveUp:
+			warnGivenUp(recorder, mi, obj, name, before.limits.MaxTries, deletedField)
+		case gaveUp, undoLater:
+		}
+	}
+	return due
+}
+
+func warnGivenUp(
+	recorder events.EventRecorder, mi *releasesv1alpha1.ModuleInstance, obj *unstructured.Unstructured,
+	name string, tries int, why string,
+) {
+	recorder.Eventf(mi, &corev1.ObjectReference{
+		APIVersion: obj.GetAPIVersion(), Kind: obj.GetKind(), Namespace: obj.GetNamespace(), Name: obj.GetName(),
+	}, corev1.EventTypeWarning, status.DriftUndoGivenUpReason, "Undo", "%s: gave up after %d tries, %s", name, tries, why)
+}
+
+// nameOf names obj as the conditions and events do.
+func nameOf(obj *unstructured.Unstructured) string {
+	return apply.DriftedResource{Kind: obj.GetKind(), Namespace: obj.GetNamespace(), Name: obj.GetName()}.String()
 }
 
 // putBack applies obj again, behind the checks of a normal apply.
@@ -425,7 +487,7 @@ func (a *applyContext) putBack(ctx context.Context, rm *fluxssa.ResourceManager,
 }
 
 // report sets Drifted to what was found, before anything is put back.
-func (c comparison) report(mi *releasesv1alpha1.ModuleInstance) {
+func (c comparison) report(mi *releasesv1alpha1.ModuleInstance, waiting, over []notUndone) {
 	left := slices.Clone(c.failed)
 	for _, d := range c.drifted {
 		name := d.String()
@@ -434,27 +496,43 @@ func (c comparison) report(mi *releasesv1alpha1.ModuleInstance) {
 		}
 		left = append(left, notUndone{object: d.object, name: name, compared: true})
 	}
-	reportNotUndone(mi, left)
+	reportLeft(mi, append(left, waiting...), over)
 }
 
 // reportNotUndone sets Drifted to what is left after an undo: nothing, the
 // objects by name, or Unknown when every one of them could not be compared for
 // want of a right.
-func reportNotUndone(mi *releasesv1alpha1.ModuleInstance, failed []notUndone) {
+func reportNotUndone(mi *releasesv1alpha1.ModuleInstance, before *fights, render []*unstructured.Unstructured) {
+	waiting, over := before.left(render)
+	reportLeft(mi, waiting, over)
+}
+
+func reportLeft(mi *releasesv1alpha1.ModuleInstance, failed, over []notUndone) {
+	if len(over) > 0 {
+		status.MarkDriftGivenUp(mi, namesOf(over), namesOf(failed))
+		return
+	}
 	if len(failed) == 0 {
 		status.ClearDrifted(mi)
 		return
 	}
-	names, unknown := make([]string, len(failed)), true
-	for i, f := range failed {
-		names[i] = f.name
+	unknown := true
+	for _, f := range failed {
 		unknown = unknown && !f.compared && isForbidden(f.err)
 	}
 	if unknown {
 		status.MarkDriftUnknown(mi, status.DriftCheckForbiddenReason, "%s", failed[0].err)
 		return
 	}
-	status.MarkDrifted(mi, names)
+	status.MarkDrifted(mi, namesOf(failed))
+}
+
+func namesOf(left []notUndone) []string {
+	names := make([]string, len(left))
+	for i, f := range left {
+		names[i] = f.name
+	}
+	return names
 }
 
 // watch opens the watches on resources before they are compared, and forgets
@@ -491,15 +569,23 @@ func (u *undoRun) detectDrift(
 	if !u.on || !digestsUnchanged || u.unread {
 		return detectDrift(ctx, rm, identityErr, guardErr, u.mi, resources)
 	}
-	u.found = compareEach(ctx, rm, resources)
-	u.found.report(u.mi)
+	now := time.Now()
+	before := u.params.Undo.fightsOf(client.ObjectKeyFromObject(u.mi))
+	u.found = compareEach(ctx, rm, slices.DeleteFunc(slices.Clone(resources), func(obj *unstructured.Unstructured) bool {
+		return before.waits(livewatch.ObjectOf(obj), now, true)
+	}))
 	missing = u.found.missing
 	if u.healthy {
 		u.finished = jobsOf(missing)
 	} else {
 		u.finished = forgottenJobs(u.mi, missing)
 	}
-	return withoutObjects(missing, u.finished), u.found.unchangeable, len(u.found.failed) > 0
+	missing = withoutObjects(missing, u.finished)
+	expired := apply.Expired(missing)
+	u.restored = dueToRestore(u.params.EventRecorder, u.mi, before, apply.Restorable(missing), now)
+	waiting, over := before.left(resources)
+	u.found.report(u.mi, waiting, over)
+	return append(expired, u.restored...), u.found.unchangeable, len(u.found.failed) > 0
 }
 
 // jobsOf returns the Jobs of objects. Where an instance is Healthy they have
@@ -526,8 +612,8 @@ func forgottenJobs(mi *releasesv1alpha1.ModuleInstance, missing []*unstructured.
 	})
 }
 
-// putBack undoes what detectDrift found. Not where the whole render is
-// applied, because that puts everything back itself.
+// putBack undoes what detectDrift found. Where the whole render is applied
+// instead, that puts everything back itself, and the count begins anew.
 func (u *undoRun) putBack(
 	ctx context.Context,
 	isNoOp, restoring bool,
@@ -535,14 +621,23 @@ func (u *undoRun) putBack(
 	applyClient client.Client,
 	render *convertedRender,
 ) {
-	if !u.on || u.unread || (!isNoOp && !restoring) {
+	if !u.on {
+		return
+	}
+	name := client.ObjectKeyFromObject(u.mi)
+	if !isNoOp && !restoring {
+		u.restored = nil
+		u.params.Undo.beginAnew(name)
+	}
+	if u.unread || (!isNoOp && !restoring) {
 		return
 	}
 	reader := appliedReader(EffectiveServiceAccount(u.mi.Spec.ServiceAccountName, u.params.DefaultServiceAccount),
 		applyClient, u.params.APIReader, u.params.Client)
-	u.left = u.found.undo(ctx, u.params.EventRecorder, u.mi, rm,
-		undoContext(u.params, u.mi, reader, applyClient, render.resources, render.tasks))
-	reportNotUndone(u.mi, u.left)
+	before := u.params.Undo.fightsOf(name)
+	u.found.undo(ctx, u.params.EventRecorder, u.mi, rm,
+		undoContext(u.params, u.mi, reader, applyClient, render.resources, render.tasks), before)
+	reportNotUndone(u.mi, before, render.resources)
 }
 
 // keep keeps the render that the cluster holds now, for the edits to come.
@@ -557,15 +652,21 @@ func (u *undoRun) keep(key *status.RenderInputKey, render *convertedRender) {
 		return
 	}
 	now := time.Now()
+	for _, obj := range u.restored {
+		u.params.Undo.fightsOf(name).setUndone(livewatch.ObjectOf(obj), []string{deletedField}, now)
+	}
 	u.params.Undo.keep(name, &keptRender{
 		key: key.Digest(), generation: u.mi.Generation, resources: render.resources, tasks: render.tasks,
 		keptAt: now, comparedAt: now,
-	}, u.left)
+	})
 }
 
 // requeue is after, or sooner when an undo has to be tried again.
 func (u *undoRun) requeue(after time.Duration) time.Duration {
-	return undoRequeue(after, u.left)
+	if !u.on {
+		return after
+	}
+	return sooner(after, u.params.Undo.fightsOf(client.ObjectKeyFromObject(u.mi)).next(time.Now()))
 }
 
 // renderFailed ends a reconcile whose render failed and was needed for nothing

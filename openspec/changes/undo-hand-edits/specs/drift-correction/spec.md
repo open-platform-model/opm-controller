@@ -99,7 +99,7 @@ The controller SHALL watch and read the objects with the ServiceAccount that app
 - **THEN** it is `Ready`, and an edit goes back at the next reconcile that compares
 
 ### Requirement: An undo that fails is tried again
-When an edited object cannot be compared or written, `Drifted` SHALL be `True` and name it, `Ready` SHALL keep its value, and the controller SHALL try again without a new edit, after 5 seconds and then after pauses that double up to 5 minutes. Only when the API server forbids every such comparison, `Drifted` SHALL be `Unknown` with reason `DriftCheckForbidden`. The other objects MUST be put back all the same.
+When an edited object cannot be compared or written, `Drifted` SHALL be `True` and name it, `Ready` SHALL keep its value, and the controller SHALL try again without a new edit, after 10 seconds at the earliest. Only when the API server forbids every such comparison, `Drifted` SHALL be `Unknown` with reason `DriftCheckForbidden`. The other objects MUST be put back all the same.
 
 #### Scenario: The write is refused once
 - **WHEN** the API server refuses the write that puts a value back, and accepts the next one
