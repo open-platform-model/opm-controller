@@ -95,7 +95,23 @@ type RolloutSpec struct {
 	// applies.
 	// +optional
 	ForceConflicts bool `json:"forceConflicts,omitempty"`
+
+	// DriftCorrection says what the controller does when a value that the
+	// module sets was changed on an object of the app, by hand or by another
+	// program. An absent value means None.
+	// +optional
+	DriftCorrection DriftCorrection `json:"driftCorrection,omitempty"`
 }
+
+// DriftCorrection says whether changed values are put back.
+type DriftCorrection string
+
+const (
+	// DriftCorrectionNone leaves changed values as they are.
+	DriftCorrectionNone DriftCorrection = "None"
+	// DriftCorrectionUndo puts changed values back.
+	DriftCorrectionUndo DriftCorrection = "Undo"
+)
 
 // SourceStatus describes the resolved source artifact used by a reconcile.
 type SourceStatus struct {

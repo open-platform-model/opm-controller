@@ -66,6 +66,10 @@ type PreflightInput struct {
 	// UnchangedTask reports whether the record says that the rendered Job is
 	// the one that was applied. known is false without a record.
 	UnchangedTask func(obj *unstructured.Unstructured) (unchanged, known bool)
+
+	// From reports whether entries of a program may be taken over. Nil means
+	// kubectl.
+	From func(manager string) bool
 }
 
 // Plan is the outcome of a preflight that refused nothing.
