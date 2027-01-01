@@ -968,10 +968,7 @@ func applyAndPruneModulePackage(
 		status.MarkNotReady(pkg, reason, "%s", msg)
 		return nil, &phaseFail{FailedTransient, msg, modulePackageBackoff(pkg)}
 	}
-	total := applyResult.Created + applyResult.Updated + applyResult.Unchanged
-	params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeNormal, status.AppliedReason, "Apply",
-		"Applied %d resources (%d created, %d updated, %d unchanged)",
-		total, applyResult.Created, applyResult.Updated, applyResult.Unchanged)
+	params.EventRecorder.Eventf(pkg, nil, corev1.EventTypeNormal, status.AppliedReason, "Apply", "%s", appliedNote(applyResult))
 	log.Info("Applied resources",
 		"created", applyResult.Created, "updated", applyResult.Updated, "unchanged", applyResult.Unchanged)
 	status.ClearDrifted(pkg)

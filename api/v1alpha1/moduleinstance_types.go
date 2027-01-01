@@ -110,7 +110,9 @@ type ModuleInstanceSpec struct {
 
 	// Interval is how often the controller looks at the whole app, also when
 	// nothing changed. An absent value means the interval that the controller
-	// has for all instances, 10 minutes unless it is set.
+	// has for all instances, 10 minutes unless it is set. Zero or less is
+	// refused.
+	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="interval must be longer than zero"
 	// +optional
 	Interval *metav1.Duration `json:"interval,omitempty"`
 

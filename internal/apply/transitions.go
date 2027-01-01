@@ -324,11 +324,12 @@ func judgeBeforeApply(
 		return noVerdict(obj, err)
 	}
 
-	err := dryRun(ctx, c, obj)
+	asked, _ := keepUnmanaged(result.live, obj)
+	err := dryRun(ctx, c, asked)
 	if err == nil {
 		return result
 	}
-	move, heldBy := answerRefusal(result.live, obj, err, in.From)
+	move, heldBy := answerRefusal(result.live, asked, err, in.From)
 	if move != nil {
 		result.open, result.err = move, err
 		return result
@@ -585,6 +586,12 @@ func (p *Plan) Run(
 	if len(p.Settled()) < len(p.Apply) {
 		return done, nil, errStillTaken
 	}
+	opts.named = map[ownership.Object]bool{}
+	for i, live := range p.live {
+		if namesFields(live) {
+			opts.named[objectOf(p.Apply[i])] = true
+		}
+	}
 	if !p.inTurns {
 		for i := range p.Apply {
 			if err := p.prepare(ctx, reader, c, i, &done); err != nil {
@@ -614,6 +621,7 @@ func (p *Plan) Run(
 		total.Created += result.Created
 		total.Updated += result.Updated
 		total.Unchanged += result.Unchanged
+		total.Unmanaged = append(total.Unmanaged, result.Unmanaged...)
 	}
 	if len(failed) > 0 {
 		return done, nil, errors.Join(failed...)
@@ -624,7 +632,8 @@ func (p *Plan) Run(
 // prepare does what has to happen before the apply of the object at i.
 func (p *Plan) prepare(ctx context.Context, reader client.Reader, c client.Client, i int, done *Executed) error {
 	obj := p.Apply[i]
-	input := fieldowner.Input{Live: p.live[i], Rendered: obj, Managers: fieldManagers()}
+	kept, _ := keepUnmanaged(p.live[i], obj)
+	input := fieldowner.Input{Live: p.live[i], Rendered: kept, Managers: fieldManagers()}
 	if keys := fieldowner.RemovedSecretKeys(input); len(keys) > 0 {
 		if err := removeKeys(ctx, c, p.live[i], keys); err != nil {
 			return fmt.Errorf("removing key(s) %s of %s: %w", strings.Join(keys, ", "), describeObject(obj), err)

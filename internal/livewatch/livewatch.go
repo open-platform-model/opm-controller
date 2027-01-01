@@ -1,6 +1,7 @@
 package livewatch
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"hash/fnv"
@@ -10,13 +11,15 @@ import (
 	"sync"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/metadata"
-	"k8s.io/client-go/metadata/metadatainformer"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/cache"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -71,9 +74,15 @@ type app struct {
 	identity Identity
 	client   metadata.Interface
 	watches  map[place]*openWatch
-	edited   map[Object]struct{}
-	// hushed are the objects whose edits are remembered and wake nobody.
+	// edited says of each edited object whether the fields that it names to be
+	// left alone changed.
+	edited map[Object]bool
+	// hushed are the objects whose edits are remembered and wake nobody, except
+	// one of the named fields.
 	hushed map[Object]struct{}
+	// news says that a watch was refused or opened again since Unwatched, and
+	// reopened that one was opened since Reopened.
+	news, reopened bool
 	// quiet says that an edit is remembered and wakes nobody. An app is quiet
 	// until Arm.
 	quiet bool
@@ -88,8 +97,16 @@ type place struct {
 
 type openWatch struct {
 	stop context.CancelFunc
-	// listed is closed after the first list, or when it failed.
+	// listed is closed when the watch is open for the first time, or failed.
 	listed chan struct{}
+	// refused says that the API server forbade the last list or watch.
+	refused bool
+}
+
+// Place is a resource in a namespace, or in the cluster.
+type Place struct {
+	Resource  schema.GroupResource
+	Namespace string
 }
 
 // New returns a Watcher without watches.
@@ -157,7 +174,7 @@ func (w *Watcher) open(ctx context.Context, name App, as Identity, objects []*un
 			return nil, err
 		}
 		a.stop()
-		a = &app{identity: as, client: c, watches: map[place]*openWatch{}, edited: map[Object]struct{}{}, quiet: true}
+		a = &app{identity: as, client: c, watches: map[place]*openWatch{}, edited: map[Object]bool{}, quiet: true}
 		w.apps[name] = a
 	}
 	maps.DeleteFunc(a.watches, func(p place, o *openWatch) bool {
@@ -215,17 +232,37 @@ func (w *Watcher) start(ctx context.Context, name App, a *app, p place) *openWat
 	ctx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	o := &openWatch{stop: stop, listed: make(chan struct{})}
 	first := sync.OnceFunc(func() { close(o.listed) })
+	opened := make(chan struct{})
+	open := sync.OnceFunc(func() { close(opened) })
 
-	informer := metadatainformer.NewFilteredMetadataInformer(a.client, p.resource, p.namespace, 0, cache.Indexers{},
-		func(options *metav1.ListOptions) {
-			options.LabelSelector = labels.ModuleInstanceUUID + "=" + a.identity.Instance
-		}).Informer()
-	edited := func(obj any) {
+	objects, selector := a.client.Resource(p.resource).Namespace(p.namespace), labels.ModuleInstanceUUID+"="+a.identity.Instance
+	informer := cache.NewSharedIndexInformer(cache.ToListWatcherWithWatchListSemantics(&cache.ListWatch{
+		ListWithContextFunc: func(ctx context.Context, options metav1.ListOptions) (runtime.Object, error) {
+			options.LabelSelector = selector
+			list, err := objects.List(ctx, options)
+			if apierrors.IsForbidden(err) {
+				w.heard(name, a, o, true)
+			}
+			return list, err
+		},
+		WatchFuncWithContext: func(ctx context.Context, options metav1.ListOptions) (watch.Interface, error) {
+			options.LabelSelector = selector
+			changes, err := objects.Watch(ctx, options)
+			if forbidden := apierrors.IsForbidden(err); forbidden || err == nil {
+				w.heard(name, a, o, forbidden)
+			}
+			if err == nil {
+				open()
+			}
+			return changes, err
+		},
+	}, a.client), &metav1.PartialObjectMetadata{}, 0, cache.Indexers{})
+	edited := func(obj any, named bool) {
 		if gone, ok := obj.(cache.DeletedFinalStateUnknown); ok {
 			obj = gone.Obj
 		}
 		if m, ok := obj.(*metav1.PartialObjectMetadata); ok {
-			w.report(name, a, Object{p.kind, m.Namespace, m.Name})
+			w.report(name, a, Object{p.kind, m.Namespace, m.Name}, named)
 		}
 	}
 	// None of these fails on an informer that has not started.
@@ -239,10 +276,10 @@ func (w *Watcher) start(ctx context.Context, name App, a *app, p place) *openWat
 		UpdateFunc: func(before, after any) {
 			was, ok := before.(*metav1.PartialObjectMetadata)
 			if is, isOK := after.(*metav1.PartialObjectMetadata); ok && isOK && was.Annotations[mark] != is.Annotations[mark] {
-				edited(after)
+				edited(after, was.Annotations[named] != is.Annotations[named])
 			}
 		},
-		DeleteFunc: edited,
+		DeleteFunc: func(obj any) { edited(obj, false) },
 	})
 	if err != nil {
 		log.Error(err, "Failed to watch the objects of an instance")
@@ -252,13 +289,82 @@ func (w *Watcher) start(ctx context.Context, name App, a *app, p place) *openWat
 	go informer.RunWithContext(ctx)
 	go func() {
 		cache.WaitForCacheSync(ctx.Done(), registration.HasSynced)
+		select {
+		case <-opened:
+		case <-ctx.Done():
+		}
 		first()
 	}()
 	return o
 }
 
-// mark is the annotation under which onlyMark keeps its hash.
-const mark = "mark"
+// heard remembers what the API server said to a list or a watch of o, and
+// wakes the app when that is another answer than before.
+func (w *Watcher) heard(name App, a *app, o *openWatch, refused bool) {
+	w.mu.Lock()
+	if w.apps[name] != a || o.refused == refused {
+		w.mu.Unlock()
+		return
+	}
+	o.refused, a.news = refused, true
+	a.reopened = a.reopened || !refused
+	wake := w.wake
+	if a.quiet {
+		wake = nil
+	}
+	w.mu.Unlock()
+	if wake != nil {
+		wake(name)
+	}
+}
+
+// Reopened reports whether a refused watch was opened since the last call:
+// edits from before were not seen then.
+func (w *Watcher) Reopened(name App) bool {
+	if w == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	a := w.apps[name]
+	if a == nil {
+		return false
+	}
+	reopened := a.reopened
+	a.reopened = false
+	return reopened
+}
+
+// Unwatched returns what the identity of name may not list or watch, sorted.
+func (w *Watcher) Unwatched(name App) []Place {
+	if w == nil {
+		return nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	a := w.apps[name]
+	if a == nil {
+		return nil
+	}
+	a.news = false
+	var places []Place
+	for p, o := range a.watches {
+		if o.refused {
+			places = append(places, Place{p.resource.GroupResource(), p.namespace})
+		}
+	}
+	slices.SortFunc(places, func(a, b Place) int {
+		return cmp.Or(cmp.Compare(a.Resource.String(), b.Resource.String()), cmp.Compare(a.Namespace, b.Namespace))
+	})
+	return places
+}
+
+// mark is the annotation under which onlyMark keeps its hash, and named the
+// one for the hash of the fields that the object names to be left alone.
+const (
+	mark  = "mark"
+	named = "named"
+)
 
 // onlyMark reduces the metadata of an object to its name and a hash of what
 // each write changes, except one of the status.
@@ -268,7 +374,7 @@ func onlyMark(obj any) (any, error) {
 		return obj, nil
 	}
 	// A list is transformed again when the informer replays it.
-	if _, done := m.Annotations[mark]; done && len(m.Annotations) == 1 && m.ManagedFields == nil {
+	if _, done := m.Annotations[mark]; done && len(m.Annotations) == 2 && m.ManagedFields == nil {
 		return m, nil
 	}
 	h := fnv.New64a()
@@ -280,22 +386,27 @@ func onlyMark(obj any) (any, error) {
 			_ = e.Encode(f)
 		}
 	}
+	fields := fnv.New64a()
+	_, _ = fields.Write([]byte(m.Annotations[labels.AnnotationUnmanagedFields]))
 	return &metav1.PartialObjectMetadata{TypeMeta: m.TypeMeta, ObjectMeta: metav1.ObjectMeta{
 		Name: m.Name, Namespace: m.Namespace, UID: m.UID, ResourceVersion: m.ResourceVersion,
-		Annotations: map[string]string{mark: strconv.FormatUint(h.Sum64(), 16)},
+		Annotations: map[string]string{
+			mark: strconv.FormatUint(h.Sum64(), 16), named: strconv.FormatUint(fields.Sum64(), 16),
+		},
 	}}, nil
 }
 
 // report remembers an edit, unless a belongs to an identity that was replaced.
-func (w *Watcher) report(name App, a *app, obj Object) {
+// named says that the fields to be left alone changed.
+func (w *Watcher) report(name App, a *app, obj Object, named bool) {
 	w.mu.Lock()
 	if w.apps[name] != a {
 		w.mu.Unlock()
 		return
 	}
-	a.edited[obj] = struct{}{}
+	a.edited[obj] = a.edited[obj] || named
 	wake := w.wake
-	if _, hushed := a.hushed[obj]; hushed || a.quiet {
+	if a.quiet || !a.wakes() {
 		wake = nil
 	}
 	w.mu.Unlock()
@@ -304,8 +415,9 @@ func (w *Watcher) report(name App, a *app, obj Object) {
 	}
 }
 
-// Edited returns the objects of name that were edited, and forgets them.
-func (w *Watcher) Edited(name App) map[Object]struct{} {
+// Edited returns the objects of name that were edited, and forgets them. The
+// value says whether the fields that the object names to be left alone changed.
+func (w *Watcher) Edited(name App) map[Object]bool {
 	if w == nil {
 		return nil
 	}
@@ -316,30 +428,39 @@ func (w *Watcher) Edited(name App) map[Object]struct{} {
 		return nil
 	}
 	edited := a.edited
-	a.edited = map[Object]struct{}{}
+	a.edited = map[Object]bool{}
 	return edited
 }
 
-// Hush lets edits of objects, and of no other object of name, wake nobody.
+// Hush lets edits of objects, and of no other object of name, wake nobody,
+// except a change of the fields that one names to be left alone.
 func (w *Watcher) Hush(name App, objects map[Object]struct{}) {
 	if w == nil {
 		return
 	}
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	if a := w.apps[name]; a != nil {
+	wake := w.wake
+	a := w.apps[name]
+	if a != nil {
 		a.hushed = objects
+	}
+	if a == nil || a.quiet || !a.wakes() {
+		wake = nil
+	}
+	w.mu.Unlock()
+	if wake != nil {
+		wake(name)
 	}
 }
 
-// wakes reports whether an edit is remembered that may wake the app.
+// wakes reports whether something is remembered that may wake the app.
 func (a *app) wakes() bool {
-	for obj := range a.edited {
-		if _, hushed := a.hushed[obj]; !hushed {
+	for obj, named := range a.edited {
+		if _, hushed := a.hushed[obj]; named || !hushed {
 			return true
 		}
 	}
-	return false
+	return a.news
 }
 
 // Arm lets edits of the objects of name wake it, also those from before.

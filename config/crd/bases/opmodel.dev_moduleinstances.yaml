@@ -108,8 +108,12 @@ spec:
                 description: |-
                   Interval is how often the controller looks at the whole app, also when
                   nothing changed. An absent value means the interval that the controller
-                  has for all instances, 10 minutes unless it is set.
+                  has for all instances, 10 minutes unless it is set. Zero or less is
+                  refused.
                 type: string
+                x-kubernetes-validations:
+                - message: interval must be longer than zero
+                  rule: duration(self) > duration('0s')
               module:
                 description: Module identifies the CUE module to evaluate from the
                   OCI registry.

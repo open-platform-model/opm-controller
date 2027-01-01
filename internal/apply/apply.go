@@ -15,6 +15,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	"github.com/open-platform-model/library/opm/k8s/labels"
+	"github.com/open-platform-model/library/opm/k8s/ownership"
 )
 
 // ApplyResult carries counts of apply outcomes.
@@ -27,6 +28,9 @@ type ApplyResult struct {
 
 	// Unchanged is the number of resources unchanged (existed, no field diff).
 	Unchanged int
+
+	// Unmanaged are the objects that name fields to leave alone.
+	Unmanaged []Unmanaged
 }
 
 // ApplyOptions tunes one apply. The zero value protects data.
@@ -47,6 +51,10 @@ type ApplyOptions struct {
 	// object that was read and no other of the same name, and never deletes
 	// one of them, with or without Force and DeleteData.
 	TakenIn []Pin
+
+	// named are the objects whose live copy named fields to leave alone when
+	// the apply was judged. Plan.Run sets it.
+	named map[ownership.Object]bool
 }
 
 // The discovery retry's pacing. They are variables so the package's unit
@@ -123,6 +131,10 @@ type stagedApply func(ctx context.Context) (*fluxssa.ChangeSet, error)
 // refuses the delete itself, which covers an object that changes between the
 // check and the staged apply.
 //
+// Named fields: an object that names fields to leave alone keeps their live
+// values. It is sent as the version they were read from, and read and sent
+// again when another program wrote it in between, at most keepAttempts times.
+//
 // Returns an ApplyResult with counts, or an error on any apply failure. An
 // object counts by the first attempt that created or configured it.
 func Apply(
@@ -151,9 +163,18 @@ func Apply(
 		ctx = allowClaimDeletion(ctx)
 	}
 
-	return applyWithDiscoveryRetry(ctx, func(ctx context.Context) (*fluxssa.ChangeSet, error) {
-		return rm.ApplyAllStaged(ctx, resources, fluxOpts)
+	var unmanaged []Unmanaged
+	result, err := applyWithDiscoveryRetry(ctx, func(ctx context.Context) (cs *fluxssa.ChangeSet, err error) {
+		cs, unmanaged, err = applyKept(ctx, rm.Client(), resources, opts.named,
+			func(ctx context.Context, kept []*unstructured.Unstructured) (*fluxssa.ChangeSet, error) {
+				return rm.ApplyAllStaged(ctx, kept, fluxOpts)
+			})
+		return cs, err
 	}, resources)
+	if result != nil {
+		result.Unmanaged = unmanaged
+	}
+	return result, err
 }
 
 // applyWithDiscoveryRetry runs apply until it succeeds, fails with an error
@@ -293,4 +314,28 @@ func (l actionLedger) result(cs *fluxssa.ChangeSet) *ApplyResult {
 		}
 	}
 	return result
+}
+
+// restoredIn returns cs with the recorded actions, each in place of what cs
+// says about the object. Objects that cs does not have are added.
+func (l actionLedger) restoredIn(cs *fluxssa.ChangeSet) *fluxssa.ChangeSet {
+	if len(l) == 0 {
+		return cs
+	}
+	out, has := fluxssa.NewChangeSet(), map[object.ObjMetadata]bool{}
+	if cs != nil {
+		for _, entry := range cs.Entries {
+			if first, ok := l[entry.ObjMetadata]; ok {
+				entry.Action = first
+			}
+			has[entry.ObjMetadata] = true
+			out.Add(entry)
+		}
+	}
+	for id, action := range l {
+		if !has[id] {
+			out.Add(fluxssa.ChangeSetEntry{ObjMetadata: id, Action: action})
+		}
+	}
+	return out
 }

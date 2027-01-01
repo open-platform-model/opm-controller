@@ -385,6 +385,22 @@ var _ = Describe("An apply over an object that names fields", func() {
 					Expect(replicasOf(name)(Default)).To(Equal(int32(writer.count)))
 				})
 
+				It("does not delete the object for that with forceConflicts", func() {
+					name := "unm-late-forced-" + kind.short
+					s := install(name, shopAt(name, "nginx:1", 3))
+					s.force()
+					unmanage(deploymentOf(name), replicasField)
+					before := deploymentNamed(name).UID
+					writer.applies, writer.writes = 0, 2
+
+					s.reconcile(rendered(shopAt(name, "nginx:2", 3)))
+
+					s.expectReady()
+					Expect(deploymentNamed(name).UID).To(Equal(before))
+					Expect(imageOf(name)).To(Equal("nginx:2"))
+					Expect(replicasOf(name)(Default)).To(Equal(int32(writer.count)))
+				})
+
 				It("gives up after five attempts, and goes on with the next reconcile", func() {
 					name := "unm-busy-" + kind.short
 					s := install(name, shopAt(name, "nginx:1", 3))
@@ -494,7 +510,8 @@ var _ = Describe("Drift detection of an object that names fields, without driftC
 
 		Expect(drifted()).To(Or(BeNil(), HaveField("Status", metav1.ConditionFalse)))
 		Expect(rec.withReason(status.UnmanagedFieldNotFoundReason)).To(ConsistOf(
-			HaveField("note", noField(name, misspelt))), "it compared after a render")
+			WithTransform(func(e recordedEvent) string { return e.note }, Equal(noField(name, misspelt)))),
+			"it compared after a render")
 
 		holdImage(name)
 		s.reconcile(same)

@@ -24,6 +24,10 @@ The edited object is compared with the last render, which stays in the memory of
 
 The write goes through the checks of a normal apply, one object at a time and never with force. An entry that another program holds and that makes the API server refuse the apply is taken from any program, not from `kubectl` only. One event for each object names the fields and the programs.
 
+`Report` is the same without the write, so that it names exactly what `Undo` would put back. With both, `Drifted` always gives an answer, `False` too, and says when a right to watch is missing.
+
+An object names the fields that stay as they are with the annotation `opmodel.dev/unmanaged-fields`, not the CR. The annotation then counts for every writer of OPM, and a policy engine can set it beside the value that it holds. What a line means is decided in the library. The apply of such an object carries the version that was read, so a value that is written in the same moment is not put back.
+
 A shorter interval was not chosen because it costs a dry run for every object each time and still reacts late. A watch on whole objects was not chosen because of its memory.
 
 ## Consequences

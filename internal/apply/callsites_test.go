@@ -309,6 +309,9 @@ func TestWriteCallSitesAreClosed(t *testing.T) {
 		"internal/apply/fields.go": 1,
 		// The dry run of the claim check: it changes nothing.
 		"internal/apply/claims.go": 1,
+		// The client that the staged apply writes through: it passes each
+		// write on and sends none of its own.
+		"internal/apply/unmanaged.go": 1,
 		// The dry run of the taken-in check: it changes nothing.
 		"internal/apply/takein.go": 1,
 		// The two writes an apply cannot do: removing Secret keys and keeping a replica count.

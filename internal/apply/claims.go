@@ -95,6 +95,7 @@ func checkClaims(
 			return fmt.Errorf("failed to read %s %s/%s before a forced apply: %w",
 				claimKind, obj.GetNamespace(), obj.GetName(), err)
 		}
+		obj, _ := keepUnmanaged(live, obj)
 		lost := disowned(gvk.Group, gvk.Kind, live)
 		if deleteData && !lost {
 			continue
@@ -105,7 +106,7 @@ func checkClaims(
 			return &ClaimConflictError{
 				Namespace: obj.GetNamespace(),
 				Name:      obj.GetName(),
-				Fields:    refusedFields(err),
+				Fields:    RefusedFields(err),
 				Cause:     err,
 				Disowned:  lost && deleteData,
 			}
@@ -114,9 +115,9 @@ func checkClaims(
 	return nil
 }
 
-// refusedFields returns the fields the API server names in the causes of a
+// RefusedFields returns the fields the API server names in the causes of a
 // refusal, without duplicates and in its order.
-func refusedFields(err error) []string {
+func RefusedFields(err error) []string {
 	var statusErr apierrors.APIStatus
 	if !errors.As(err, &statusErr) {
 		return nil

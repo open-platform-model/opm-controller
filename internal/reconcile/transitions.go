@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -152,7 +153,34 @@ func (a *applyContext) run(
 		a.recorder.Eventf(a.obj, nil, corev1.EventTypeNormal, status.TaskReplacedReason, "Apply",
 			"Replaced %s: the finished task changed", job)
 	}
+	if result != nil {
+		reportUnknownFields(a.recorder, a.obj, result.Unmanaged)
+	}
 	return result, err
+}
+
+// reportUnknownFields emits one Warning event for each object that names
+// fields to leave alone which do not exist.
+func reportUnknownFields(recorder events.EventRecorder, obj runtime.Object, objects []apply.Unmanaged) {
+	for _, o := range objects {
+		if text := o.Unknown(); text != "" {
+			recorder.Eventf(obj, nil, corev1.EventTypeWarning, status.UnmanagedFieldNotFoundReason, "Apply",
+				"%s", status.EventNote(text))
+		}
+	}
+}
+
+// appliedNote is the note of an Applied event: the counts, and the fields that
+// were left alone and differ from the render.
+func appliedNote(result *apply.ApplyResult) string {
+	notes := []string{fmt.Sprintf("Applied %d resources (%d created, %d updated, %d unchanged)",
+		result.Created+result.Updated+result.Unchanged, result.Created, result.Updated, result.Unchanged)}
+	for _, o := range result.Unmanaged {
+		if left := o.Left(); left != "" {
+			notes = append(notes, left)
+		}
+	}
+	return status.EventNote(strings.Join(notes, "; "))
 }
 
 // recordedApplyReader is reader while an apply is recorded as under way, and

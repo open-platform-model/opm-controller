@@ -68,17 +68,16 @@ func CheckDisks(
 		if !isStatefulSet(obj) {
 			continue
 		}
-		rendered = append(rendered, obj)
-		live := &unstructured.Unstructured{}
-		live.SetGroupVersionKind(obj.GroupVersionKind())
-		err := reader.Get(ctx, client.ObjectKeyFromObject(obj), live)
+		live, err := readLive(ctx, reader, obj)
 		if apierrors.IsNotFound(err) {
+			rendered = append(rendered, obj)
 			continue
 		}
 		if err != nil {
 			return fmt.Errorf("checking the disks of StatefulSet %s/%s: %w", obj.GetNamespace(), obj.GetName(), err)
 		}
-		sets = append(sets, live)
+		asked, _ := keepUnmanaged(live, obj)
+		rendered, sets = append(rendered, asked), append(sets, live)
 	}
 	if len(rendered) == 0 {
 		return nil

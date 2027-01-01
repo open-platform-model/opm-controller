@@ -825,6 +825,8 @@ var _ = Describe("Undoing a changed value (manager-driven)", func() {
 			letGo(s, func() {
 				s.change(func(mi *releasesv1alpha1.ModuleInstance) { mi.Spec.Suspend = true })
 			})
+			Expect(apimeta.FindStatusCondition(s.instance(Default).Status.Conditions, status.DriftedCondition)).
+				To(BeNil(), "nobody compares, so nobody can say that it is in sync")
 
 			editKey(kubectlEdit, name, "one")
 			expectStays(name)

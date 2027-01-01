@@ -35,7 +35,7 @@ func aDeployment() *unstructured.Unstructured {
 }
 
 func TestAFightWithoutSettings(t *testing.T) {
-	undos, _ := fought(newFights(UndoLimits{}), aDeployment(), time.Now())
+	undos, _ := fought(newFights(UndoLimits{}, false), aDeployment(), time.Now())
 	if len(undos) != 20 {
 		t.Fatalf("%d undos, want 20", len(undos))
 	}
@@ -53,7 +53,7 @@ func TestAFightWithoutSettings(t *testing.T) {
 }
 
 func TestARefusedUndoEndsToo(t *testing.T) {
-	f, now := newFights(UndoLimits{}), time.Now()
+	f, now := newFights(UndoLimits{}, false), time.Now()
 	for try := 1; ; try++ {
 		if f.setFailed(notUndone{object: aDeployment(), name: "Deployment shop/web (not put back: Invalid)"}, now) {
 			if try != 20 {
@@ -70,7 +70,7 @@ func TestARefusedUndoEndsToo(t *testing.T) {
 }
 
 func TestAValueThatHeldForAnHourBeginsAnew(t *testing.T) {
-	f, obj, now := newFights(UndoLimits{}), aDeployment(), time.Now()
+	f, obj, now := newFights(UndoLimits{}, false), aDeployment(), time.Now()
 	fields := []string{".spec.replicas"}
 	for range 5 {
 		f.setUndone(livewatch.ObjectOf(obj), fields, now)
@@ -86,5 +86,30 @@ func TestAValueThatHeldForAnHourBeginsAnew(t *testing.T) {
 	f.differs(obj, "", "", fields, now)
 	if got := f.next(now); got != firstPause {
 		t.Errorf("the next pause is %s, want the first one again", got)
+	}
+}
+
+// A named field ends a fight, so the value of the module comes back at once
+// when the name is taken away again.
+func TestFightEndsWhenTheFieldIsNamed(t *testing.T) {
+	f, obj, now := newFights(UndoLimits{MaxTries: 1}, false), aDeployment(), time.Now()
+	id, fields := livewatch.ObjectOf(obj), []string{".spec.replicas"}
+	f.setUndone(id, fields, now)
+	if got := f.differs(obj, "web", "", fields, now); got != giveUp {
+		t.Fatalf("differs() = %v, want giveUp", got)
+	}
+
+	f.saw(map[livewatch.Object]bool{id: false}, now)
+	if !f.waits(id, now, false) {
+		t.Fatal("an edit of a value ends the wait")
+	}
+	f.saw(map[livewatch.Object]bool{id: true}, now)
+	if f.waits(id, now, false) {
+		t.Fatal("the named fields changed, and the object still waits")
+	}
+	f.setRight(id, now)
+
+	if got := f.differs(obj, "web", "", fields, now); got != undoNow {
+		t.Errorf("differs() after the field was named = %v, want undoNow", got)
 	}
 }

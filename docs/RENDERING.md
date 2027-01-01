@@ -376,7 +376,61 @@ apply of a new version, with `opmodel.dev/reconcile-requested-at`, when the
 rendered values held for one hour, and when the controller starts. A render that
 only `--drift-render-interval` asked for changes nothing.
 
-A ModulePackage has the field and does not act on `Undo`.
+A ModulePackage has the field and does not act on `Report` or `Undo`.
+
+#### Edits that are only reported
+
+With `driftCorrection: Report` the controller watches and compares in the same
+way and writes nothing. `Drifted` becomes `True` with `DriftDetected` within
+seconds and names what `Undo` would put back. It goes on naming each object until
+that one is as rendered. An object that differs is compared again at the earliest
+after 10 seconds. No event is written, and the controller never gives in. A
+deleted object is named as deleted, and the next render creates it again, as
+without the setting.
+
+With `Report` and `Undo`, `Drifted` always gives an answer:
+
+| `Drifted` | Meaning |
+| --- | --- |
+| `False`, `InSync` | The last comparison found no difference |
+| `False`, `WatchForbidden` | The same, but the identity may not `list` or `watch` a kind of the app. Its edits are found when the whole app is compared. The message names the right. It goes on by itself when the right is given. When a right is taken away, the open watch goes on for up to 10 minutes, and the reason comes after that |
+| `True` | Something differs. A missing right stands at the end of the message |
+
+#### How often the whole app is looked at
+
+`spec.interval` of a ModuleInstance takes the place of
+`--instance-reconcile-interval` for that instance, also when the flag is `0`. Up
+to 10 percent are added at random.
+
+### A field that is left alone
+
+An object of an app can name fields that OPM leaves alone, one in each line, as
+Kubernetes prints them in a conflict:
+
+```yaml
+metadata:
+  annotations:
+    opmodel.dev/unmanaged-fields: |
+      .spec.replicas
+      .spec.template.spec.containers[name="shop"].image
+```
+
+A person, a program or the module can set it. Where the module sets it, its value
+counts. It holds for a ModuleInstance and a ModulePackage, for each apply, for
+drift and for `Undo`.
+
+| Situation | What happens |
+| --- | --- |
+| The object exists | The value in the cluster stays, and the rest is applied |
+| The object is made, or made anew | It gets every value of the render, once |
+| A program other than `kubectl` holds the field | OPM leaves the field out of its apply, so the next apply of that program meets no conflict |
+| The annotation goes away | The next apply sets the value of the render, with `Undo` within seconds |
+| A program writes the object during the apply | The controller reads and applies again, at most five times. Its value stays |
+| A line names no field, or a position such as `containers[0]` | It stops nothing. A Warning event `UnmanagedFieldNotFound` names it |
+| The object lacks a named field that Kubernetes requires | The API server refuses the apply and names the field. Take the line away, or set the field |
+
+The `Applied` event, and `Drifted` with `Report` or `Undo`, name the fields that
+were left alone and differ from the render, without a value.
 
 ### A missing object is created again
 

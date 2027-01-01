@@ -17,12 +17,14 @@ The controller asks the API server about an object in several places: the disk g
 **Decision**: the render goes through all layers unchanged. Whoever reads the live object asks `KeepUnmanaged` with exactly that one, before any other question of the library.
 **Alternatives considered**: replacing the objects once at the start of a reconcile. The live value would be seconds old at the apply, and an object that is created anew would be made from the copy, in which fields can be missing.
 
-The comparison takes the live object that the ownership verdict read, and only for objects with the annotation, so the number of requests stays the same.
+The comparison reads an object once more only when the object or the render has the annotation, or when the API server refused the dry run. So an object without it costs the same number of requests. The ownership verdict already reads each object, and from that read come the notes about a comparison.
 
 ### The apply holds on to the version that was read
 
 **Decision**: what is applied in place of the render carries the `resourceVersion` of the object that the values came from. A conflict means: read, ask again, apply, at most five times.
 **Rationale**: else a value that another program writes between the read and the apply would be put back, although it is named. A forced apply does not notice that by itself.
+
+It carries the `uid` too, because a version alone does not stop the API server from creating an object that was deleted in between. Flux takes each conflict for an immutable field, and with `forceConflicts` it would delete the object for it. So the client through which Flux writes hands this refusal on as an error of another type.
 
 Objects without the annotation are sent without a version, as before. An undo that still meets a conflict is tried again after 10 seconds and does not count as a try of a fight.
 
@@ -50,7 +52,7 @@ metadata:
 
 Event `Applied`: `Applied 3 resources (0 created, 1 updated, 2 unchanged); Deployment shop/web: leaves .spec.replicas alone (opmodel.dev/unmanaged-fields)`.
 
-Event `UnmanagedFieldNotFound`, Warning: `Deployment shop/web: opmodel.dev/unmanaged-fields: no field "spec.replicas" that can be left alone`.
+Event `UnmanagedFieldNotFound`, Warning: `Deployment shop/web: opmodel.dev/unmanaged-fields: no field ".spec.replica" that can be left alone`.
 
 `Drifted` `False` `InSync`: `every object is as the module describes it; Deployment shop/web: leaves .spec.replicas alone (opmodel.dev/unmanaged-fields)`.
 
