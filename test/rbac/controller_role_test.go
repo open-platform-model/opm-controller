@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"cuelang.org/go/cue"
@@ -13,7 +14,8 @@ import (
 )
 
 // controllerRoles reads the controller's ClusterRole in every form it ships
-// in: the generated manifest and the data of the controller module.
+// in: the generated manifest, the data of the controller module, and the
+// install manifest in dist/.
 func controllerRoles(t *testing.T) map[string]rbacv1.ClusterRole {
 	t.Helper()
 	manifest := filepath.Join("..", "..", "config", "rbac", "role.yaml")
@@ -32,8 +34,20 @@ func controllerRoles(t *testing.T) map[string]rbacv1.ClusterRole {
 		t.Fatal(err)
 	}
 
+	dist := filepath.Join("..", "..", "dist", "install.yaml")
+	install, err := os.ReadFile(dist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fromDist []byte
+	for doc := range strings.SplitSeq(string(install), "\n---\n") {
+		if strings.Contains(doc, "\nkind: ClusterRole\n") && strings.Contains(doc, "\n  name: opm-controller-manager-role\n") {
+			fromDist = []byte(doc)
+		}
+	}
+
 	roles := map[string]rbacv1.ClusterRole{}
-	for name, data := range map[string][]byte{manifest: fromYAML, moduleData: fromModule} {
+	for name, data := range map[string][]byte{manifest: fromYAML, moduleData: fromModule, dist: fromDist} {
 		var role rbacv1.ClusterRole
 		if err := yaml.UnmarshalStrict(data, &role); err != nil {
 			t.Fatalf("%s: %v", name, err)
