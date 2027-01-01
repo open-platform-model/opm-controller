@@ -33,11 +33,16 @@ When a ModulePackage turns `Ready=True`, or turns healthy as `waitFor: Healthy` 
 ## ADDED Requirements
 
 ### Requirement: A dependency says what is waited for
-An entry of `spec.dependsOn` SHALL take an optional `waitFor` with the values `Ready` and `Healthy`. Without it the entry means `Ready`. An entry with `Healthy` is met when the referenced package has `Ready=True` and `Healthy=True` and the controller has observed its present generation. One package MAY wait for several others in different ways.
+An entry of `spec.dependsOn` SHALL take an optional `waitFor` with the values `Ready` and `Healthy`. Without it the entry means `Ready`. An entry with `Healthy` is met when the referenced package has `Ready=True` and `Healthy=True`, the controller has observed its present generation, and no new version of it waits for another package. One package MAY wait for several others in different ways.
 
 #### Scenario: Another value
 - **WHEN** `waitFor` is set to `Running`
 - **THEN** the API server refuses the ModulePackage
+
+#### Scenario: A chain of packages
+- **GIVEN** a shop that waits for a middle package, which waits for a database that is not healthy, all installed
+- **WHEN** the middle package and the shop both get a new version
+- **THEN** the new version of the shop is not applied before the one of the middle package is applied and healthy
 
 #### Scenario: Ready and not healthy
 - **WHEN** the referenced package is `Ready=True` and `Healthy=False`
@@ -81,3 +86,11 @@ While an entry with `waitFor: Healthy` is not met, a ModulePackage that was appl
 - **GIVEN** a new version of the shop of which an apply failed
 - **WHEN** the database turns not healthy and the apply is tried again
 - **THEN** the version is applied
+
+### Requirement: Healthy speaks of the applied version while a new one waits
+While a new version of a ModulePackage waits, `Healthy` SHALL go on being judged for the applied version and SHALL keep the generation that it was judged for, so that a wait for the present generation does not end.
+
+#### Scenario: A changed spec waits
+- **GIVEN** a healthy package whose spec changed, and a new version of it that waits
+- **WHEN** the controller judges its health
+- **THEN** `Healthy` is `True` with the generation from before the change

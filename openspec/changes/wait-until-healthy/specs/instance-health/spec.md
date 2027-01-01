@@ -89,12 +89,12 @@ From 10 minutes after the last apply, undo and request on (`The first 10 minutes
 - **THEN** the reconcile requeues after 2 minutes
 
 ### Requirement: A stalled rollout requeues at the stalled recheck interval
-When `Healthy` is `False` with reason `JobFailed` or `ProgressDeadlineExceeded`, the reconcile SHALL requeue after the stalled recheck interval (30 minutes) once 10 minutes have passed since the last apply, undo and request.
+When `Healthy` is `False` with reason `JobFailed` or `ProgressDeadlineExceeded`, the reconcile SHALL requeue after the stalled recheck interval (30 minutes), or on the reconcile interval when that is sooner, once 10 minutes have passed since the last apply, undo and request.
 
 #### Scenario: A stalled rollout stops the fast requeue
 
 - **WHEN** `Healthy` is `False` with reason `ProgressDeadlineExceeded` 11 minutes after the last apply
-- **THEN** the reconcile requeues after 30 minutes
+- **THEN** the reconcile requeues after 30 minutes, or after the reconcile interval when that is shorter
 
 ## ADDED Requirements
 

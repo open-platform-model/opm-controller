@@ -4,7 +4,7 @@
 
 Accepted
 
-[ADR-023](023-undo-of-edits-as-an-opt-in.md) adds a watch on the applied objects (option 4), only for a `ModuleInstance` with `spec.rollout.driftCorrection: Undo`.
+[ADR-023](023-undo-of-edits-as-an-opt-in.md) adds a watch on the applied objects (option 4), only for a `ModuleInstance` or `ModulePackage` with `spec.rollout.driftCorrection: Report` or `Undo`.
 
 Replaces one sentence of [ADR-016](016-reconcile-freshness-and-requeue-model.md): the one that names a uniform `spec.interval` as the planned mechanism for periodic level-triggering of `ModuleInstance`. The rest of ADR-016 stands. The decision is cheap to reverse: the interval is a controller flag, and `0` turns it off.
 

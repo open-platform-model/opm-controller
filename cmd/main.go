@@ -143,10 +143,11 @@ func main() {
 		"Longest a ModuleInstance or ModulePackage reconcile skips its render after the last render that "+
 			"left the cluster holding its output, while the render's inputs are unchanged (module source, "+
 			"values, platform package identity, catalog skew policy, controller and library versions) and the "+
-			"object is Ready and has observed its generation. A skipped reconcile renders nothing, runs no "+
-			"drift detection and patches no status, so drift is re-evaluated at most once per interval per "+
-			"unchanged object. The interval schedules no reconcile of its own (--instance-reconcile-interval "+
-			"does, for a healthy ModuleInstance). 0 disables the skip: every reconcile renders.")
+			"object is Ready and has observed its generation. A skipped reconcile renders nothing and runs no "+
+			"drift detection, so drift is re-evaluated at most once per interval per unchanged object, "+
+			"unless spec.rollout.driftCorrection is Report or Undo. The interval schedules no "+
+			"reconcile of its own (--instance-reconcile-interval does, for a healthy ModuleInstance). "+
+			"0 disables the skip: every reconcile renders.")
 	registerInstanceReconcileIntervalFlag(flag.CommandLine, &instanceReconcileInterval)
 	registerRenderTimeoutFlag(flag.CommandLine, &renderTimeout)
 	registerDriftLimitFlags(flag.CommandLine, &driftLimits)
@@ -492,7 +493,8 @@ func registerInstanceReconcileIntervalFlag(fs *flag.FlagSet, p *time.Duration) {
 	fs.DurationVar(p, "instance-reconcile-interval", defaultInstanceReconcileInterval,
 		"How long after a ModuleInstance reconcile that ended well (applied, no change, or a skipped "+
 			"render) with nothing still rolling out the instance is reconciled again, with up to 10 "+
-			"percent added at random. Nothing watches the objects an instance applied, so this is what "+
+			"percent added at random. spec.interval of an instance takes its place. Without "+
+			"spec.rollout.driftCorrection nothing watches the objects an instance applied, so this is what "+
 			"keeps its Healthy and Drifted conditions current and creates an object deleted by hand "+
 			"again. While the render inputs are unchanged the periodic reconcile only judges health; it "+
 			"renders, detects drift and restores missing objects once per --drift-render-interval. "+

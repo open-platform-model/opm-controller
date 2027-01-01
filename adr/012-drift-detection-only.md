@@ -4,7 +4,7 @@
 
 Accepted
 
-Replaced by [ADR-023](023-undo-of-edits-as-an-opt-in.md) for a `ModuleInstance` with `spec.rollout.driftCorrection: Undo`.
+Replaced by [ADR-023](023-undo-of-edits-as-an-opt-in.md) for a `ModuleInstance` or `ModulePackage` with `spec.rollout.driftCorrection: Undo`.
 
 See also [ADR-019](019-fixed-requeue-interval-for-module-instances.md): an object that no longer exists is not drift, and the controller creates it again. Drift on an object that exists is still detected only.
 

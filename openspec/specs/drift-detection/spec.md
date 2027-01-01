@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Drift detection tells an operator whether the live cluster still matches what a ModuleInstance or ModulePackage last rendered. The controller compares the two with a server-side apply dry-run, reports the result on the `Drifted` condition, and never corrects drift on its own.
+Drift detection tells an operator whether the live cluster still matches what a ModuleInstance or ModulePackage last rendered. The controller compares the two with a server-side apply dry-run, reports the result on the `Drifted` condition, and does not correct drift. With `spec.rollout.driftCorrection: Report` or `Undo`, `drift-correction` says what is different from the requirements here.
 
 ## Requirements
 

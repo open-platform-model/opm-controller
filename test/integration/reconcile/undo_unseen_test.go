@@ -2,12 +2,14 @@ package reconcile_test
 
 import (
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -121,5 +123,34 @@ var _ = Describe("An app with Undo that is in trouble (manager-driven)", func() 
 			`[{"op":"add","path":"/metadata/annotations","value":{"opmodel.dev/unmanaged-fields":".data.onee"}}]`)
 		s.reconcileNow("look")
 		Eventually(s.fieldsNotFound, undoSettles, undoPoll).Should(HaveLen(1))
+	})
+
+	It("leaves a StatefulSet on the disk that it was moved to, and says so", func() {
+		app, moved := diskApp{ns: namespace, name: "unseen-disk"}, "unseen-disk-moved"
+		set := &appsv1.StatefulSet{ObjectMeta: named(app.set())}
+		DeferCleanup(func() { removeClaims(app.oldClaim("data"), moved) })
+		s := undoInstance(app.name, undo, "", always(app.catalog4("data").Resources...), set.DeepCopy())
+		app.makeClaim(moved, "data")
+
+		editAs(kubectlEdit, set.DeepCopy(), fmt.Sprintf(
+			`[{"op":"replace","path":"/spec/template/spec/volumes/0/persistentVolumeClaim/claimName","value":%q}]`, moved))
+
+		Eventually(func(g Gomega) string { return s.drifted(g).Message }, undoSettles, undoPoll).
+			Should(ContainSubstring("StatefulSet"))
+		Consistently(func(g Gomega) string {
+			live := set.DeepCopy()
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(set), live)).To(Succeed())
+			return live.Spec.Template.Spec.Volumes[0].PersistentVolumeClaim.ClaimName
+		}, undoNever, undoPoll).Should(Equal(moved))
+	})
+
+	It("creates a deleted object of a package without the setting again on its interval", func() {
+		const name = "unseen-gone"
+		undoPackageWith(controllerSettings{own: 5 * time.Second, render: 30 * time.Minute}, name, "", nil,
+			always(settings(name, asRendered)), configMapOf(name))
+		deleteNow(configMapOf(name))
+		Eventually(func() error {
+			return k8sClient.Get(ctx, client.ObjectKeyFromObject(configMapOf(name)), configMapOf(name))
+		}, undoSettles, undoPoll).Should(Succeed())
 	})
 })
