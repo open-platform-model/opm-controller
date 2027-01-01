@@ -258,7 +258,11 @@ type undoRun struct {
 	onlyForUndo bool
 	// unread says that the objects could not be compared at all.
 	unread bool
-	found  comparison
+	// notTakenOver says that the cli gave the app to the controller, which has
+	// not applied it yet.
+	notTakenOver bool
+
+	found comparison
 	// healthy says that the instance was Healthy when the reconcile began.
 	healthy bool
 	// finished are the missing Jobs that had completed.
@@ -816,7 +820,7 @@ func (u *undoRun) detectDrift(
 ) (missing, unchangeable []*unstructured.Unstructured, failed error) {
 	u.unread = identityErr != nil || guardErr != nil
 	if !u.on || !digestsUnchanged || u.unread {
-		return detectDrift(ctx, rm, identityErr, guardErr, u.app.object(), resources)
+		return detectDrift(ctx, rm, identityErr, guardErr, u.app.object(), resources, u.notTakenOver)
 	}
 	now := time.Now()
 	before := u.fights()

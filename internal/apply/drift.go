@@ -86,6 +86,26 @@ type DriftResult struct {
 	Missing []*unstructured.Unstructured
 }
 
+// LeaveOutHandover takes the managed-by label of the cli out of the result. In
+// an app that the controller has not taken over yet, that label says who
+// applied the objects, and nobody edited it. What else differs stays.
+func (r *DriftResult) LeaveOutHandover() {
+	label := ".metadata.labels." + labels.ManagedBy
+	r.Resources = slices.DeleteFunc(r.Resources, func(d DriftedResource) bool {
+		return len(d.Fields) == 1 && d.Fields[0].isHandover(label)
+	})
+	for i := range r.Resources {
+		r.Resources[i].Fields = slices.DeleteFunc(r.Resources[i].Fields, func(f ChangedField) bool {
+			return f.isHandover(label)
+		})
+	}
+	r.Drifted = len(r.Resources) > 0
+}
+
+func (f ChangedField) isHandover(label string) bool {
+	return f.Field == label && f.Manager == labels.ManagedByCLI
+}
+
 // DetectDrift performs SSA dry-run diffs for each resource and returns which
 // resources have drifted from desired state. Uses Flux's ResourceManager.Diff
 // which performs a server-side apply dry-run and compares the result.

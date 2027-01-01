@@ -7,10 +7,12 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	admissionv1 "k8s.io/api/admissionregistration/v1"
 	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -52,10 +54,10 @@ var _ = Describe("Taking an app of the cli over (manager-driven)", func() {
 	}
 
 	// given is an app of the ConfigMaps <name>-a and <name>-b that the cli
-	// applied and that was given to the controller, whose account may only
-	// read. The cli left another value than the render in the first one.
-	// saidReady receives once Ready was True after that.
-	given := func(name string, correction releasesv1alpha1.DriftCorrection) (
+	// applied and that was given to the controller, after refuse made the
+	// cluster refuse its changes. The cli left another value than the render in
+	// the first one. saidReady receives once Ready was True after that.
+	givenTo := func(name string, correction releasesv1alpha1.DriftCorrection, refuse func(*tenant)) (
 		s *undoSubject, t *tenant, saidReady chan struct{},
 	) {
 		GinkgoHelper()
@@ -84,7 +86,7 @@ var _ = Describe("Taking an app of the cli over (manager-driven)", func() {
 				ObjectMeta: meta, Data: map[string]string{"one": value, "two": "rendered"},
 			}, client.FieldOwner(labels.ManagedByCLI))).To(Succeed())
 		}
-		mayDo(t, readOnly)
+		refuse(t)
 
 		c, err := client.NewWithWatch(cfg, client.Options{Scheme: scheme.Scheme})
 		Expect(err).NotTo(HaveOccurred())
@@ -108,6 +110,51 @@ var _ = Describe("Taking an app of the cli over (manager-driven)", func() {
 		}()
 		s.change(func(mi *releasesv1alpha1.ModuleInstance) { mi.Spec.Owner = releasesv1alpha1.OwnerController })
 		return s, t, saidReady
+	}
+	// given is such an app whose account may only read.
+	given := func(name string, correction releasesv1alpha1.DriftCorrection) (*undoSubject, *tenant, chan struct{}) {
+		GinkgoHelper()
+		return givenTo(name, correction, func(t *tenant) { mayDo(t, readOnly) })
+	}
+
+	// tryChange asks the API server whether it takes a change of a ConfigMap.
+	tryChange := func(configMap string) func() error {
+		return func() error {
+			return k8sClient.Patch(ctx, configMapOf(configMap),
+				client.RawPatch(types.MergePatchType, []byte(`{"data":{"tried":"yes"}}`)), client.DryRunAll)
+		}
+	}
+	// policyRefuses makes a policy that refuses each change of one ConfigMap
+	// with reason, and waits until the API server applies it.
+	policyRefuses := func(configMap string, reason metav1.StatusReason) *admissionv1.ValidatingAdmissionPolicyBinding {
+		GinkgoHelper()
+		policy := &admissionv1.ValidatingAdmissionPolicy{
+			ObjectMeta: metav1.ObjectMeta{Name: configMap},
+			Spec: admissionv1.ValidatingAdmissionPolicySpec{
+				MatchConstraints: &admissionv1.MatchResources{ResourceRules: []admissionv1.NamedRuleWithOperations{{
+					ResourceNames: []string{configMap},
+					RuleWithOperations: admissionv1.RuleWithOperations{
+						Operations: []admissionv1.OperationType{admissionv1.Update},
+						Rule: admissionv1.Rule{
+							APIGroups: []string{""}, APIVersions: []string{"v1"}, Resources: []string{"configmaps"},
+						},
+					},
+				}}},
+				Validations: []admissionv1.Validation{{Expression: "false", Message: "not here", Reason: &reason}},
+			},
+		}
+		binding := &admissionv1.ValidatingAdmissionPolicyBinding{
+			ObjectMeta: metav1.ObjectMeta{Name: configMap},
+			Spec: admissionv1.ValidatingAdmissionPolicyBindingSpec{
+				PolicyName: configMap, ValidationActions: []admissionv1.ValidationAction{admissionv1.Deny},
+			},
+		}
+		for _, obj := range []client.Object{policy, binding} {
+			Expect(k8sClient.Create(ctx, obj)).To(Succeed())
+			DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, obj))).To(Succeed()) })
+		}
+		Eventually(tryChange(configMap), undoSettles, undoPoll).Should(MatchError(ContainSubstring("not here")))
+		return binding
 	}
 
 	expectNotTakenOver := func(s *undoSubject) {
@@ -197,6 +244,61 @@ var _ = Describe("Taking an app of the cli over (manager-driven)", func() {
 			s.reconcileNow("with-the-right")
 			expectTakenOver(name, undoWithin)
 			s.waitReady()
+		})
+	}
+
+	// The policy refuses the first ConfigMap only. The second one is compared,
+	// and differs in the label that names who looks after it.
+	for _, refusal := range []struct {
+		name    string
+		reason  metav1.StatusReason
+		drifted string
+	}{
+		{"handed-invalid", metav1.StatusReasonInvalid, ""},
+		{"handed-forbidden", metav1.StatusReasonForbidden, status.DriftCheckForbiddenReason},
+	} {
+		It("calls the label of the cli no hand edit, and names a real one beside it: "+string(refusal.reason), func() {
+			name, second := refusal.name, refusal.name+"-b"
+			var binding *admissionv1.ValidatingAdmissionPolicyBinding
+			s, _, _ := givenTo(name, "", func(*tenant) { binding = policyRefuses(name+"-a", refusal.reason) })
+			expectNotTakenOver(s)
+			drifted := func(g Gomega) *metav1.Condition {
+				return apimeta.FindStatusCondition(s.instance(g).Status.Conditions, status.DriftedCondition)
+			}
+			expectNoEdit := func() {
+				GinkgoHelper()
+				if refusal.drifted == "" {
+					Expect(drifted(Default)).To(BeNil(), "nobody edited anything")
+					return
+				}
+				Expect(drifted(Default)).To(HaveField("Reason", refusal.drifted))
+			}
+			expectNoEdit()
+
+			edit := func(value string) {
+				GinkgoHelper()
+				Expect(k8sClient.Patch(ctx, configMapOf(second),
+					client.RawPatch(types.MergePatchType, []byte(`{"data":{"two":"`+value+`"}}`)),
+					client.FieldOwner(kubectlEdit))).To(Succeed())
+			}
+			edit(byHand)
+			s.reconcileNow("edited")
+			expectNotTakenOver(s)
+			Expect(drifted(Default)).NotTo(BeNil())
+			Expect(drifted(Default).Reason).To(Equal(status.DriftDetectedReason))
+			Expect(drifted(Default).Message).To(ContainSubstring(second + " (.data.two changed by " + kubectlEdit + ")"))
+
+			edit("rendered")
+			s.reconcileNow("edited-back")
+			expectNotTakenOver(s)
+			expectNoEdit()
+
+			Expect(k8sClient.Delete(ctx, binding)).To(Succeed())
+			Eventually(tryChange(name+"-a"), undoSettles, undoPoll).Should(Succeed())
+			s.reconcileNow("without-the-policy")
+			expectTakenOver(name, undoWithin)
+			s.waitReady()
+			Expect(drifted(Default)).To(BeNil())
 		})
 	}
 })

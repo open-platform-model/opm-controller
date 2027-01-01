@@ -664,6 +664,7 @@ func ReconcileModuleInstance(
 	// An app that is not taken over yet is compared as a whole, also with Undo:
 	// what follows is an apply of the whole render, or none.
 	var driftErr error
+	undo.notTakenOver = guard.notTakenOver
 	missing, unchangeable, driftErr = undo.detectDrift(ctx, guard.comparesEach(isNoOp), applyRM, impErr, guard.err,
 		withoutObjects(applyList, guard.takenIn))
 	phases.driftFailed = driftErr != nil
@@ -1264,6 +1265,8 @@ func updateFailureCounters(
 // detection failed, nil when it did not; a failure leaves the missing set
 // unknown, so it returns none.
 // On drift: sets Drifted=True. On no drift: clears Drifted condition.
+// With notTakenOver the label of the cli is no drift, and a refusal that stays
+// clears what Drifted said before, when nothing else differs.
 // Counter updates are deferred to Phase 7 based on the returned error.
 // Drift detection failure is non-blocking.
 func detectDrift(
@@ -1272,6 +1275,7 @@ func detectDrift(
 	identityErr, guardErr error,
 	obj conditions.Setter,
 	resources []*unstructured.Unstructured,
+	notTakenOver bool,
 ) (missing, unchangeable []*unstructured.Unstructured, failed error) {
 	log := logf.FromContext(ctx)
 	if identityErr != nil {
@@ -1287,12 +1291,17 @@ func detectDrift(
 		return nil, nil, guardErr
 	}
 	driftResult, err := apply.DetectDrift(ctx, rm, resources)
+	if driftResult != nil && notTakenOver {
+		driftResult.LeaveOutHandover()
+	}
 	if err != nil {
 		log.Error(err, "Drift detection failed, continuing reconcile")
 		if driftResult != nil && driftResult.Drifted {
 			status.MarkDrifted(obj, driftResult.Names())
 		} else if isForbidden(err) {
 			status.MarkDriftUnknown(obj, status.DriftCheckForbiddenReason, "%s", err)
+		} else if notTakenOver && apply.RefusedForGood(err) {
+			status.ClearDrifted(obj)
 		}
 		return nil, nil, err
 	}
