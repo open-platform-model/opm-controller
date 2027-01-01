@@ -1,0 +1,98 @@
+---
+title: "Undo hand edits"
+description: "Let the controller put back what somebody changed in the cluster, or only name it."
+type: how-to
+weight: 24
+---
+
+The controller can put back a value that somebody changed with `kubectl`, within seconds. This is off unless you turn it on, for one instance or package at a time. Kubernetes does the same for the Pods of a Deployment: delete one, and it returns. Here it holds for the fields of every object that the module renders. Where the comparison stops: some changes stay on purpose, and [step 5](#steps) lists them.
+
+## Before you begin
+
+- The instance belongs to the controller. In an instance with `spec.owner: cli` nothing is put back.
+- The ServiceAccount of the instance may `get`, `list`, `watch`, `create`, `patch` and `delete` each kind that the module renders. Without `list` and `watch` an edit is found only when the controller looks at the whole app, every 10 minutes unless set.
+
+## Steps
+
+1. Look first at what would go.
+
+   Set `spec.rollout.driftCorrection` to `Report`. The controller then names every hand edit and changes nothing:
+
+   ```bash
+   kubectl patch moduleinstance shop -n shop --type=merge \
+     -p '{"spec":{"rollout":{"driftCorrection":"Report"}}}'
+   kubectl get moduleinstance shop -n shop \
+     -o jsonpath='{.status.conditions[?(@.type=="Drifted")].message}'
+   ```
+
+   The message names each object, the field and the program that changed it. It never shows a value, because a value can be a password.
+
+2. Keep what you need.
+
+   Put a change that you want to keep into the values of the instance, or into the module. When neither has a setting for it, name the field on the object, in the form in which step 1 printed it:
+
+   ```yaml
+   metadata:
+     annotations:
+       opmodel.dev/unmanaged-fields: |
+         .spec.replicas
+         .spec.template.spec.containers[name="shop"].image
+   ```
+
+   OPM leaves these fields alone in every apply, also with a new version of the module. Above, a new version brings no new image any more. A program such as Kyverno can set the annotation too. It is gone when the object is deleted.
+
+3. Turn it on.
+
+   ```bash
+   kubectl patch moduleinstance shop -n shop --type=merge \
+     -p '{"spec":{"rollout":{"driftCorrection":"Undo"}}}'
+   ```
+
+   A ModulePackage has the same field. The values are `None` (as when it is left out), `Report` and `Undo`.
+
+4. Choose how often the whole app is looked at.
+
+   The controller watches the objects, so an edit usually goes back at once. It also compares the whole app from time to time, for edits that it missed while it was down. `spec.interval` sets how often, for example `5m`.
+
+5. Know what stays.
+
+   | Change | What happens |
+   | --- | --- |
+   | A value that the module sets, changed by any program | It goes back |
+   | Something added with `kubectl`, such as a label or a variable | It is removed |
+   | Something added by another program | It stays |
+   | `kubectl rollout restart` | The restart stays |
+   | `kubectl scale`, where the module sets no number of replicas | The number stays |
+   | A disk that was made larger | It stays larger |
+   | A volume of a StatefulSet that was moved to another claim | It stays, because the data is there now. `Drifted` names it |
+   | An annotation that begins with `opmodel.dev/` and that the module does not set | It stays |
+   | A deleted object | It is created again. A finished Job is not run again |
+
+6. Stop it in an emergency.
+
+   Set `spec.suspend` to `true`. The controller then leaves the whole instance alone until you remove it.
+
+## Check that it worked
+
+Change something that the module sets, and read the events:
+
+```bash
+kubectl scale deployment shop -n shop --replicas=1
+kubectl get events -n shop --field-selector reason=DriftUndone
+```
+
+The number goes back within seconds, and one `DriftUndone` event names the object, the field and the program. `Drifted` is `False` with the reason `InSync`.
+
+Another result has a reason of its own:
+
+- **`WatchForbidden`:** the ServiceAccount may not `list` or `watch` a kind. The message names the right.
+- **`DriftUndoGivenUp`:** another program set its value again each time. The controller waits longer after each try, from 10 seconds up to one hour, and stops after 20 tries. Decide which of the two owns the field. Then name it in `opmodel.dev/unmanaged-fields`, or stop the other program and [ask for a reconcile](/docs/diagnostics/controller-conditions/#ask-for-a-reconcile). The flags `--drift-max-tries` and `--drift-max-pause` of the controller change the limits.
+- **`UnmanagedFieldNotFound`,** an event: a line of `opmodel.dev/unmanaged-fields` names no field. Write it as Kubernetes prints it, `containers[name="shop"]` and not `containers[0]`.
+
+While a new version of the app fails, and `Ready` is `False`, nothing is put back and `Drifted` keeps its last answer.
+
+## Related
+
+- [Controller conditions](/docs/diagnostics/controller-conditions/) lists every reason.
+- [Ownership on apply](/docs/operating/ownership-on-apply/) explains which objects the controller writes at all.
+- [Wait until an app works](/docs/operating/wait-until-an-app-works/)
