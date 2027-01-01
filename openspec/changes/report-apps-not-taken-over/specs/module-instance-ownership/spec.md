@@ -51,6 +51,18 @@ When a reconcile with unchanged digests finds a ModuleInstance that was not take
 - **WHEN** the controller tries again and again
 - **THEN** `Ready` stays `False` with reason `NotTakenOver` until the app is taken over, and nothing is applied
 
+### Requirement: The label of the cli is no hand edit
+While a ModuleInstance is not taken over, drift detection SHALL NOT report the managed-by label of the cli on an object as a difference. Every other difference SHALL be reported.
+
+#### Scenario: A policy refuses one object, and nobody edited another one
+- **WHEN** an app is not taken over, because a policy answers that one of its objects is invalid
+- **THEN** there is no `Drifted`, although the other objects still name the cli
+
+#### Scenario: A hand edit beside it
+- **GIVEN** such an app
+- **WHEN** somebody changes a field of another object
+- **THEN** `Drifted` is `True` with reason `DriftDetected`, and names that field and not the label
+
 ### Requirement: The labels say whether an app was taken over
 A ModuleInstance was not taken over while an object of its inventory carries the managed-by value of the cli and none carries the one of the controller. Jobs SHALL count for neither, because a finished Job can keep its label for good.
 
