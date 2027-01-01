@@ -213,7 +213,7 @@ For pruning and deletion, `spec.dataPolicy` MUST have no effect unless `spec.pru
 - **THEN** no resource is deleted
 
 ### Requirement: spec.dataPolicy governs the forced recreate of spec.rollout.forceConflicts
-`spec.dataPolicy` MUST also govern the forced recreate of `spec.rollout.forceConflicts`, whatever `spec.prune` says: with `Keep` or no value the controller does not delete and recreate a PersistentVolumeClaim, and with `Delete` it does.
+`spec.dataPolicy` MUST also govern the forced recreate of `spec.rollout.forceConflicts`, whatever `spec.prune` says: with `Keep` or no value the controller does not delete and recreate a PersistentVolumeClaim, and with `Delete` it does, unless the claim is marked with `opmodel.dev/keep`.
 
 #### Scenario: The forced recreate follows the field without prune
 - **GIVEN** a ModuleInstance with `spec.rollout.forceConflicts: true`, no `spec.prune` and no `spec.dataPolicy`, whose render changes an immutable field of a live PersistentVolumeClaim
@@ -439,7 +439,7 @@ When an apply drops objects from the inventory while `spec.prune` is not true, t
 - **THEN** the object is not deleted and one event names it as one that may still be in the cluster
 
 ### Requirement: A released claim is never deleted
-A PersistentVolumeClaim of the inventory that carries no `module-instance.opmodel.dev/name` label was released by its user, whatever other labels it carries. The controller MUST NOT delete it on prune, on the deletion of the instance, or for a forced recreate, whatever `spec.dataPolicy` says. A prune or a deletion MUST name it as left in place. A forced recreate that needs to delete it MUST apply nothing and report `ClaimConflict`.
+A PersistentVolumeClaim of the inventory that carries no `module-instance.opmodel.dev/name` label was released by its user, whatever other labels it carries. The controller MUST NOT delete it on prune, on deletion or for a forced recreate, whatever `spec.dataPolicy` says. A prune or a deletion MUST name it as left in place. A forced recreate that needs to delete it MUST apply nothing and report `ClaimConflict`, or `ApplyFailed` for a marked claim.
 
 #### Scenario: The label was taken after a copy
 - **WHEN** the user removed the instance name label from a claim in the inventory and `spec.dataPolicy` is `Delete`
@@ -448,3 +448,86 @@ A PersistentVolumeClaim of the inventory that carries no `module-instance.opmode
 #### Scenario: Both instance labels were taken
 - **WHEN** the user removed the name and the UUID label of the instance from a claim in the inventory and `spec.dataPolicy` is `Delete`
 - **THEN** neither a prune nor the deletion of the instance deletes it
+
+### Requirement: A marked object is left in place by a prune and a delete
+The controller MUST NOT delete an object of an instance that the library's delete verdict calls marked to stay: its annotation `opmodel.dev/keep` is there and is not `false`. This holds for a ModuleInstance and a ModulePackage, for the prune of stale resources and for the deletion cleanup, for every kind, and whatever `spec.prune` and `spec.dataPolicy` say. It MUST make no difference who set the annotation. A marked object MUST NOT hold the cleanup finalizer and MUST NOT make the reconcile fail.
+
+#### Scenario: A marked object stays when the app is deleted
+- **GIVEN** an instance with `spec.prune: true` that applied two ConfigMaps, one of them marked `true`
+- **WHEN** the instance is deleted
+- **THEN** the marked ConfigMap is there with the same UID, the other one is gone, and the instance is gone
+
+#### Scenario: A marked object stays when a new version drops it
+- **GIVEN** an instance with `spec.prune: true` whose new render holds neither of its two earlier ConfigMaps, one of them marked `true`
+- **WHEN** the controller reconciles
+- **THEN** the marked ConfigMap is there with the same UID, the other one is gone, and `Ready` is `True`
+
+#### Scenario: A marked claim stays although data may be deleted
+- **GIVEN** an instance with `spec.prune: true` and `spec.dataPolicy: Delete` that applied two PersistentVolumeClaims, one of them marked `true`
+- **WHEN** the instance is deleted
+- **THEN** the marked claim is there with the same UID, and the other one is deleted
+
+#### Scenario: The value false is no mark
+- **GIVEN** an instance with `spec.prune: true` and an own ConfigMap whose annotation `opmodel.dev/keep` is `false`
+- **WHEN** the instance is deleted
+- **THEN** the ConfigMap is gone
+
+#### Scenario: The account may delete only some objects
+- **GIVEN** an instance with `spec.prune: true` whose ServiceAccount may read but not delete a marked Secret, and may delete the rest
+- **WHEN** the instance is deleted
+- **THEN** no delete is sent for the Secret, and the instance is gone
+
+### Requirement: A marked object that left the render is no longer tracked
+A marked object that a prune left in place MUST leave `status.inventory` as every object left in place does. The controller MUST NOT delete it later, also not after the mark is taken off. When a later render of the same instance holds the object again, the controller MUST take it back without a further step, and the object MUST keep its UID.
+
+#### Scenario: The mark is taken off afterwards
+- **GIVEN** a marked ConfigMap that a prune left in place
+- **WHEN** the annotation is removed and the instance is changed and reconciled again
+- **THEN** the ConfigMap is still there
+
+#### Scenario: A new install takes the object back
+- **GIVEN** a marked ConfigMap that stayed when its instance was deleted
+- **WHEN** the same instance is created again under the same name in the same namespace
+- **THEN** the ConfigMap has the same UID, is listed in `status.inventory`, and `Ready` is `True`
+
+### Requirement: A marked claim is named as left behind and not as kept
+The prune result MUST name a marked PersistentVolumeClaim among the objects left behind, with the library's reason and message for the mark, and MUST NOT name it as a kept claim, whatever `spec.dataPolicy` says. It MUST do so also when the claim carries an earlier identity of the instance or lost its instance name label.
+
+#### Scenario: A marked and an unmarked claim under Keep
+- **GIVEN** a stale set of two own claims, one of them marked `true`, and no `spec.dataPolicy`
+- **WHEN** the controller prunes the stale set
+- **THEN** the result names the marked claim as left behind with the reason `marked-keep` and only the other one as kept
+
+#### Scenario: A marked claim with an earlier identity
+- **GIVEN** a marked claim that carries the previous identity of the instance, and no `spec.dataPolicy`
+- **WHEN** the controller prunes it with the current and the previous identity
+- **THEN** the result names it as left behind with the reason `marked-keep`, and not as another instance's
+
+### Requirement: The description of spec.prune names the mark
+The description of `spec.prune`, which `kubectl explain` and the resource reference show, MUST say for ModuleInstance and ModulePackage that an object marked with `opmodel.dev/keep` is left in place.
+
+#### Scenario: The description of spec.prune is read
+- **WHEN** the description of `spec.prune` is read in `kubectl explain` or the resource reference
+- **THEN** it names the annotation `opmodel.dev/keep` and says that such an object is not deleted
+
+### Requirement: The description of spec.dataPolicy names the mark
+The description of `spec.dataPolicy` MUST say for ModuleInstance and ModulePackage that a claim marked with `opmodel.dev/keep` stays also with `Delete`.
+
+#### Scenario: The description of spec.dataPolicy is read
+- **WHEN** the description of `spec.dataPolicy` is read in `kubectl explain` or the resource reference
+- **THEN** it names the annotation `opmodel.dev/keep` and says that such a claim stays also with `Delete`
+
+### Requirement: The description of spec.rollout.forceConflicts names the mark
+The description of `spec.rollout.forceConflicts` MUST say that an object marked with `opmodel.dev/keep` is not deleted and created again, and that the apply fails then.
+
+#### Scenario: The description is read
+- **WHEN** the description of `spec.rollout.forceConflicts` is read in `kubectl explain` or the resource reference
+- **THEN** it names the annotation `opmodel.dev/keep` and says that such an object is not deleted
+
+### Requirement: The prune result names the keep marks with a wrong value
+The prune result MUST name each object that only its mark kept in the cluster and whose `opmodel.dev/keep` value is neither `true` nor `false`, with the value as written. An object that was left for another reason MUST NOT be named there. A prune that fails emits no `InvalidMark` event: its retry judges the same objects again.
+
+#### Scenario: An object of another instance with a wrong value
+- **GIVEN** two stale objects with the value `ture`, one the instance's own and one of another instance
+- **WHEN** the prune runs
+- **THEN** both stay, and the result names the value of the own object only

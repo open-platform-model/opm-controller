@@ -35,7 +35,7 @@ type PruneResult struct {
 	Skipped int
 
 	// Left names every resource the delete verdict skipped, a kind OPM never
-	// deletes included. A resource that was already gone and a kept
+	// deletes and an object marked to stay included. A resource that was already gone and a kept
 	// PersistentVolumeClaim are not listed.
 	Left []LeftBehind
 
@@ -43,6 +43,10 @@ type PruneResult struct {
 	// because PruneOptions.DeleteData is false. A kept claim is not an error
 	// and is not counted in Skipped.
 	Kept []releasesv1alpha1.InventoryEntry
+
+	// InvalidMarks names the objects that only their keep mark held and whose
+	// mark has a value that is not allowed.
+	InvalidMarks []InvalidMark
 }
 
 // PruneOptions tunes one prune run. The zero value protects data.
@@ -175,18 +179,22 @@ func RunCleanup(
 				continue
 			}
 			message := step.Outcome.Message
-			if disowned(entry.Group, entry.Kind, step.Live) {
+			if disowned(entry.Group, entry.Kind, step.Live) && step.Outcome.Skip != ownership.SkipMarkedKeep {
 				message = fmt.Sprintf("PersistentVolumeClaim %s/%s no longer carries the label %s; left in place",
 					entry.Namespace, entry.Name, labels.ModuleInstanceName)
 			}
 			result.leave(ctx, LeftBehind{Entry: entry, Reason: step.Outcome.Skip, Message: message})
+			if step.Outcome.Skip == ownership.SkipMarkedKeep && step.Live != nil {
+				result.InvalidMarks = append(result.InvalidMarks, invalidMarks(objectOf(step.Live), step.Live.GetAnnotations())...)
+			}
 		case lifecycle.ResultFailed:
 			errs = append(errs, stepError(step))
 		}
 	}
 
-	kept, left := ClassifyKeptClaims(ctx, c, identities, claims)
+	kept, left, invalid := ClassifyKeptClaims(ctx, c, identities, claims)
 	result.Kept = kept
+	result.InvalidMarks = append(result.InvalidMarks, invalid...)
 	for _, l := range left {
 		result.leave(ctx, l)
 	}
@@ -223,13 +231,14 @@ func (r *PruneResult) leave(ctx context.Context, left LeftBehind) {
 }
 
 // judgeDelete asks the library's delete verdict for one live object with each
-// identity in turn, and returns the first verdict that says proceed. It is
+// identity in turn, and returns the first verdict that says the object is the
+// instance's own: it may be deleted, or only its keep mark holds it. It is
 // for the report on a kept claim only: no delete follows its answer, since
 // every delete is judged inside the deletion plan. It asks
 // with the next identity only while the answer is that the object is another
 // instance's or adopted by another instance, the two answers that depend on
-// the identity. When no identity lets the delete proceed it returns the first
-// verdict. An empty list asks once with no identity.
+// the identity. When the object is the instance's own under no identity it
+// returns the first verdict. An empty list asks once with no identity.
 func judgeDelete(obj ownership.Object, live *unstructured.Unstructured, identities []string) ownership.DeleteVerdict {
 	if len(identities) == 0 {
 		identities = []string{""}
@@ -242,7 +251,7 @@ func judgeDelete(obj ownership.Object, live *unstructured.Unstructured, identiti
 		}
 		verdict = ownership.CanDelete(ownership.DeleteInput{Object: obj, Live: live, InstanceUUID: id})
 	}
-	if verdict.Proceed() {
+	if verdict.Owned() {
 		return verdict
 	}
 	return first

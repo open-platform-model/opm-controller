@@ -153,6 +153,12 @@ func (p *Plan) TakeBack(ctx context.Context, reader client.Reader, c client.Clie
 		}
 		p.open[i], p.live[i], p.heldBy[i] = nil, result.live, result.heldBy
 		p.inTurns = p.inTurns || result.accepted
+		if result.send != nil {
+			// A keep mark that was set or taken off by hand since the preflight
+			// counts too.
+			p.Apply[i] = result.send
+		}
+		p.InvalidMarks = append(p.InvalidMarks, invalidMarksAfter(p.rendered[i], result.annotations)...)
 	}
 	return taken, nil
 }
@@ -165,7 +171,7 @@ func unansweredBy(result preflight) error {
 // takeover holds only for the object that was read, so each further one starts
 // from a new read and a new dry run.
 func (p *Plan) takeBackOne(ctx context.Context, reader client.Reader, c client.Client, i int) ([]fieldowner.TakenField, preflight) {
-	obj, live, move := p.Apply[i], p.live[i], p.open[i]
+	obj, live, move := p.rendered[i], p.live[i], p.open[i]
 	var fields []fieldowner.TakenField
 	for attempt := 1; ; attempt++ {
 		err := sendTakeover(ctx, c, live, move)

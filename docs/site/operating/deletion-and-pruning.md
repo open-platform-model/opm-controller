@@ -133,6 +133,8 @@ Nothing is applied because the rest of the render belongs to the new claim: a wo
 - Move the data, delete the claim yourself, and let the controller create the new one.
 - Set `spec.dataPolicy: Delete`. The controller then deletes the claim and creates it again, and the data on the volume goes under the reclaim policy of the volume. For this path the field does not need `spec.prune`.
 
+A claim that is marked with `opmodel.dev/keep` is kept also with `Delete`, and the reason is then `ApplyFailed`. See [Mark an object so that it stays](#mark-an-object-so-that-it-stays).
+
 Without `forceConflicts` nothing changes: the apply fails with the reason `ApplyFailed` and the claim stays.
 
 #### A stateful app is not started on an empty disk
@@ -171,14 +173,15 @@ Four things are not covered:
 
 ### Objects the controller leaves behind
 
-Before the controller deletes an object, in a prune or when an instance is deleted, it reads the live object and decides whether the object is the instance's own. The controller leaves an object in the cluster in four cases:
+Before the controller deletes an object, in a prune or when an instance is deleted, it reads the live object and decides whether the object is the instance's own. The controller leaves an object in the cluster in five cases:
 
 - The object is a Namespace or a CustomResourceDefinition. The controller never deletes these two kinds.
 - The object does not carry an OPM `app.kubernetes.io/managed-by` label. Something else manages it.
 - The object carries the `module-instance.opmodel.dev/uuid` label of another instance. One exception: a ModulePackage that has no `status.instanceUUID` yet compares no UUID label. That is a package last reconciled by a controller release older than the field: its first prune after the upgrade, and its deletion before its first render under the new release. It then deletes every object of its inventory that is managed by OPM and carries no `opmodel.dev/adopt` annotation, as that older release did.
 - The object carries an `opmodel.dev/adopt` annotation that names another instance. That instance is taking the object over, so the controller never deletes it, also when the labels still name the instance that held it.
+- The object is the instance's own and carries the annotation `opmodel.dev/keep`. See the next section.
 
-An object that is left behind is not an error. The object stays `Ready`, a delete completes, and the object leaves `status.inventory`, so nothing tracks it afterwards. The controller emits one event with the reason `LeftBehind` that names each object and says why it was left. The event is `Normal` when only Namespaces or CustomResourceDefinitions were left, and `Warning` when at least one object was left because of who owns it:
+An object that is left behind is not an error. The object stays `Ready`, a delete completes, and the object leaves `status.inventory`, so nothing tracks it afterwards. The controller emits one event with the reason `LeftBehind` that names each object and says why it was left. The event is `Normal` when only Namespaces, CustomResourceDefinitions or marked objects were left, and `Warning` when at least one object was left because of who owns it:
 
 ```text
 Warning  LeftBehind  Left 2 object(s) in the cluster: ConfigMap/media/shared is being adopted by module instance 6f1c0a52-8f0e-5a0b-9d53-0c0a4f5f2b11, not this one; left in place; Namespace/media is a Namespace, which OPM never deletes; left in place.
@@ -187,12 +190,78 @@ Warning  LeftBehind  Left 2 object(s) in the cluster: ConfigMap/media/shared is 
 The event names at most ten objects and then gives the number of the rest. What to do depends on the reason:
 
 - A Namespace or a CustomResourceDefinition: delete it yourself when nothing else uses it.
+- A marked object: nothing, it stayed on purpose. When you no longer need it, delete it yourself.
 - An object that is not managed by OPM, or that belongs to another instance: check who created it. The controller did not create it under this instance, or its labels were changed since.
 - An object that another instance is adopting: nothing, when the hand-over is intended. To give the object back, set the annotation to the UUID of the instance that held it, or remove the annotation while that instance still lists the object.
 
 The same rule guards every apply: the controller refuses to write over an object the instance does not hold. See [Ownership on apply](/docs/operating/ownership-on-apply/).
 
 Every delete the controller sends names the object it read. If the object was deleted and created again in between, the API server refuses the delete, the prune fails with the reason `PruneFailed` or the deletion waits, and the next attempt reads the new object and decides again.
+
+### Mark an object so that it stays
+
+To keep one object when its app is deleted, set the annotation `opmodel.dev/keep` on it:
+
+```sh
+kubectl annotate clusters.postgresql.cnpg.io guestbook-db -n club opmodel.dev/keep=true
+```
+
+From then on the controller does not delete the object: not with the ModuleInstance or ModulePackage, and not when a new version no longer has it. The mark counts more than `spec.prune: true`, and on a PersistentVolumeClaim more than `spec.dataPolicy: Delete`. It works for every kind, except for a `TransformerRegistration` in a namespace that is deleted. A module author can write the same annotation into the module. Mark the objects themselves: a mark on the ModuleInstance or ModulePackage does nothing.
+
+A mark that you set with `kubectl` stays on the object when the controller applies a new version or a changed setting. It also stays when the module itself writes another value, such as `opmodel.dev/keep: "false"`: only you take it off again, with `kubectl annotate <object> opmodel.dev/keep-`. Where the module writes the annotation, add `--overwrite` to the first command. A `true` that came from the module goes when a new version says `false`.
+
+One case differs. When the module already marks the object `true` and you set `true` too, `kubectl` changes nothing, and Kubernetes does not record that you want the mark. A later version that says `false`, or no longer sets the mark, then takes it off. To hold the mark yourself, take it off and set it again. Do not set a mark, or take one off, while the controller applies a new version that writes the annotation: that apply does not always see your change. A mark that you set at the moment in which the controller deletes the object comes too late. Look at the object afterwards.
+
+The controller reports what stayed in one `Normal` event:
+
+```text
+Normal  LeftBehind  Left 1 object(s) in the cluster: Cluster/club/guestbook-db is marked with opmodel.dev/keep; left in place.
+```
+
+The event names at most ten objects, and Kubernetes keeps events for a short time only. To find the objects later, ask for the kinds that you marked with the label of the app:
+
+```sh
+kubectl get secrets,configmaps,persistentvolumeclaims -n club -l module-instance.opmodel.dev/name=guestbook
+```
+
+After that, nothing tracks the object. The controller does not delete it later, also not when you take the mark off. When you install the same module again, with the same name in the same namespace, the controller takes the object back. An instance with another name, namespace or module path that renders the same object is refused, until you hand the object over or delete it: see [Ownership on apply](/docs/operating/ownership-on-apply/#the-refusals-and-the-way-out).
+
+Only `true` and `false` are allowed, in small letters, and `false` is the same as no mark. An object with any other value is kept, and nothing stops because of it. At each apply, prune and delete that meets such a value, the controller names the object and the value in a `Warning` event:
+
+```text
+Warning  InvalidMark  The annotation opmodel.dev/keep has a value that is not allowed on 1 object(s): Cluster/club/guestbook-db has "ture". Allowed are "true" and "false". Each object is kept until it is corrected.
+```
+
+When the wrong value stands in the module and your own mark on the object is right, the event says `has "False" in the module`. Your mark stays and the object is kept. Correct the value in the module.
+
+The mark does not stop everything:
+
+- **A wrong value of the module that meets an API server error.** If the controller cannot read the object for a moment while it applies an app that brings its own webhook, CustomResourceDefinition or RBAC objects, a value such as `False` in the module replaces your mark. The object is still kept, and the `InvalidMark` event names it without `in the module`. Set your mark again with `--overwrite`, or a later version that says `false` takes it off.
+- **What belongs to a deleted object.** Kubernetes removes a PersistentVolumeClaim together with the object that owns it. To keep the disks of a database that an operator runs, mark the object that the operator reads, not the claim.
+- **What the marked object needs.** A Secret with its password is deleted, unless you mark the Secret too.
+- **`kubectl delete`, and the delete of the namespace.**
+- **A finished Job whose task changed.** The controller replaces it, so that the new task runs. The new Job is another object: a mark that you set by hand on the old one is gone.
+- **A finished Job that the controller leaves as it is.** When the API server refuses its update and its task did not change, the Job does not get a mark that the module adds. Mark it yourself.
+- **An object whose name changes with its content.** A Secret or ConfigMap that is `immutable` in the module gets a new name at each change. The old one stays when it is marked, so marked copies pile up. A mark that you set by hand does not move to the new one.
+- **An older controller.** A controller older than 1.7.0 deletes a marked object without a word.
+
+#### A marked object and `forceConflicts`
+
+With `spec.rollout.forceConflicts: true` the controller deletes and creates again an object whose update the API server refuses. It does not do that to a marked object. The mark counts on the object in the cluster and in the new version, also when only one of them has it. Nothing of the new version is applied, the app keeps running as it was, and the object reports `Ready=False` with the reason `ApplyFailed`:
+
+```text
+1 object(s) refused, nothing was applied: ConfigMap club/settings: it is marked with opmodel.dev/keep, so it is not deleted and created again: ConfigMap "settings" is invalid: data: Forbidden: field is immutable when `immutable` is set
+```
+
+The controller tries again on its backoff. There are three ways out:
+
+- Take the change back, so that the API server accepts the update.
+- Take the mark off, in the cluster and in the module: the controller then deletes the object and creates it again.
+- Delete the object yourself. The controller creates it again at the next attempt.
+
+If the API server gives no answer about the object before the first write, for example because a webhook of the same app is not up yet, the controller notices the mark only when it is about to delete the object. It does not delete it, and the apply fails, but other objects of the new version can be applied already.
+
+<!-- Check against: library/opm/k8s/ownership/keep.go, library/opm/k8s/ownership/delete.go, opm-controller/internal/apply/prune.go, opm-controller/internal/apply/marked.go, opm-controller/internal/apply/transitions.go, opm-controller/internal/status/ownership.go -->
 
 ### When the module path of an instance changes
 

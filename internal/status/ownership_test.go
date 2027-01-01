@@ -14,12 +14,18 @@ import (
 
 func TestLeftBehindEventType(t *testing.T) {
 	ns := LeftObject{Reason: ownership.SkipSafetyExcluded, Message: "ns"}
+	marked := LeftObject{Reason: ownership.SkipMarkedKeep, Message: "marked"}
 	tests := []struct {
 		name string
 		left []LeftObject
 		want string
 	}{
 		{"only safety-excluded kinds", []LeftObject{ns, ns}, corev1.EventTypeNormal},
+		{"only marked objects", []LeftObject{marked, marked}, corev1.EventTypeNormal},
+		{"a marked object and a safety-excluded kind", []LeftObject{marked, ns}, corev1.EventTypeNormal},
+		{"a marked object and another instance's", []LeftObject{marked, {Reason: ownership.SkipOwnerMismatch}}, corev1.EventTypeWarning},
+		{"a marked object and an adopted one", []LeftObject{marked, {Reason: ownership.SkipAdoptedElsewhere}}, corev1.EventTypeWarning},
+		{"a marked object and an unmanaged one", []LeftObject{marked, {Reason: ownership.SkipNotOPMManaged}}, corev1.EventTypeWarning},
 		{"another instance's object", []LeftObject{ns, {Reason: ownership.SkipOwnerMismatch}}, corev1.EventTypeWarning},
 		{"an adopted object", []LeftObject{{Reason: ownership.SkipAdoptedElsewhere}}, corev1.EventTypeWarning},
 		{"an unmanaged object", []LeftObject{{Reason: ownership.SkipNotOPMManaged}}, corev1.EventTypeWarning},
@@ -44,6 +50,20 @@ func TestLeftBehindNote(t *testing.T) {
 			"Namespace/team-a is a Namespace, which OPM never deletes; left in place."
 		if note != want {
 			t.Fatalf("note =\n%s\nwant\n%s", note, want)
+		}
+	})
+
+	// Eleven marked objects would push the one that needs attention out of
+	// the ten that the note names.
+	t.Run("marked objects come after the ownership skips", func(t *testing.T) {
+		left := make([]LeftObject, 0, 12)
+		for i := range 11 {
+			left = append(left, LeftObject{Reason: ownership.SkipMarkedKeep, Message: fmt.Sprintf("marked-%02d", i)})
+		}
+		left = append(left, LeftObject{Reason: ownership.SkipOwnerMismatch, Message: "theirs"})
+		note := LeftBehindNote(left)
+		if !strings.HasPrefix(note, "Left 12 object(s) in the cluster: theirs; marked-00; ") {
+			t.Fatalf("note = %s, want the other instance's object first", note)
 		}
 	})
 
