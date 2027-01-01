@@ -40,7 +40,7 @@ Every requirement of this capability about a ModuleInstance SHALL hold for a Mod
 - **THEN** `Drifted` is `False` with `WatchForbidden`, and an edit goes back at the next `spec.interval`
 
 ### Requirement: An edit of a package is held against the artifact that the source serves
-An undo of a ModulePackage SHALL write only values of the render of the artifact that its source serves at that time.
+An undo of a ModulePackage SHALL write only values of the render of the artifact that its source serves at that time. The one exception is a new version that waits for a package to be healthy: until it is applied, the last applied render counts.
 
 #### Scenario: A new artifact and an edit
 - **GIVEN** a package with `Undo` whose source serves a new artifact
