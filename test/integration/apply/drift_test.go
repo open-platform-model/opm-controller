@@ -192,7 +192,7 @@ var _ = Describe("DetectDrift", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.Drifted).To(BeTrue())
-			Expect(result.Names()).To(Equal([]string{"Service default/" + name}))
+			Expect(result.Names()).To(ConsistOf(HavePrefix("Service default/" + name)))
 			Expect(servicePortsOf(name)).To(Equal([]string{"http=8080"}))
 		})
 

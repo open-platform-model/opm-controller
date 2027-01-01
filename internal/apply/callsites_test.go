@@ -304,6 +304,9 @@ func TestWriteCallSitesAreClosed(t *testing.T) {
 	allowed := map[string]int{
 		// The staged apply of an apply list.
 		"internal/apply/apply.go": 1,
+		// The dry run that tells the fields of a drifted object: it changes
+		// nothing.
+		"internal/apply/fields.go": 1,
 		// The dry run of the claim check: it changes nothing.
 		"internal/apply/claims.go": 1,
 		// The dry run of the taken-in check: it changes nothing.

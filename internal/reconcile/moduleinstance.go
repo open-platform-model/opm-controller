@@ -113,6 +113,10 @@ type ModuleInstanceParams struct {
 	// objects. The zero value is the production setting; tests set its clock.
 	DeletionWait DeletionWait
 
+	// Undo holds what putting edits back needs between reconciles. Nil puts
+	// nothing back.
+	Undo *Undo
+
 	// convert exports a render result for apply. Nil, as in production,
 	// means convertRender; tests in this package set it to observe the
 	// conversion, for example that it runs while the render slot is held.
@@ -238,10 +242,12 @@ func commitPanicStatus(
 	}
 }
 
-// forgetGone drops the metrics of an instance that a read shows is gone, and
-// returns the error of the read unless it says just that.
-func forgetGone(req ctrl.Request, err error) error {
+// forgetGone drops the metrics, the watches and the render of an instance that
+// a read shows is gone, and returns the error of the read unless it says just
+// that.
+func forgetGone(undo *Undo, req ctrl.Request, err error) error {
 	if apierrors.IsNotFound(err) {
+		undo.Forget(req.NamespacedName)
 		opmmetrics.Forget(req.Name, req.Namespace)
 		return nil
 	}
@@ -261,8 +267,9 @@ func ReconcileModuleInstance(
 	// Phase 0: Load ModuleInstance, check deletion, check suspend, create patch helper.
 	var mi releasesv1alpha1.ModuleInstance
 	if err := params.Client.Get(ctx, req.NamespacedName, &mi); err != nil {
-		return ctrl.Result{}, forgetGone(req, err)
+		return ctrl.Result{}, forgetGone(params.Undo, req, err)
 	}
+	undo := startUndo(params, &mi)
 
 	// Instances the controller does not reconcile: CLI-owned ones and the
 	// controller's own. Both are decided before finalizer registration.
@@ -311,7 +318,9 @@ func ReconcileModuleInstance(
 	//
 	// One judgement cannot be finished without a render: an inventory Job
 	// that is absent. Then the reconcile renders after all.
-	if res, skipped := skipInstanceRender(ctx, params, patcher, &mi); skipped {
+	//
+	// With Undo it also compares the edited objects with the last render.
+	if res, done := undo.withoutRender(ctx, patcher); done {
 		return res, nil
 	}
 
@@ -498,23 +507,9 @@ func ReconcileModuleInstance(
 		return end.result, end.err
 	}
 	if err != nil && !errors.As(err, &convErr) {
-		err = explainRender(ctx, params.Client, err)
-		outcome, errMsg = classifyRenderError(&mi, params.EventRecorder, err)
-		// PlatformNotReady is a transient blocked-on-dependency state (the
-		// platform store holds no generated platform module yet), so it must
-		// retry on the fast exponential backoff like other transient failures
-		// — not the 30-minute stalled recheck. The Platform watch normally
-		// re-enqueues promptly when the platform is generated, but that edge
-		// is missed when the controller restarts into an already-Ready
-		// Platform (the regeneration emits no status event), leaving the
-		// bounded backoff as the real recovery path. A registry fetch failure
-		// the library typed, in any phase of the render, joins it on the
-		// bounded backoff: nothing else re-triggers the instance, and the
-		// registry may answer a minute later. Stalled render/resolution
-		// errors, an acquisition failure the library did not classify among
-		// them, keep the long recheck.
-		retryAfter = renderRetry(outcome, &mi, err, params.AwaitPlatform)
-		return ctrl.Result{RequeueAfter: retryAfter}, nil
+		end := instanceRenderFailed(ctx, params, patcher, undo, conditionsAtStart, err)
+		outcome, errMsg, retryAfter, skipCommit = end.outcome, end.errMsg, end.retryAfter, end.nothingAttempted
+		return end.result, nil
 	}
 
 	status.MarkModuleResolved(&mi, status.ModuleRef(mi.Spec.Module.Path, mi.Spec.Module.Version))
@@ -623,6 +618,9 @@ func ReconcileModuleInstance(
 	applyRM, applyClient, impErr := buildApplyClient(ctx, params, &mi)
 	effectiveSA, _ := resolveEffectiveSA(mi.Spec.ServiceAccountName, params.DefaultServiceAccount)
 
+	// The watches open before the objects are read, so no edit falls between.
+	undo.watch(ctx, impErr, identities.InstanceUUID, resources)
+
 	// Phase 4b: the apply guard (enhancement 0012). Every object of the apply list
 	// is read once, live and as the identity that applies, and judged by the
 	// library's apply verdict with the instance's identity: the render's, or
@@ -659,7 +657,7 @@ func ReconcileModuleInstance(
 	phases.driftRan = true
 	var missing []*unstructured.Unstructured
 	var unchangeable []*unstructured.Unstructured
-	missing, unchangeable, phases.driftFailed = detectDrift(ctx, applyRM, impErr, guard.err, &mi,
+	missing, unchangeable, phases.driftFailed = undo.detectDrift(ctx, isNoOp, applyRM, impErr, guard.err,
 		withoutObjects(applyList, guard.takenIn))
 	// A Job that cannot take the render is left as it is, so its managed-by
 	// label asks for no apply.
@@ -721,6 +719,9 @@ func ReconcileModuleInstance(
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
 
+	// An apply of the whole render puts everything back itself.
+	undo.putBack(ctx, isNoOp, restoring, applyRM, applyClient, converted)
+
 	if isNoOp {
 		log.Info("No changes detected, skipping apply")
 		params.EventRecorder.Eventf(&mi, nil, corev1.EventTypeNormal, status.NoOpReason, "Reconcile", "No changes detected")
@@ -733,7 +734,9 @@ func ReconcileModuleInstance(
 		// Judged before the deferred NoOp commit, which patches it.
 		v := judgeHealthAs(ctx, params, &mi, applyClient, impErr, inventoryEntries(mi.Status.Inventory))
 		applyHealth(&mi, v)
-		return ctrl.Result{RequeueAfter: instanceRequeue(healthRequeue(v, mi.Status.LastAppliedAt, time.Now()), params.ReconcileInterval)}, nil
+		undo.keep(renderedInputs, converted)
+		return ctrl.Result{RequeueAfter: undo.requeue(
+			instanceRequeue(healthRequeue(v, mi.Status.LastAppliedAt, time.Now()), params.ReconcileInterval))}, nil
 	}
 
 	var previousEntries []releasesv1alpha1.InventoryEntry
@@ -832,8 +835,10 @@ func ReconcileModuleInstance(
 	// now, so the health requeue counts from now: it is the floor.
 	v := judgeHealth(ctx, reader, newEntries)
 	applyHealth(&mi, v)
+	undo.keep(renderedInputs, converted)
 	now := metav1.Now()
-	return ctrl.Result{RequeueAfter: instanceRequeue(healthRequeue(v, &now, now.Time), params.ReconcileInterval)}, nil
+	return ctrl.Result{RequeueAfter: undo.requeue(
+		instanceRequeue(healthRequeue(v, &now, now.Time), params.ReconcileInterval))}, nil
 }
 
 // refusedNoOp returns the guard's error when a reconcile that writes nothing
@@ -907,6 +912,37 @@ func instanceWaitFailed(
 		status.ModuleRef(mi.Spec.Module.Path, mi.Spec.Module.Version))
 	retry := retryIntervalFor(FailedTransient, reconcileFailureCount(mi.Status.FailureCounters))
 	return waitEnd{phaseFail: phaseFail{FailedTransient, msg, retry}, result: ctrl.Result{RequeueAfter: retry}}
+}
+
+// instanceRenderFailed records a render that returned an error. A render that
+// only an undo needs leaves the status as it is (undoRun.renderFailed).
+//
+// PlatformNotReady is a transient blocked-on-dependency state (the platform
+// store holds no generated platform module yet), so it must retry on the fast
+// exponential backoff like other transient failures, not the 30-minute stalled
+// recheck. The Platform watch normally re-enqueues promptly when the platform
+// is generated, but that edge is missed when the controller restarts into an
+// already-Ready Platform (the regeneration emits no status event), leaving the
+// bounded backoff as the real recovery path. A registry fetch failure the
+// library typed, in any phase of the render, joins it on the bounded backoff:
+// nothing else re-triggers the instance, and the registry may answer a minute
+// later. Stalled render/resolution errors, an acquisition failure the library
+// did not classify among them, keep the long recheck.
+func instanceRenderFailed(
+	ctx context.Context,
+	params *ModuleInstanceParams,
+	patcher *patch.SerialPatcher,
+	undo *undoRun,
+	conditionsAtStart []metav1.Condition,
+	err error,
+) waitEnd {
+	if res, done := undo.renderFailed(ctx, patcher, conditionsAtStart, err); done {
+		return waitEnd{nothingAttempted: true, result: res}
+	}
+	err = explainRender(ctx, params.Client, err)
+	outcome, errMsg := classifyRenderError(undo.mi, params.EventRecorder, err)
+	retry := renderRetry(outcome, undo.mi, err, params.AwaitPlatform)
+	return waitEnd{phaseFail: phaseFail{outcome, errMsg, retry}, result: ctrl.Result{RequeueAfter: retry}}
 }
 
 // finishedJobs returns the missing Jobs this reconcile must not create again:
@@ -994,7 +1030,7 @@ func skipInstanceRender(
 }
 
 // judgeSkippedInstance judges the health of a ModuleInstance whose render was
-// skipped and patches the Healthy condition alone; the patch is empty when
+// skipped and patches the Healthy condition; the patch is empty when
 // the judgement did not change it. Nothing else is written: no
 // observedGeneration, no lastAttempted*, no history, no event. A failed
 // patch is logged, and the health requeue is returned either way.
@@ -1014,6 +1050,20 @@ func judgeSkippedInstance(
 	mi *releasesv1alpha1.ModuleInstance,
 ) (ctrl.Result, bool) {
 	_, applyClient, buildErr := buildApplyClient(ctx, params, mi)
+	return judgeSkippedAs(ctx, params, patcher, mi, applyClient, buildErr)
+}
+
+// judgeSkippedAs is judgeSkippedInstance through the client that
+// buildApplyClient returned for mi, with the error it returned. It also
+// patches the Drifted condition, which only an undo sets before.
+func judgeSkippedAs(
+	ctx context.Context,
+	params *ModuleInstanceParams,
+	patcher *patch.SerialPatcher,
+	mi *releasesv1alpha1.ModuleInstance,
+	applyClient client.Client,
+	buildErr error,
+) (ctrl.Result, bool) {
 	// A ServiceAccount that is gone ends the skip: the render's reconcile
 	// reports it.
 	if sa, _ := resolveEffectiveSA(mi.Spec.ServiceAccountName, params.DefaultServiceAccount); apply.IsServiceAccountGone(buildErr, sa) {
@@ -1031,9 +1081,9 @@ func judgeSkippedInstance(
 	}
 	applyHealth(mi, v)
 	if err := patcher.Patch(ctx, mi,
-		patch.WithOwnedConditions{Conditions: []string{status.HealthyCondition}},
+		patch.WithOwnedConditions{Conditions: []string{status.HealthyCondition, status.DriftedCondition}},
 	); err != nil {
-		logf.FromContext(ctx).Error(err, "Failed to patch the Healthy condition of a skipped render")
+		logf.FromContext(ctx).Error(err, "Failed to patch the conditions of a skipped render")
 	}
 	return ctrl.Result{RequeueAfter: instanceRequeue(healthRequeue(v, mi.Status.LastAppliedAt, time.Now()), params.ReconcileInterval)}, true
 }
@@ -1047,8 +1097,9 @@ const requeueJitter = 0.1
 // well: the health requeue when health asks for one, otherwise the instance
 // reconcile interval with up to requeueJitter of it added. A zero or negative
 // interval disables the periodic requeue. Nothing watches the objects an
-// instance applied, so this requeue is what keeps Healthy and Drifted current
-// and lets a deleted object be found (ADR-019).
+// instance applied, unless it undoes edits (ADR-023), so this requeue is what
+// keeps Healthy and Drifted current and lets a deleted object be found
+// (ADR-019).
 func instanceRequeue(healthAfter, interval time.Duration) time.Duration {
 	if healthAfter > 0 || interval <= 0 {
 		return healthAfter
@@ -2117,11 +2168,23 @@ func reportResume(ctx context.Context, recorder events.EventRecorder, mi *releas
 // the conditions of renderSkip.maySkip. It logs the skip.
 func instanceRenderSkippable(ctx context.Context, params *ModuleInstanceParams, mi *releasesv1alpha1.ModuleInstance) bool {
 	if params.DriftRenderInterval <= 0 || mi.Status.LastAppliedInputs == nil ||
-		mi.Annotations[releasesv1alpha1.AnnotationReconcileRequestedAt] != mi.Status.LastHandledReconcileAt ||
+		requestPending(mi) ||
 		lastApplyOfInstance(&mi.Status).unfinished() {
 		return false
 	}
-	key := func() status.RenderInputKey {
+	skip := renderSkip{interval: params.DriftRenderInterval, now: time.Now()}
+	if !skip.maySkip(mi.Status.Conditions, mi.Generation, mi.Status.ObservedGeneration, mi.Status.LastAppliedInputs,
+		instanceKey(ctx, params, mi)) {
+		return false
+	}
+	logRenderSkip(ctx, mi.Status.LastAppliedInputs, params.DriftRenderInterval)
+	return true
+}
+
+// instanceKey returns what computes the render input key of mi before a
+// render, from the spec, the cluster Platform and the running versions.
+func instanceKey(ctx context.Context, params *ModuleInstanceParams, mi *releasesv1alpha1.ModuleInstance) func() status.RenderInputKey {
+	return func() status.RenderInputKey {
 		identity, skew := platformKeyParts(ctx, params.Client)
 		return status.RenderInputKey{
 			Source:            status.ModuleSourceDigest(mi.Spec.Module.Path, mi.Spec.Module.Version),
@@ -2132,12 +2195,6 @@ func instanceRenderSkippable(ctx context.Context, params *ModuleInstanceParams, 
 			LibraryVersion:    params.LibraryVersion,
 		}
 	}
-	skip := renderSkip{interval: params.DriftRenderInterval, now: time.Now()}
-	if !skip.maySkip(mi.Status.Conditions, mi.Generation, mi.Status.ObservedGeneration, mi.Status.LastAppliedInputs, key) {
-		return false
-	}
-	logRenderSkip(ctx, mi.Status.LastAppliedInputs, params.DriftRenderInterval)
-	return true
 }
 
 // waitingObject is a ModuleInstance or ModulePackage that waits for a render.

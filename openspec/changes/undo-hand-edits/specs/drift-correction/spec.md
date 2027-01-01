@@ -64,6 +64,11 @@ The controller SHALL keep the objects of the last render of a ModuleInstance wit
 - **WHEN** it reconciles for the first time
 - **THEN** it renders, although its inputs did not change, and an edit made before goes back
 
+#### Scenario: The render of a new process fails
+- **GIVEN** the same instance, and a registry that does not answer
+- **WHEN** it reconciles for the first time
+- **THEN** its status stays as it is, and the controller tries the render again
+
 #### Scenario: Changed inputs are not compared with an old render
 - **WHEN** the module version changes and an object is edited at the same time
 - **THEN** the object ends as the new version renders it, and never as the old one did after the new one was applied
@@ -94,7 +99,7 @@ The controller SHALL watch and read the objects with the ServiceAccount that app
 - **THEN** it is `Ready`, and an edit goes back at the next reconcile that compares
 
 ### Requirement: An undo that fails is tried again
-When an edited object cannot be compared or written, `Drifted` SHALL be `True` and name it, `Ready` SHALL keep its value, and the controller SHALL try again without a new edit. The other objects MUST be put back all the same.
+When an edited object cannot be compared or written, `Drifted` SHALL be `True` and name it, `Ready` SHALL keep its value, and the controller SHALL try again without a new edit. Only when the API server forbids every such comparison, `Drifted` SHALL be `Unknown` with reason `DriftCheckForbidden`. The other objects MUST be put back all the same.
 
 #### Scenario: The write is refused once
 - **WHEN** the API server refuses the write that puts a value back, and accepts the next one
