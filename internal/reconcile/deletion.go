@@ -520,6 +520,7 @@ func awaitGone(
 		// with it the inventory that named the claims, no longer exists.
 		reportKeptClaims(env.recorder, t.obj, "Delete", check.report.Kept)
 		reportLeftBehind(ctx, env.client, env.recorder, t.obj, "Delete", check.report.Left)
+		reportInvalidMarks(env.recorder, t.obj, "Delete", check.report.InvalidMarks)
 	}
 	if len(left) == 0 {
 		return releaseFinalizer(ctx, t)

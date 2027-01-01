@@ -108,6 +108,8 @@ package opm_controller
 	true: Delete without spec.prune is accepted and prunes nothing. Claims
 	that a StatefulSet creates from its volumeClaimTemplates are never
 	tracked and never deleted by the controller, whatever this field says.
+	A claim with the annotation opmodel.dev/keep, set to "true", stays also
+	with Delete.
 
 	The field also governs the forced recreate of
 	spec.rollout.forceConflicts, with or without spec.prune. With Keep, or
@@ -184,7 +186,8 @@ package opm_controller
 	or absent, it leaves them in place: deleting the ModuleInstance leaves
 	its applied objects running. Namespaces and CustomResourceDefinitions
 	are never deleted, and PersistentVolumeClaims are kept unless
-	spec.dataPolicy is Delete.
+	spec.dataPolicy is Delete. An object with the annotation
+	opmodel.dev/keep, set to "true", is never deleted either.
 	"""
 									type: "boolean"
 								}
@@ -197,8 +200,11 @@ package opm_controller
 	whose update the API server refuses, such as an object with a changed
 	immutable field. A PersistentVolumeClaim is recreated this way only
 	when spec.dataPolicy is Delete; otherwise the claim is kept and the
-	apply reports the reason ClaimConflict. The field does not change
-	field ownership: the controller always takes ownership of the fields it
+	apply reports the reason ClaimConflict. An object with the annotation
+	opmodel.dev/keep, set to "true" in the cluster or in the new version, is
+	not deleted. The apply then fails with the reason ApplyFailed, in most
+	cases before it writes anything. The field does not change field
+	ownership: the controller always takes ownership of the fields it
 	applies.
 	"""
 											type: "boolean"
@@ -700,6 +706,8 @@ package opm_controller
 	true: Delete without spec.prune is accepted and prunes nothing. Claims
 	that a StatefulSet creates from its volumeClaimTemplates are never
 	tracked and never deleted by the controller, whatever this field says.
+	A claim with the annotation opmodel.dev/keep, set to "true", stays also
+	with Delete.
 
 	The field also governs the forced recreate of
 	spec.rollout.forceConflicts, with or without spec.prune. With Keep, or
@@ -773,7 +781,8 @@ package opm_controller
 	Prune enables deletion of stale resources on reconcile and of all owned
 	resources on ModulePackage deletion. Namespaces and
 	CustomResourceDefinitions are never deleted, and PersistentVolumeClaims
-	are kept unless spec.dataPolicy is Delete.
+	are kept unless spec.dataPolicy is Delete. An object with the annotation
+	opmodel.dev/keep, set to "true", is never deleted either.
 	"""
 									type: "boolean"
 								}
@@ -786,8 +795,11 @@ package opm_controller
 	whose update the API server refuses, such as an object with a changed
 	immutable field. A PersistentVolumeClaim is recreated this way only
 	when spec.dataPolicy is Delete; otherwise the claim is kept and the
-	apply reports the reason ClaimConflict. The field does not change
-	field ownership: the controller always takes ownership of the fields it
+	apply reports the reason ClaimConflict. An object with the annotation
+	opmodel.dev/keep, set to "true" in the cluster or in the new version, is
+	not deleted. The apply then fails with the reason ApplyFailed, in most
+	cases before it writes anything. The field does not change field
+	ownership: the controller always takes ownership of the fields it
 	applies.
 	"""
 											type: "boolean"

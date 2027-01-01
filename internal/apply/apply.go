@@ -32,7 +32,8 @@ type ApplyResult struct {
 // ApplyOptions tunes one apply. The zero value protects data.
 type ApplyOptions struct {
 	// Force deletes and creates again an object the API server refuses to
-	// update, such as one with a changed immutable field. The reconcilers
+	// update, such as one with a changed immutable field, unless it is marked
+	// to stay. The reconcilers
 	// set it from spec.rollout.forceConflicts.
 	Force bool
 
@@ -62,8 +63,9 @@ var (
 
 // Check returns what Apply refuses before it writes: under Force, a taken-in
 // object or a PersistentVolumeClaim that the apply would have to delete and
-// create again (*TakenInConflictError, *ClaimConflictError). A caller that
-// does something that cannot be undone ahead of the apply asks first.
+// create again (*TakenInConflictError, *ClaimConflictError, or
+// *MarkedKeptError for a claim that is marked to stay). A caller that does
+// something that cannot be undone ahead of the apply asks first.
 func Check(ctx context.Context, rm *fluxssa.ResourceManager, resources []*unstructured.Unstructured, opts ApplyOptions) error {
 	if !opts.Force {
 		return nil
@@ -123,6 +125,11 @@ type stagedApply func(ctx context.Context) (*fluxssa.ChangeSet, error)
 // refuses the delete itself, which covers an object that changes between the
 // check and the staged apply.
 //
+// Marked objects: an object that carries the annotation opmodel.dev/keep, live
+// or rendered, is never deleted and created again. Preflight refuses the apply
+// for it before the first write, and the resource manager's client refuses the
+// delete itself with a *MarkedKeptError.
+//
 // Returns an ApplyResult with counts, or an error on any apply failure. An
 // object counts by the first attempt that created or configured it.
 func Apply(
@@ -150,6 +157,7 @@ func Apply(
 	if opts.DeleteData {
 		ctx = allowClaimDeletion(ctx)
 	}
+	ctx = keepRenderedMarks(ctx, resources)
 
 	return applyWithDiscoveryRetry(ctx, func(ctx context.Context) (*fluxssa.ChangeSet, error) {
 		return rm.ApplyAllStaged(ctx, resources, fluxOpts)

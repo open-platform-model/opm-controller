@@ -407,6 +407,19 @@ var _ = Describe("An apply that would start a stateful app on an empty disk", fu
 		Entry("by the delete, with both labels taken", true, labels.ModuleInstanceName, labels.ModuleInstanceUUID),
 	)
 
+	It("refuses to go back from a claim that somebody set by hand on the StatefulSet", func() {
+		install(app.catalog4("data"))
+		app.makeClaim("by-hand", "data")
+		set := &appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: app.set(), Namespace: app.ns}}
+		Expect(k8sClient.Patch(ctx, set, client.RawPatch(types.JSONPatchType, []byte(
+			`[{"op":"replace","path":"/spec/template/spec/volumes/0/persistentVolumeClaim/claimName","value":"by-hand"}]`)),
+			client.FieldOwner(kubectlEdit))).To(Succeed())
+		next := app.catalog4("data")
+		next.Resources[len(next.Resources)-1] = app.statefulSet("db:2", nil, []string{"data"})
+
+		refuses(next, "by-hand", app.oldClaim("data"))
+	})
+
 	It("names only the volumes that were not moved", func() {
 		install(app.catalog4("data", "wal"))
 		app.move("data")
