@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.0](https://github.com/open-platform-model/opm-controller/compare/v1.7.0...v1.8.0) (2027-01-01)
+
+
+### Features
+
+* **reconcile:** suspend the apps of a namespace and decide about their deletion by annotations (v1) ([#538](https://github.com/open-platform-model/opm-controller/issues/538)) ([8b8a147](https://github.com/open-platform-model/opm-controller/commit/8b8a1471b1dbbbaec81e90f0c9f950c2b7a86476))
+
 ## [1.7.0](https://github.com/open-platform-model/opm-controller/compare/v1.6.1...v1.7.0) (2027-01-01)
 
 
