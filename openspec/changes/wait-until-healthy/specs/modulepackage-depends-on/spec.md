@@ -1,0 +1,70 @@
+## MODIFIED Requirements
+
+### Requirement: DependsOn ordering
+The ModulePackage reconciler MUST check `spec.dependsOn` before any other work. If a package that is referenced with `waitFor: Ready`, or without `waitFor`, is not `Ready=True`, the reconciler MUST requeue without proceeding. What `waitFor: Healthy` does stands in its own requirements.
+
+#### Scenario: All dependencies ready
+- **WHEN** a ModulePackage has `spec.dependsOn` listing other ModulePackages without `waitFor`, and all of them have `Ready=True`
+- **THEN** the reconciler proceeds with normal reconciliation, whether they are healthy or not
+
+#### Scenario: Dependency not ready
+- **WHEN** a ModulePackage has `spec.dependsOn` listing one without `waitFor` that does not have `Ready=True`
+- **THEN** the reconciler sets `Ready=False` with reason `DependenciesNotReady`, emits an event naming the blocking dependency, and requeues with interval
+
+#### Scenario: Dependency not found
+- **WHEN** a ModulePackage has `spec.dependsOn` referencing one without `waitFor` that does not exist
+- **THEN** the reconciler sets `Ready=False` with reason `DependenciesNotReady` and requeues with interval
+
+#### Scenario: No dependencies
+- **WHEN** a ModulePackage has no `spec.dependsOn` entries (empty or nil)
+- **THEN** the reconciler proceeds with normal reconciliation without dependency checks
+
+### Requirement: A ready dependency wakes its dependents
+When a ModulePackage turns `Ready=True`, or turns healthy as `waitFor: Healthy` asks it, the controller MUST reconcile the ModulePackages of its namespace that list it in `spec.dependsOn`, without waiting for their interval.
+
+#### Scenario: The dependency turns Ready
+- **WHEN** a ModulePackage waits with `DependenciesNotReady` and its dependency turns `Ready=True`
+- **THEN** the waiting ModulePackage is reconciled at once
+
+#### Scenario: The dependency turns healthy
+- **WHEN** a ModulePackage waits with `DependencyNotHealthy` and its dependency turns `Healthy=True`
+- **THEN** the waiting ModulePackage is reconciled at once
+
+## ADDED Requirements
+
+### Requirement: A dependency says what is waited for
+An entry of `spec.dependsOn` SHALL take an optional `waitFor` with the values `Ready` and `Healthy`. Without it the entry means `Ready`. An entry with `Healthy` is met when the referenced package has `Ready=True` and `Healthy=True` and the controller has observed its present generation. One package MAY wait for several others in different ways.
+
+#### Scenario: Another value
+- **WHEN** `waitFor` is set to `Running`
+- **THEN** the API server refuses the ModulePackage
+
+#### Scenario: Ready and not healthy
+- **WHEN** the referenced package is `Ready=True` and `Healthy=False`
+- **THEN** an entry with `waitFor: Healthy` is not met, and one without `waitFor` is
+
+### Requirement: A package is installed when the other one is healthy
+While an entry with `waitFor: Healthy` is not met, a ModulePackage that was never applied MUST NOT be rendered or applied. It SHALL have `Reconciling=True` and `Ready=Unknown`, both with the reason `DependencyNotHealthy` and a message that names the package it waits for.
+
+#### Scenario: The first install
+- **GIVEN** a shop that depends on a database with `waitFor: Healthy`
+- **WHEN** the database is `Ready=True` and not healthy
+- **THEN** no object of the shop exists, and its conditions name the database
+- **AND** the shop is installed without any further action when the database is healthy
+
+### Requirement: Only a new version waits
+While an entry with `waitFor: Healthy` is not met, a ModulePackage that was applied SHALL go on being reconciled as long as its source and its render give what was applied. When they give something else, that version MUST NOT be applied: `Reconciling` SHALL be `True` with the reason `DependencyNotHealthy` and name the package it waits for, and `Ready` SHALL keep its value. The version SHALL be applied when the entry is met.
+
+#### Scenario: A crash later
+- **GIVEN** an installed shop that depends on a database with `waitFor: Healthy`
+- **WHEN** the database turns not healthy and nothing of the shop changed
+- **THEN** the shop stays `Ready=True` without `Reconciling`
+
+#### Scenario: A new version during the crash
+- **WHEN** the source of the shop then serves a new artifact
+- **THEN** the objects of the shop stay as they are, `Ready` stays `True`, and `Reconciling` is `True` with `DependencyNotHealthy`
+- **AND** the new version is applied when the database is healthy again, and `Reconciling` is gone
+
+#### Scenario: The new version is taken back
+- **WHEN** the source serves the applied artifact again before the database is healthy
+- **THEN** `Reconciling` is gone
