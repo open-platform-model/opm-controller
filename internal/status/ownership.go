@@ -34,6 +34,10 @@ const (
 	// removed from a Secret before an apply.
 	SecretKeysRemovedReason = "SecretKeysRemoved"
 
+	// FieldsTakenBackReason: the reason of the event that names the list
+	// entries an apply took over from another program.
+	FieldsTakenBackReason = "FieldsTakenBack"
+
 	// TaskReplacedReason: the reason of the event that names a finished Job
 	// that was deleted to run the changed task.
 	TaskReplacedReason = "TaskReplaced"

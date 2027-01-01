@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -27,7 +28,8 @@ import (
 
 // What a server-side apply cannot do on its own, and what has to be known
 // before it writes anything. Preflight reads every object of an apply list and
-// asks the API server for it as a dry run; Plan.Run then removes the
+// asks the API server for it as a dry run; Plan.TakeBack takes over the list
+// entries that make the API server refuse one; Plan.Run then removes the
 // Secret keys, keeps the replica counts and replaces the finished Jobs that the
 // apply itself could not, and applies.
 
@@ -80,10 +82,23 @@ type Plan struct {
 
 	// InvalidMarks names the judged objects whose keep mark has a value that
 	// is not allowed after the apply, a Job that is left as it is included.
+	// TakeBack adds the objects that it takes something over on.
 	InvalidMarks []InvalidMark
 
 	// live are the objects that exist, by position in Apply.
 	live []*unstructured.Unstructured
+
+	// open are the takeovers that have to happen before the apply, by
+	// position in Apply. TakeBack makes them.
+	open []*fieldowner.Takeover
+
+	// heldBy ends the error of an object whose apply another program's entry
+	// can still refuse, by position in Apply.
+	heldBy []string
+
+	// judge asks the API server about one object again. It counts every
+	// refusal, also one that Force would answer.
+	judge func(ctx context.Context, reader client.Reader, c client.Client, obj *unstructured.Unstructured) preflight
 
 	// inTurns says that some object got a server error that was accepted
 	// because the render brings a webhook: Run then handles one object after
@@ -148,6 +163,15 @@ type preflight struct {
 	err     error
 	// annotations are those the object has after the apply.
 	annotations map[string]string
+
+	// open is the takeover after which the API server accepts the object; err
+	// is its refusal until then.
+	open *fieldowner.Takeover
+	// denied says that a 403 was let pass, with the answer in err.
+	denied bool
+	// heldBy names what another program holds in the way of an object that was
+	// let pass, to end the error of its apply.
+	heldBy string
 }
 
 // Preflight judges every object of in.Resources before the first write. reader
@@ -161,6 +185,14 @@ type preflight struct {
 // same apply defines, an object in a namespace the same apply creates, a
 // webhook without dry-run support, a refusal for missing rights when the apply
 // itself holds RBAC objects, and any error that is no refusal.
+//
+// A refusal for a list entry that kubectl or the CLI holds, and that the render
+// does not have, refuses nothing by itself: the object is left open in the
+// plan, for Plan.TakeBack. That comes before Force is considered. When another
+// object is refused, the open objects count as refused, so that nothing is
+// taken over for an apply that stops. Beside an open object, only a missing
+// right is let pass of what the API server said no to. A refusal for an entry
+// of another program names that program.
 //
 // A dry run without an answer refuses the apply too (*UnansweredError), with
 // one exception: a render that holds a webhook configuration, an APIService
@@ -191,11 +223,26 @@ func Preflight(ctx context.Context, reader client.Reader, c client.Client, in Pr
 		<-done
 	}
 
-	plan := &Plan{}
+	opens := slices.ContainsFunc(results, func(r preflight) bool { return r.open != nil })
+	if opens {
+		for i := range results {
+			results[i].refuseWhatPassed(in.Resources[i])
+		}
+	}
+	stops := slices.ContainsFunc(results, func(r preflight) bool { return r.message != "" })
+
+	plan := &Plan{judge: func(ctx context.Context, reader client.Reader, c client.Client, obj *unstructured.Unstructured) preflight {
+		again := in
+		again.Force = false
+		return judgeBeforeApply(ctx, reader, c, again, around, obj)
+	}}
 	refused := &RefusedError{}
 	unanswered := &UnansweredError{}
 	for i, r := range results {
 		switch {
+		case r.open != nil && stops:
+			refused.Messages = append(refused.Messages, describeObject(in.Resources[i])+": "+r.err.Error())
+			refused.errs = append(refused.errs, r.err)
 		case r.unanswered != "":
 			unanswered.Messages = append(unanswered.Messages, r.unanswered)
 			unanswered.errs = append(unanswered.errs, r.err)
@@ -205,10 +252,16 @@ func Preflight(ctx context.Context, reader client.Reader, c client.Client, in Pr
 		case r.leave:
 			plan.InvalidMarks = append(plan.InvalidMarks, invalidMarks(objectOf(in.Resources[i]), r.annotations)...)
 		default:
-			plan.InvalidMarks = append(plan.InvalidMarks, invalidMarks(objectOf(in.Resources[i]), r.annotations)...)
+			if r.open == nil {
+				// TakeBack names the mark of an open object, from the dry run
+				// that the API server then answers.
+				plan.InvalidMarks = append(plan.InvalidMarks, invalidMarks(objectOf(in.Resources[i]), r.annotations)...)
+			}
 			plan.inTurns = plan.inTurns || r.accepted
 			plan.Apply = append(plan.Apply, r.send)
 			plan.live = append(plan.live, r.live)
+			plan.open = append(plan.open, r.open)
+			plan.heldBy = append(plan.heldBy, r.heldBy)
 			if r.replace {
 				plan.Replace = append(plan.Replace, r.live)
 			}
@@ -244,6 +297,29 @@ func surroundingsOf(resources []*unstructured.Unstructured) surroundings {
 	return s
 }
 
+// refuseWhatPassed turns an object that was let pass, although the API server
+// said no to it, into a refused one. It is for an apply that would take
+// something over: that one must not begin with a refusal known to come. Only a
+// missing right stays let pass, because the apply itself may grant it.
+func (r *preflight) refuseWhatPassed(obj *unstructured.Unstructured) {
+	if r.heldBy == "" && (!r.denied || missingRight(r.err)) {
+		return
+	}
+	r.message = describeObject(obj) + ": " + r.err.Error() + r.heldBy
+}
+
+// missingRight reports whether err, a 403, says that the identity lacks a
+// right. A policy, a webhook and a quota answer with the same status, and only
+// the text tells them apart.
+func missingRight(err error) bool {
+	return missingRightText.MatchString(err.Error())
+}
+
+// missingRightText matches the refusal of the authorizer and that of a role
+// which grants more than the identity holds.
+var missingRightText = regexp.MustCompile(
+	`(?i)user "[^"]*" (cannot \S+ resource "|\(groups=.*\) is attempting to grant RBAC permissions not currently held)`)
+
 func judgeBeforeApply(
 	ctx context.Context,
 	reader client.Reader,
@@ -273,26 +349,37 @@ func judgeBeforeApply(
 	result.send = obj
 	result.annotations = expectedAnnotations(result.live, obj)
 	applied, err := dryRun(ctx, c, obj)
-	switch {
-	case err == nil:
+	if err == nil {
 		result.annotations = applied.GetAnnotations()
 		return result
+	}
+	move, heldBy := answerRefusal(result.live, obj, err)
+	if move != nil {
+		result.open, result.err = move, err
+		return result
+	}
+	switch {
 	case exempt(err, around, obj):
+		if apierrors.IsForbidden(err) {
+			result.denied, result.err = true, err
+		}
 		return result
 	case around.webhook && serverError(err):
-		result.accepted = true
+		result.accepted, result.heldBy, result.err = true, heldByNote(heldBy), err
 		return result
+	case len(heldBy) > 0 && !apierrors.IsInvalid(err):
+		// A verdict, whatever the class of the status says.
 	case !refuses(err):
 		return noVerdict(obj, err)
 	case result.live != nil && isJob(obj) && isImmutableField(err):
 		return judgeChangedJob(ctx, c, in, around, obj, result.live, err)
 	case result.live != nil && !isJob(obj) && in.Force && ssaerrors.IsImmutableError(err):
 		if kept := markedKept(objectOf(obj), err, result.live.GetAnnotations(), obj.GetAnnotations()); kept != nil {
-			result.message, result.err = kept.Error(), kept
+			result.message, result.err = kept.Error()+heldByNote(heldBy), kept
 		}
 		return result
 	}
-	result.message = describeObject(obj) + ": " + err.Error()
+	result.message = describeObject(obj) + ": " + err.Error() + heldByNote(heldBy)
 	result.err = err
 	return result
 }
@@ -336,7 +423,12 @@ func judgeNewJob(
 	result := preflight{live: live, send: obj, replace: true, annotations: obj.GetAnnotations()}
 	_, err := dryRun(ctx, c, probe)
 	switch {
-	case err == nil || exempt(err, around, obj):
+	case err == nil:
+		return result
+	case exempt(err, around, obj):
+		if apierrors.IsForbidden(err) {
+			result.denied, result.err = true, err
+		}
 		return result
 	case around.webhook && serverError(err):
 		result.accepted = true
@@ -535,6 +627,9 @@ func (p *Plan) Run(
 	opts ApplyOptions,
 ) (Executed, *ApplyResult, error) {
 	var done Executed
+	if len(p.Settled()) < len(p.Apply) {
+		return done, nil, errStillTaken
+	}
 	if !p.inTurns {
 		for i := range p.Apply {
 			if err := p.prepare(ctx, reader, c, i, &done); err != nil {
@@ -551,13 +646,14 @@ func (p *Plan) Run(
 	total := &ApplyResult{}
 	var failed []error
 	for _, obj := range order {
-		if err := p.prepare(ctx, reader, c, slices.Index(p.Apply, obj), &done); err != nil {
+		i := slices.Index(p.Apply, obj)
+		if err := p.prepare(ctx, reader, c, i, &done); err != nil {
 			failed = append(failed, err)
 			continue
 		}
 		result, err := Apply(ctx, rm, []*unstructured.Unstructured{obj}, opts)
 		if err != nil {
-			failed = append(failed, err)
+			failed = append(failed, fmt.Errorf("%w%s", err, p.heldBy[i]))
 			continue
 		}
 		total.Created += result.Created
