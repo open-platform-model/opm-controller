@@ -40,6 +40,8 @@ type ChangedField struct {
 	// Manager is the program that changed it, empty when Kubernetes records
 	// nobody.
 	Manager string
+	// Added says that the render does not set the field.
+	Added bool
 }
 
 // String names the resource as `Kind namespace/name`, without the namespace
@@ -156,6 +158,15 @@ func DetectDrift(
 
 	result.Drifted = len(result.Resources) > 0
 	return result, nil
+}
+
+// DetectEdits is DetectDrift that also finds what kubectl added.
+func DetectEdits(
+	ctx context.Context,
+	rm *fluxssa.ResourceManager,
+	resources []*unstructured.Unstructured,
+) (*DriftResult, error) {
+	return DetectDrift(ctx, rm, resources)
 }
 
 func driftedResource(obj *unstructured.Unstructured, fields []ChangedField) DriftedResource {
