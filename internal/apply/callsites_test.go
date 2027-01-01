@@ -311,6 +311,9 @@ func TestWriteCallSitesAreClosed(t *testing.T) {
 		// The dry run before the first write, and the two writes an apply
 		// cannot do: removing Secret keys and keeping a replica count.
 		"internal/apply/transitions.go": 3,
+		// The takeover of a list entry in the way: it changes who owns the
+		// entry and no value, behind the apply verdict.
+		"internal/apply/takeback.go": 1,
 		// Status and finalizer patches of the controller's own kinds.
 		"internal/reconcile/moduleinstance.go":                      10,
 		"internal/reconcile/modulepackage.go":                       5,

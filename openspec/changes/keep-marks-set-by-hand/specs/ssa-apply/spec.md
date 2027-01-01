@@ -23,6 +23,11 @@ When the render sets `opmodel.dev/keep` to `false` and the library says that the
 - **WHEN** a changed render is applied
 - **THEN** the annotation is still `ture`, and an `InvalidMark` event names it
 
+#### Scenario: A mark and a takeover in the same apply
+- **GIVEN** a Deployment whose port was changed with `kubectl`, and a module that writes `false`
+- **WHEN** a user sets `true` before the apply, or between its check and its takeover of the port
+- **THEN** the Deployment has the port of the render, and the annotation is still `true`
+
 #### Scenario: A forced recreate
 - **GIVEN** an instance with `spec.rollout.forceConflicts: true`, a module that writes `false` and a user who set `true` by hand
 - **WHEN** the API server refuses the update of the object as immutable

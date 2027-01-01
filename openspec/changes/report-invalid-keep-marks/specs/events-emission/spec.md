@@ -36,6 +36,11 @@ At an apply the controller MUST judge the value that the object has afterwards, 
 - **WHEN** the new render is applied
 - **THEN** no `InvalidMark` event is emitted
 
+#### Scenario: The apply takes a list entry over
+- **GIVEN** an object with the value `ture` set by hand and a port changed with `kubectl`
+- **WHEN** the render is applied
+- **THEN** one `InvalidMark` event names the object, beside the `FieldsTakenBack` event
+
 #### Scenario: The render brings the wrong value
 - **GIVEN** a render that sets the value `ture` on an object that does not exist yet
 - **WHEN** the render is applied
