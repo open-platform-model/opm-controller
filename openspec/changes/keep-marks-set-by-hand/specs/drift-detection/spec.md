@@ -19,7 +19,7 @@ Drift detection MUST compare an object with what an apply would send. An `opmode
 - **THEN** `Drifted` is `True`
 
 #### Scenario: Another change of the same object
-- **GIVEN** that ConfigMap with a changed key in its data too
+- **GIVEN** a ConfigMap that a user marked `true` by hand over the `false` of the module, with a changed key in its data too
 - **WHEN** a reconcile without a change runs
 - **THEN** `Drifted` is `True` and names the ConfigMap
 
