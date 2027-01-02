@@ -1,7 +1,6 @@
 package livewatch
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -9,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -407,7 +407,7 @@ func onlyMark(obj any) (any, error) {
 		} else if f.FieldsV1 != nil {
 			// The metadata does not hold the status, but the names of its fields.
 			// Kubernetes sets this one only when a Job succeeded.
-			done = done || bytes.Contains(f.FieldsV1.Raw, []byte(`"f:completionTime"`))
+			done = done || strings.Contains(f.FieldsV1.GetRawString(), `"f:completionTime"`)
 		}
 	}
 	fields := fnv.New64a()
