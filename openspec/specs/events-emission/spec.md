@@ -8,13 +8,17 @@ render's advisory findings are surfaced as events.
 ## Requirements
 
 ### Requirement: Events emitted on successful apply
-The controller MUST emit a `Normal` event when apply succeeds.
+The controller MUST emit a `Normal` event when apply succeeds. The note SHALL also name each object with the fields that `opmodel.dev/unmanaged-fields` names and whose value is not the one of the render.
 
 #### Scenario: Apply success event
 - **GIVEN** a ModuleRelease whose reconcile reaches Phase 5 and applies resources
 - **WHEN** apply completes successfully
 - **THEN** a `Normal` event with reason `Applied` is emitted
 - **AND** the event message includes the count of created/updated/unchanged resources
+
+#### Scenario: A field was left alone
+- **WHEN** a new version is applied over a Deployment that names `.spec.replicas` and has another count
+- **THEN** the note names the Deployment and `.spec.replicas`, and no value
 
 ### Requirement: Events emitted on apply failure
 The controller MUST emit a `Warning` event when apply fails.
@@ -536,3 +540,42 @@ When the value of `opmodel.dev/prune` on the namespace of a ModuleInstance or a 
 #### Scenario: Reconciled again
 - **WHEN** the object is reconciled again with the same wrong value
 - **THEN** no further event is emitted
+
+### Requirement: An event names what was put back
+For each object that the controller puts back, it SHALL emit one Normal event with the reason `DriftUndone` on the ModuleInstance, related to that object. The note SHALL name the object, each field in the form in which Kubernetes prints it in a conflict, and the program that changed it where Kubernetes records one. The note MUST NOT contain a value, because it can be a password. When nothing was put back, no such event is emitted.
+
+#### Scenario: The event of a scaled Deployment
+- **WHEN** a Deployment `shop` in the namespace `shop` that was scaled with `kubectl` is put back
+- **THEN** the note names `Deployment shop/shop`, `.spec.replicas` and `kubectl`
+
+#### Scenario: A Secret was edited
+- **WHEN** the value of a key of a Secret is put back
+- **THEN** the note names the key and holds neither the value of the edit nor the one of the module
+
+#### Scenario: Two edits one after the other give two events
+- **WHEN** one field of an object is put back, and another field of the same object a moment later
+- **THEN** both fields are found in events
+
+### Requirement: A line that names no field gives a warning
+The controller SHALL emit a `Warning` event `UnmanagedFieldNotFound` that names the object and each line of its `opmodel.dev/unmanaged-fields` that names no field: when it applied the object, when it looked at it after a render (also of a ModulePackage that is not compared), and with `Report` or `Undo` when an edit brought such a line. The reconcile SHALL go on as if the line were not there. A periodic comparison without a render emits none.
+
+#### Scenario: Two objects in one look
+- **WHEN** two objects of the app each hold such a line
+- **THEN** one event names both
+
+#### Scenario: A position in place of a name
+- **WHEN** the annotation holds `.spec.template.spec.containers[0].image` and a new version is applied
+- **THEN** there is a `Warning` event `UnmanagedFieldNotFound` that names the Deployment and the line
+- **AND** the instance is `Ready` and the image is the one of the new version
+
+### Requirement: An annotation of a component warns only when no object has the field
+A module sets the annotation on a component, and each object of the component gets it. A line that the render sets SHALL give no warning when it names a field of another object of the same component whose render has the line too.
+
+#### Scenario: The replicas of a component with a Service
+- **GIVEN** a component with a Deployment and a Service, whose annotation names `.spec.replicas`
+- **WHEN** it is applied
+- **THEN** no `UnmanagedFieldNotFound` names the Service
+
+#### Scenario: A typing error in the module
+- **WHEN** the annotation of the component names `.spec.replica`
+- **THEN** the warning names the objects that carry it

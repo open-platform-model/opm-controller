@@ -21,10 +21,11 @@ The controller MUST perform SSA dry-run in Phase 4 to detect whether live cluste
 - **AND** the condition message indicates the number of drifted resources
 
 ### Requirement: Drift detection is informational only
-Drift detection MUST NOT trigger automatic correction in v1alpha1. Creating a rendered object that does not exist ("A missing object is restored") is not a correction of drift: it never applies an object that exists. One label difference is corrected: a managed-by label that names another OPM runtime on the instance's own object (`module-instance-ownership`). Every other difference of that label is drift.
+Drift detection MUST NOT trigger a correction unless `spec.rollout.driftCorrection` is `Undo` (`drift-correction`). Creating a rendered object that does not exist ("A missing object is restored") is not a correction of drift: it never applies an object that exists. One label difference is corrected with every setting: a managed-by label that names another OPM runtime on the instance's own object (`module-instance-ownership`). Every other difference of that label is drift.
 
 #### Scenario: Drifted resources are not re-applied
 - **GIVEN** a ModuleRelease with detected drift and unchanged digests (no-op)
+- **AND** `spec.rollout.driftCorrection` is absent or `None`
 - **AND** no restorable rendered object is missing from the cluster
 - **AND** no object of the inventory needs an update of its managed-by label
 - **WHEN** the controller completes Phase 4
@@ -34,12 +35,13 @@ Drift detection MUST NOT trigger automatic correction in v1alpha1. Creating a re
 
 #### Scenario: A restore leaves drifted resources alone
 - **GIVEN** a ModuleInstance with detected drift, unchanged digests and one rendered object missing
+- **AND** `spec.rollout.driftCorrection` is absent or `None`
 - **WHEN** the controller completes Phase 5 (Apply)
 - **THEN** only the missing object was applied
 - **AND** `Drifted=True` condition remains set
 
 ### Requirement: Drift condition cleared after apply
-When apply runs (due to source, config or render changes, or to update the managed-by label), the controller SHALL clear the `Drifted` condition, since the apply resolves the drift.
+When apply runs (due to source, config or render changes, or to update the managed-by label), the controller SHALL clear the `Drifted` condition, since the apply resolves the drift. With `spec.rollout.driftCorrection: Report` or `Undo` on a ModuleInstance it SHALL set the condition to `False` instead (`drift-correction`).
 
 #### Scenario: Apply clears drift condition
 - **GIVEN** a ModuleRelease with `Drifted=True` and new source changes triggering apply
@@ -164,6 +166,7 @@ Drift detection MUST run on every reconcile that renders, even when digest compa
 
 #### Scenario: Drift detected during no-op
 - **GIVEN** a ModuleRelease where source, config, and render digests are unchanged
+- **AND** `spec.rollout.driftCorrection` is absent or `None`
 - **AND** a resource has been manually modified on the cluster
 - **AND** the reconcile renders (an input changed or the drift render interval passed)
 - **WHEN** the controller reconciles
@@ -171,11 +174,11 @@ Drift detection MUST run on every reconcile that renders, even when digest compa
 - **AND** apply is still skipped (no source/config/render changes)
 
 ### Requirement: A reconcile that skips its render runs no drift detection and drift runs at most once per interval
-A reconcile that skips its render because its inputs are unchanged (`render-input-key`) has no rendered objects to compare and MUST NOT run drift detection; it leaves the `Drifted` condition and the drift counter as they were.
-The drift render interval (`--drift-render-interval`) bounds how long such skips last, so drift detection runs at most once per interval for an object whose inputs do not change, on the first reconcile after the interval.
+A reconcile that skips its render (`render-input-key`) MUST NOT run drift detection, and leaves the `Drifted` condition and the drift counter as they were, except for a ModuleInstance with `spec.rollout.driftCorrection: Report` or `Undo` (`drift-correction`).
+The drift render interval (`--drift-render-interval`) bounds how long such skips last, so drift detection runs at most once per interval while the inputs do not change, on the first reconcile after it.
 
 #### Scenario: A skipped render runs no drift detection
-- **GIVEN** a Ready ModuleInstance whose inputs are unchanged and whose last confirming render is younger than the drift render interval
+- **GIVEN** a Ready ModuleInstance without `Report` or `Undo` whose inputs are unchanged and whose last confirming render is younger than the drift render interval
 - **AND** a resource has been manually modified on the cluster
 - **WHEN** the controller reconciles
 - **THEN** no dry-run is sent and the `Drifted` condition is unchanged
@@ -293,14 +296,18 @@ When the effective ServiceAccount cannot be impersonated (it does not exist, or 
 - **AND** `status.failureCounters.drift` is incremented and `Ready` is `False` with reason `ImpersonationFailed`
 
 ### Requirement: A refused or unidentified drift check counts as failed and restores nothing
-As in requirements "A Forbidden read or dry-run sets Drifted to Unknown" and "A ServiceAccount that cannot be impersonated sets Drifted to Unknown": Both cases SHALL count as a failed drift detection, SHALL leave the missing set unknown so that nothing is restored, and SHALL NOT change `Ready` or the outcome of a reconcile with unchanged digests, except for a ServiceAccount that does not exist.
+As in requirements "A Forbidden read or dry-run sets Drifted to Unknown" and "A ServiceAccount that cannot be impersonated sets Drifted to Unknown": Both cases SHALL count as a failed drift detection, SHALL leave the missing set unknown so that nothing is restored, and SHALL NOT change `Ready` or the outcome of a reconcile with unchanged digests, except for a ServiceAccount that does not exist and for an app that was not taken over (`module-instance-ownership`).
 
 #### Scenario: A refused drift check restores nothing
-- **WHEN** the dry-run or the read is refused as `Forbidden`
+- **WHEN** the dry-run or the read is refused as `Forbidden` on an app that the controller runs
 - **THEN** the missing set is unknown, nothing is restored, and the `Ready` condition and the outcome of a reconcile with unchanged digests do not change
+#### Scenario: One read per object
+- **GIVEN** a ModuleInstance with ten rendered objects and unchanged digests
+- **WHEN** a reconcile renders
+- **THEN** the controller sends one GET of its own per object before the dry-run, as before this requirement
 
 ### Requirement: A later drift detection replaces the condition and a successful apply removes it
-As in requirements "A Forbidden read or dry-run sets Drifted to Unknown" and "A ServiceAccount that cannot be impersonated sets Drifted to Unknown": A later drift detection that succeeds SHALL replace the condition with its verdict, and a successful apply of the rendered set SHALL remove it.
+As in requirements "A Forbidden read or dry-run sets Drifted to Unknown" and "A ServiceAccount that cannot be impersonated sets Drifted to Unknown": A later drift detection that succeeds SHALL replace the condition with its verdict, and a successful apply of the rendered set SHALL remove it, or set it to `False` ("Drift condition cleared after apply").
 
 #### Scenario: The refusal ends
 
@@ -415,3 +422,69 @@ Drift detection MUST compare an object with what an apply would send. An `opmode
 - **GIVEN** a ConfigMap that a user marked `true` by hand over the `false` of the module, with a changed key in its data too
 - **WHEN** a reconcile without a change runs
 - **THEN** `Drifted` is `True` and names the ConfigMap
+
+### Requirement: The drift message names field and program
+The message of `Drifted=True` SHALL name, beside each object, the fields whose value differs from the render, in the form in which Kubernetes prints a field in a conflict, and for each the program that changed it where Kubernetes records one. It MUST NOT contain a value. An object whose differing field cannot be told SHALL be named alone.
+
+#### Scenario: A scaled Deployment
+- **GIVEN** a ModuleInstance whose Deployment was scaled with `kubectl scale`
+- **WHEN** drift detection runs
+- **THEN** the message names the Deployment, `.spec.replicas` and `kubectl`
+
+#### Scenario: An image in a container
+- **WHEN** the image of the container `web` was changed with `kubectl edit`
+- **THEN** the message names `.spec.template.spec.containers[name="web"].image` and `kubectl-edit`
+
+#### Scenario: A Secret
+- **WHEN** the value of a key of a Secret was changed
+- **THEN** the message names the key and no value
+
+### Requirement: A claim that was made larger is no drift
+When the live size request of a PersistentVolumeClaim is larger than the rendered one, the comparison SHALL take the live one as rendered, with every setting of `driftCorrection`. The controller MUST NOT ask for a smaller size when it puts other values of the claim back. With `Undo`, what was added to a claim by hand is neither removed nor reported.
+
+#### Scenario: A claim grown by hand
+- **GIVEN** a claim with 1Gi in the render whose request was raised to 2Gi
+- **WHEN** drift detection runs
+- **THEN** it does not fail, and `Drifted` does not name the claim
+
+#### Scenario: A label of a grown claim
+- **GIVEN** the same claim on an instance with `Undo`
+- **WHEN** a label that the module sets is changed on it
+- **THEN** the label goes back and the request stays 2Gi
+
+### Requirement: One object that cannot be compared does not hide the others
+When the dry run of one object fails, drift detection SHALL go on with the other objects, and `Drifted` SHALL be `True` and name those that differ. The failure SHALL still count in `status.failureCounters.drift`. When no other object differs, the condition is as the failure leaves it ("Drift detection failure increments counter").
+
+#### Scenario: A refused object beside an edited one
+- **GIVEN** an instance without `Undo` with two ConfigMaps, where the API server refuses the dry run of the first
+- **WHEN** the second was edited and the instance renders
+- **THEN** `Drifted` is `True` and names the second
+- **AND** `status.failureCounters.drift` is incremented
+
+### Requirement: A field that an object names is no drift
+Drift detection SHALL compare an object with what an apply would leave it as, so a field that `opmodel.dev/unmanaged-fields` names MUST NOT make it drifted, with every setting of `driftCorrection`. The other fields SHALL be compared as before. It sends no more requests than before for an object without the annotation whose dry run the API server accepts.
+
+#### Scenario: Only the named field differs
+- **GIVEN** a ModuleInstance without `driftCorrection` whose Deployment was scaled and names `.spec.replicas`
+- **WHEN** drift detection runs
+- **THEN** `Drifted` is not `True`
+
+#### Scenario: Another field differs too
+- **WHEN** the image was changed as well
+- **THEN** `Drifted` names the image and not the replicas
+
+### Requirement: A package is compared only with the setting
+A ModulePackage SHALL have the condition `Drifted` only with `spec.rollout.driftCorrection: Report` or `Undo`, and the controller MUST NOT compare the objects of any other package. `Ready` of the package SHALL NOT change because something differs or could not be compared.
+
+#### Scenario: Without the setting
+- **WHEN** an object of a ModulePackage without the setting is edited and the package renders again
+- **THEN** there is no condition `Drifted`, and no dry run is sent for the comparison
+
+#### Scenario: The setting is taken off
+- **WHEN** the setting of a package is set to `None`
+- **THEN** its condition `Drifted` is gone
+
+#### Scenario: An account that may not write
+- **GIVEN** a package with `Undo` whose ServiceAccount lost the right to patch
+- **WHEN** it renders with unchanged digests
+- **THEN** `Drifted` is `Unknown` with `DriftCheckForbidden`, and `Ready` stays `True`
