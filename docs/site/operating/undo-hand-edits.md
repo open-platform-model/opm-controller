@@ -41,7 +41,7 @@ The controller can put back a value that somebody changed with `kubectl`, within
 
    For a changed port, name the whole list, `.spec.ports` in a Service. The number is a part of the name of an entry, so OPM would add the port of the module beside yours, and Kubernetes refuses that. The apply then fails and names the annotation. Name the whole list too where step 1 printed `[an entry]`.
 
-   OPM leaves these fields alone in every apply, also with a new version of the module. Above, a new version brings no new image any more. A program such as Kyverno can set the annotation too. When the module sets the annotation itself, only the lines of the module count, and lines added by hand do not: name the field in the module. It is gone when the object is deleted.
+   OPM leaves these fields alone in every apply, also with a new version of the module. Above, a new version brings no new image any more. A program such as Kyverno can set the annotation too. It is gone when the object is deleted. When the module sets the annotation itself, only the lines of the module count, and lines added by hand do not: name the field in the module.
 
 3. Turn it on.
 
