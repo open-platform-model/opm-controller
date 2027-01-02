@@ -75,6 +75,8 @@ The controller reports two things about an app. `Ready` says that the objects we
 
    After `JobFailed`, read the log of the Job, repair the cause, and apply a version that changes the Job.
 
+   A failed Job with `ttlSecondsAfterFinished` does not stay. Kubernetes removes it and its log after that time, and the app can then read `RolledOut` although the Job failed. So choose a time that is long enough for you to see the failure.
+
 ## Check that it worked
 
 `kubectl wait` prints `condition met` and ends with `0`. When the time is over, it ends with an error.
