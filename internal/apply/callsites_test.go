@@ -323,6 +323,7 @@ func TestWriteCallSitesAreClosed(t *testing.T) {
 		"internal/reconcile/moduleinstance.go":                      10,
 		"internal/reconcile/modulepackage.go":                       5,
 		"internal/reconcile/undo_apps.go":                           1,
+		"internal/reconcile/revisions.go":                           1,
 		"internal/controller/platform_controller.go":                1,
 		"internal/controller/transformerregistration_controller.go": 1,
 		// The status patch that reports a refused claim on its instance.

@@ -123,7 +123,8 @@ var _ = Describe("What DetectDrift says about a drifted object", func() {
 var _ = Describe("PutBack", func() {
 	anybody := func(string) bool { return true }
 	putBack := func(c client.Client, in apply.PreflightInput) error {
-		return apply.PutBack(ctx, apply.NewResourceManager(c, "opm-controller"), in)
+		_, err := apply.PutBack(ctx, apply.NewResourceManager(c, "opm-controller"), in)
+		return err
 	}
 	input := func(obj *unstructured.Unstructured, from func(string) bool) apply.PreflightInput {
 		return apply.PreflightInput{

@@ -151,6 +151,7 @@ func (p *ModuleInstanceParams) convertFn() func(*render.RenderResult) (*converte
 // patching.
 func commitNoOpStatus(
 	ctx context.Context,
+	params *ModuleInstanceParams,
 	patcher *patch.SerialPatcher,
 	mi *releasesv1alpha1.ModuleInstance,
 	phases phaseOutcomes,
@@ -169,6 +170,7 @@ func commitNoOpStatus(
 		mi.Status.LastAppliedModulePath = mi.Spec.Module.Path
 	}
 	recordInputs(&mi.Status.LastAppliedInputs, renderedInputs, metav1.Now())
+	rememberVersion(ctx, params, mi)
 	if patchErr := patcher.Patch(ctx, mi,
 		patch.WithOwnedConditions{
 			Conditions: []string{
@@ -395,7 +397,7 @@ func ReconcileModuleInstance(
 			return
 		}
 		if outcome == NoOp {
-			commitNoOpStatus(ctx, patcher, &mi, phases, renderedVersion,
+			commitNoOpStatus(ctx, params, patcher, &mi, phases, renderedVersion,
 				noOpInputs(params.DriftRenderInterval, renderedInputs), adopted,
 				sharedNote(ctx, params.Client, instanceRecord(&mi)), reconcileStart)
 			return
@@ -453,6 +455,7 @@ func ReconcileModuleInstance(
 		// Record reconcile metrics.
 		recordReconcileMetrics(mi.Name, mi.Namespace, outcome, time.Since(reconcileStart), reconciled, len(newEntries))
 
+		rememberVersion(ctx, params, &mi)
 		if patchErr := patcher.Patch(ctx, &mi,
 			patch.WithOwnedConditions{
 				Conditions: []string{

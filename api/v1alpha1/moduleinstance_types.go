@@ -119,6 +119,15 @@ type ModuleInstanceSpec struct {
 	// +optional
 	DataPolicy DataPolicy `json:"dataPolicy,omitempty"`
 
+	// RevisionHistoryLimit is how many versions of the instance
+	// status.revisions remembers, 10 when the field is absent. The newest one
+	// and the last one before it that was healthy stay also above the limit.
+	// With 0 none is remembered, and those that are there are removed.
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=50
+	// +optional
+	RevisionHistoryLimit *int32 `json:"revisionHistoryLimit,omitempty"`
+
 	// +optional
 	ServiceAccountName string `json:"serviceAccountName,omitempty"`
 
@@ -285,6 +294,18 @@ type ModuleInstanceStatus struct {
 	// +listType=atomic
 	// +optional
 	RequiredContracts []string `json:"requiredContracts,omitempty"`
+
+	// revisions are the versions of the instance that were applied, the newest
+	// last, so that an earlier one can be brought back with its values. A new
+	// entry comes when the module, its version or the values change. They hold
+	// the values of earlier versions in plain text, as spec.values holds those
+	// of today: who may read the ModuleInstance can read them.
+	//
+	// Written by the owner of the instance only. spec.revisionHistoryLimit says
+	// how many there are.
+	// +listType=atomic
+	// +optional
+	Revisions []Revision `json:"revisions,omitempty"`
 
 	// +optional
 	History []HistoryEntry `json:"history,omitempty"`
