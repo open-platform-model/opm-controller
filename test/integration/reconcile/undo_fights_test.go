@@ -94,6 +94,13 @@ func (r *rival) undos() []time.Time {
 
 func (r *rival) count() int { return len(r.undos()) }
 
+// expectCount waits until the rival saw n undos. It notes its own act only when
+// the API server has answered, and the controller can give in before that.
+func (r *rival) expectCount(n int) {
+	GinkgoHelper()
+	Eventually(r.count, undoWithin, undoPoll).Should(Equal(n))
+}
+
 // gapsOf returns the times between each two of at.
 func gapsOf(at []time.Time) []time.Duration {
 	var gaps []time.Duration
@@ -376,7 +383,7 @@ var _ = Describe("Undoing the same again (manager-driven)", func() {
 			program := rivalOfReplicas(name)
 
 			Expect(s.expectGivenUp()).To(Equal(gaveUp))
-			Expect(program.count()).To(Equal(3))
+			program.expectCount(3)
 			Eventually(s.givenUp, undoWithin, undoPoll).Should(HaveLen(1))
 			event := s.givenUp(Default)[0]
 			Expect(event.Type).To(Equal(corev1.EventTypeWarning))
@@ -420,7 +427,7 @@ var _ = Describe("Undoing the same again (manager-driven)", func() {
 			program := rivalOfKey(name)
 
 			Expect(s.expectGivenUp()).To(ContainSubstring("put back 20 times"))
-			Expect(program.count()).To(Equal(20))
+			program.expectCount(20)
 			Eventually(s.givenUp, undoWithin, undoPoll).Should(HaveExactElements(
 				HaveField("Note", ContainSubstring("20 tries"))))
 		})
@@ -433,6 +440,7 @@ var _ = Describe("Undoing the same again (manager-driven)", func() {
 			program := rivalOfService(name)
 
 			Expect(s.expectGivenUp()).To(ContainSubstring("Service " + namespace + "/" + name + " (deleted, put back 2 times)"))
+			program.expectCount(2)
 			Consistently(program.count, 3*time.Second, undoPoll).Should(Equal(2), "it was created again")
 			Eventually(s.givenUp, undoWithin, undoPoll).Should(HaveExactElements(HaveField("Note", And(
 				ContainSubstring("Service "+namespace+"/"+name), ContainSubstring("2 tries"), ContainSubstring("deleted")))))
@@ -448,7 +456,7 @@ var _ = Describe("Undoing the same again (manager-driven)", func() {
 			program := rivalOfKey(name)
 
 			s.expectGivenUp()
-			Expect(program.count()).To(Equal(2))
+			program.expectCount(2)
 		})
 
 		It("for an object that the API server refuses, and names the reason", func() {
