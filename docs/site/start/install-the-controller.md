@@ -261,7 +261,7 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
-### After controller 1.8.0
+### Controller 1.9.0
 
 **An app that the controller could never change is not `Ready` any more.** After you gave an app from the CLI to the controller with `spec.owner`, it was `Ready` even when its ServiceAccount, or a policy, did not allow any change. Now `Ready` is `False` with the reason `NotTakenOver`, which names what is refused. Before you upgrade, look for apps whose objects still carry the label of the CLI:
 
