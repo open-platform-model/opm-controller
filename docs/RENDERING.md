@@ -495,14 +495,13 @@ with reason `ApplyFailed` and the instance retries on the backoff. Until then
 `Missing`. Lower `--drift-render-interval` for a faster restore, and set
 `spec.suspend` to stop the controller from acting on an instance.
 
-Three cases restore nothing:
+A ModulePackage does the same. Two cases restore nothing:
 
-- A Job that sets `ttlSecondsAfterFinished` (the opm catalog's Job
-  transformer sets 100 seconds by default). The cluster deletes it after it
+- A Job that sets `ttlSecondsAfterFinished`. The cluster deletes it after it
   finished, and to create it again would run it again. See "A Job with a
-  TTL is finished when it is gone" below.
+  TTL is finished when it is gone" below. In a ModulePackage also a Job that
+  `status.tasks` has no record of, because an earlier release applied it.
 - A reconcile whose dry-run failed: the missing set is unknown.
-- A ModulePackage. Its `NoOp` does not re-apply a missing object.
 
 With `--drift-render-interval=0` every reconcile renders, so an object that
 something else deletes again after each restore is applied on every health
