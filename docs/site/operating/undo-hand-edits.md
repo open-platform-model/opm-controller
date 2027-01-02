@@ -71,11 +71,19 @@ The controller can put back a value that somebody changed with `kubectl`, within
    | A volume of a Deployment that was moved to another claim | It goes back. The Pods start again with the claim of the module, and the other claim is kept |
    | An annotation that begins with `opmodel.dev/` and that the module does not set | It stays |
    | The [mark `opmodel.dev/keep`](/docs/operating/deletion-and-pruning/#mark-an-object-so-that-it-stays), set by hand | It stays, also when the module writes another value |
-   | A deleted object | It is created again. A finished Job is not run again. It does run again in two cases, when the app is not healthy for another reason and the Job sets no `ttlSecondsAfterFinished`: it is deleted while the controller is not running, or it is deleted soon after it finished and the ServiceAccount may not `list` and `watch` Jobs |
+   | A deleted object | It is created again. A finished Job is not run again, except in the [cases below](#a-task-that-must-never-run-twice) |
 
 6. Stop it in an emergency.
 
    Set `spec.suspend` to `true`. The controller then leaves the whole instance alone until you remove it. To stop it for all apps of a namespace, [suspend the namespace](/docs/operating/suspend-or-protect-a-namespace/). Edits that you make meanwhile go back afterwards.
+
+### A task that must never run twice
+
+Set `ttlSecondsAfterFinished` on the Job in the module. Kubernetes then removes the finished Job, and the controller does not create the same Job again, whoever deletes it. Without that setting, a finished Job that somebody deletes runs again:
+
+- with the next version of the app, also when the version changes nothing in the Job,
+- when it was deleted while the app was suspended or the controller was not running, and the app was not healthy for another reason,
+- when the controller did not see that it finished, and the app was not healthy for another reason. That happens when the ServiceAccount may not `list` and `watch` Jobs, or when the connection to the API server was cut in that moment, and the Job is deleted soon after it finished.
 
 ## Check that it worked
 
