@@ -57,7 +57,7 @@ func (t TakenBack) Short(limit int) string {
 func fieldList(fields []fieldowner.TakenField) string {
 	texts := make([]string, len(fields))
 	for i, f := range fields {
-		texts[i] = f.Field + " from " + f.Manager
+		texts[i] = fieldName(f.Field) + " from " + f.Manager
 	}
 	return strings.Join(texts, ", ")
 }
@@ -111,7 +111,7 @@ func heldByNote(heldBy []fieldowner.TakenField) string {
 	}
 	held := make([]string, len(heldBy))
 	for i, f := range heldBy {
-		held[i] = f.Manager + " holds " + f.Field
+		held[i] = f.Manager + " holds " + fieldName(f.Field)
 	}
 	return " (" + strings.Join(held, ", ") + ", which the module does not have)"
 }
@@ -188,7 +188,7 @@ func (p *Plan) takeBackOne(ctx context.Context, reader client.Reader, c client.C
 		case err == nil:
 			for _, f := range move.Fields {
 				logf.FromContext(ctx).Info("Took a list entry back", "kind", obj.GetKind(),
-					"namespace", obj.GetNamespace(), "name", obj.GetName(), "field", f.Field, "manager", f.Manager)
+					"namespace", obj.GetNamespace(), "name", obj.GetName(), "field", fieldName(f.Field), "manager", f.Manager)
 				if !slices.Contains(fields, f) {
 					fields = append(fields, f)
 				}

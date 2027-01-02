@@ -42,7 +42,7 @@ func (u Unmanaged) Left() string {
 	if len(u.Differs) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%s: leaves %s alone (%s)", describeObject(u.Object), firstOf(u.Differs), labels.AnnotationUnmanagedFields)
+	return fmt.Sprintf("%s: leaves %s alone (%s)", describeObject(u.Object), firstOf(shownNames(u.Differs)), labels.AnnotationUnmanagedFields)
 }
 
 // Unknown says which lines name no field. It is empty when there are none.
@@ -52,10 +52,18 @@ func (u Unmanaged) Unknown() string {
 	}
 	quoted := make([]string, len(u.NotFound))
 	for i, line := range u.NotFound {
-		quoted[i] = fmt.Sprintf("%q", line)
+		quoted[i] = fmt.Sprintf("%q", fieldName(line))
 	}
 	return fmt.Sprintf("%s: %s: no field %s that can be left alone",
 		describeObject(u.Object), labels.AnnotationUnmanagedFields, firstOf(quoted))
+}
+
+func shownNames(fields []string) []string {
+	names := make([]string, len(fields))
+	for i, f := range fields {
+		names[i] = fieldName(f)
+	}
+	return names
 }
 
 // firstOf lists the first maxNamedFields of fields, and the number of others.

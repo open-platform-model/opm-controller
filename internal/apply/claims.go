@@ -133,7 +133,7 @@ func RefusedFields(err error) []string {
 	var fields []string
 	seen := map[string]struct{}{}
 	for _, cause := range details.Causes {
-		field := strings.TrimSpace(cause.Field)
+		field := fieldName(strings.TrimSpace(cause.Field))
 		if field == "" {
 			continue
 		}
