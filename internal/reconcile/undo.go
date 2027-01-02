@@ -168,12 +168,15 @@ func (u *Undo) sawCompleted(name types.NamespacedName, jobs []livewatch.Object) 
 	}
 }
 
-// completed returns those of jobs that were seen completed.
+// completed returns those of jobs that were seen completed, by a judgement of
+// health or by the watch. The watch sees it at once, and health only looks now
+// and then.
 func (u *Undo) completed(name types.NamespacedName, jobs []*unstructured.Unstructured) []*unstructured.Unstructured {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return slices.DeleteFunc(jobs, func(job *unstructured.Unstructured) bool {
-		return !u.done[name][livewatch.ObjectOf(job)]
+		id := livewatch.ObjectOf(job)
+		return !u.done[name][id] && !u.watcher.Completed(name, id)
 	})
 }
 

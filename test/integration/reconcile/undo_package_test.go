@@ -122,6 +122,18 @@ var _ = Describe("Hand edits of a ModulePackage (manager-driven)", func() {
 			Consistently(left, undoNever, undoPoll).Should(Succeed())
 		})
 
+		It("does not run a Job again that is deleted as soon as it finished, in an app that does not work", func() {
+			const name = "pkg-undo-job-at-once"
+			s := undoPackage(name, undo, always(migration(name), threePods(name)), jobOf(name), deploymentOf(name))
+
+			completed(name)
+			deleteNow(jobOf(name))
+
+			Consistently(func() bool { return jobExists(name) }, undoNever, undoPoll).Should(BeFalse())
+			s.reconcileNow("compare")
+			Consistently(func() bool { return jobExists(name) }, undoNever, undoPoll).Should(BeFalse())
+		})
+
 		It("leaves a named field alone, takes the label beside it away, and is in sync", func() {
 			const name = "pkg-undo-named"
 			s := undoPackage(name, undo, always(shopAt(name, "nginx:1", 3, replicasField)), deploymentOf(name))

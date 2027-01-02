@@ -1,6 +1,7 @@
 package livewatch
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -80,6 +81,9 @@ type app struct {
 	// hushed are the objects whose edits are remembered and wake nobody, except
 	// one of the named fields.
 	hushed map[Object]struct{}
+	// completed are the Jobs that had completed when they were last seen, also
+	// those that are gone since.
+	completed map[Object]bool
 	// news says that a watch was refused or opened again since Unwatched, and
 	// reopened that one was opened since Reopened.
 	news, reopened bool
@@ -174,7 +178,7 @@ func (w *Watcher) open(ctx context.Context, name App, as Identity, objects []*un
 			return nil, err
 		}
 		a.stop()
-		a = &app{identity: as, client: c, watches: map[place]*openWatch{}, edited: map[Object]bool{}, quiet: true}
+		a = &app{identity: as, client: c, watches: map[place]*openWatch{}, edited: map[Object]bool{}, completed: map[Object]bool{}, quiet: true}
 		w.apps[name] = a
 	}
 	maps.DeleteFunc(a.watches, func(p place, o *openWatch) bool {
@@ -257,10 +261,12 @@ func (w *Watcher) start(ctx context.Context, name App, a *app, p place) *openWat
 			return changes, err
 		},
 	}, a.client), &metav1.PartialObjectMetadata{}, 0, cache.Indexers{})
-	edited := func(obj any, named bool) {
-		if gone, ok := obj.(cache.DeletedFinalStateUnknown); ok {
-			obj = gone.Obj
+	seen := func(obj any) {
+		if m, ok := obj.(*metav1.PartialObjectMetadata); ok && p.kind == job {
+			w.saw(name, a, Object{p.kind, m.Namespace, m.Name}, m.Annotations[completed] == "true")
 		}
+	}
+	edited := func(obj any, named bool) {
 		if m, ok := obj.(*metav1.PartialObjectMetadata); ok {
 			w.report(name, a, Object{p.kind, m.Namespace, m.Name}, named)
 		}
@@ -273,13 +279,22 @@ func (w *Watcher) start(ctx context.Context, name App, a *app, p place) *openWat
 	})
 	registration, err := informer.AddEventHandler(cache.ResourceEventHandlerFuncs{
 		// A new object is the controller's own.
+		AddFunc: seen,
 		UpdateFunc: func(before, after any) {
+			seen(after)
 			was, ok := before.(*metav1.PartialObjectMetadata)
 			if is, isOK := after.(*metav1.PartialObjectMetadata); ok && isOK && was.Annotations[mark] != is.Annotations[mark] {
 				edited(after, was.Annotations[named] != is.Annotations[named])
 			}
 		},
-		DeleteFunc: func(obj any) { edited(obj, false) },
+		// The object is the one that was deleted, or the last one that was seen.
+		DeleteFunc: func(obj any) {
+			if gone, ok := obj.(cache.DeletedFinalStateUnknown); ok {
+				obj = gone.Obj
+			}
+			seen(obj)
+			edited(obj, false)
+		},
 	})
 	if err != nil {
 		log.Error(err, "Failed to watch the objects of an instance")
@@ -360,30 +375,39 @@ func (w *Watcher) Unwatched(name App) []Place {
 }
 
 // mark is the annotation under which onlyMark keeps its hash, and named the
-// one for the hash of the fields that the object names to be left alone.
+// one for the hash of the fields that the object names to be left alone. Under
+// completed it says whether a status has the time at which a Job completed.
 const (
-	mark  = "mark"
-	named = "named"
+	mark      = "mark"
+	named     = "named"
+	completed = "completed"
 )
 
-// onlyMark reduces the metadata of an object to its name and a hash of what
-// each write changes, except one of the status.
+var job = schema.GroupKind{Group: "batch", Kind: "Job"}
+
+// onlyMark reduces the metadata of an object to its name, a hash of what each
+// write changes, except one of the status, and whether it completed.
 func onlyMark(obj any) (any, error) {
 	m, ok := obj.(*metav1.PartialObjectMetadata)
 	if !ok {
 		return obj, nil
 	}
 	// A list is transformed again when the informer replays it.
-	if _, done := m.Annotations[mark]; done && len(m.Annotations) == 2 && m.ManagedFields == nil {
+	if _, done := m.Annotations[mark]; done && len(m.Annotations) == 3 && m.ManagedFields == nil {
 		return m, nil
 	}
 	h := fnv.New64a()
 	e := json.NewEncoder(h)
 	// None of these fails to encode, and a hash takes every write.
 	_ = e.Encode([]any{m.Generation, m.Labels, m.Annotations, m.Finalizers, m.DeletionTimestamp})
+	done := false
 	for _, f := range m.ManagedFields {
 		if f.Subresource != "status" {
 			_ = e.Encode(f)
+		} else if f.FieldsV1 != nil {
+			// The metadata does not hold the status, but the names of its fields.
+			// Kubernetes sets this one only when a Job succeeded.
+			done = done || bytes.Contains(f.FieldsV1.Raw, []byte(`"f:completionTime"`))
 		}
 	}
 	fields := fnv.New64a()
@@ -392,6 +416,7 @@ func onlyMark(obj any) (any, error) {
 		Name: m.Name, Namespace: m.Namespace, UID: m.UID, ResourceVersion: m.ResourceVersion,
 		Annotations: map[string]string{
 			mark: strconv.FormatUint(h.Sum64(), 16), named: strconv.FormatUint(fields.Sum64(), 16),
+			completed: strconv.FormatBool(done),
 		},
 	}}, nil
 }
@@ -413,6 +438,32 @@ func (w *Watcher) report(name App, a *app, obj Object, named bool) {
 	if wake != nil {
 		wake(name)
 	}
+}
+
+// saw remembers whether a Job had completed when it was last seen.
+func (w *Watcher) saw(name App, a *app, obj Object, done bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.apps[name] != a {
+		return
+	}
+	if done {
+		a.completed[obj] = true
+	} else {
+		delete(a.completed, obj)
+	}
+}
+
+// Completed reports whether a Job of name had completed when a watch saw it
+// last, also when it is gone.
+func (w *Watcher) Completed(name App, obj Object) bool {
+	if w == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	a := w.apps[name]
+	return a != nil && a.completed[obj]
 }
 
 // Edited returns the objects of name that were edited, and forgets them. The
