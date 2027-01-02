@@ -40,6 +40,13 @@ const AnnotationForceProviderDelete = "opmodel.dev/force-provider-delete"
 // record the value they acted on in status.lastHandledReconcileAt.
 const AnnotationReconcileRequestedAt = "opmodel.dev/reconcile-requested-at"
 
+// AnnotationRestoredFrom is the ModuleInstance annotation that a command
+// writes together with the module and the values of an earlier version: the
+// number of that version in status.revisions. The controller notes it in
+// restoredFrom of the entry that it adds for the version. It does not count
+// when the entry with that number is another version.
+const AnnotationRestoredFrom = "opmodel.dev/restored-from"
+
 // SourceReference points to a Flux source object.
 // Used by Release; ModuleInstance uses CUE-native module resolution instead.
 type SourceReference = fluxmeta.NamespacedObjectKindReference
