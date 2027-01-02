@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -146,7 +147,7 @@ func TestActionLedger_KeepsTheFirstCreatedAction(t *testing.T) {
 
 	got := ledger.result(final)
 	want := ApplyResult{Created: 2, Unchanged: 1}
-	if *got != want {
+	if !reflect.DeepEqual(*got, want) {
 		t.Fatalf("result = %+v, want %+v", *got, want)
 	}
 }

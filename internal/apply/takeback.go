@@ -57,7 +57,7 @@ func (t TakenBack) Short(limit int) string {
 func fieldList(fields []fieldowner.TakenField) string {
 	texts := make([]string, len(fields))
 	for i, f := range fields {
-		texts[i] = f.Field + " from " + f.Manager
+		texts[i] = fieldName(f.Field) + " from " + f.Manager
 	}
 	return strings.Join(texts, ", ")
 }
@@ -68,9 +68,15 @@ var errStillTaken = errors.New("the plan has objects that need a takeover first"
 // answerRefusal asks the library what the apply of obj has to take over so
 // that the API server accepts it. Every error is worth asking about: a node
 // port that is there twice comes as an internal error. When only programs
-// other than kubectl and OPM stand in the way, heldBy names what they hold.
-func answerRefusal(live, obj *unstructured.Unstructured, refusal error) (move *fieldowner.Takeover, heldBy []fieldowner.TakenField) {
-	if found, ok := takeoverFrom(live, obj, refusal, fieldowner.Kubectl); ok {
+// that from does not allow stand in the way, heldBy names what they hold. Nil
+// allows kubectl.
+func answerRefusal(
+	live, obj *unstructured.Unstructured, refusal error, from func(manager string) bool,
+) (move *fieldowner.Takeover, heldBy []fieldowner.TakenField) {
+	if from == nil {
+		from = fieldowner.Kubectl
+	}
+	if found, ok := takeoverFrom(live, obj, refusal, from); ok {
 		return &found, nil
 	}
 	found, ok := takeoverFrom(live, obj, refusal, func(string) bool { return true })
@@ -78,7 +84,7 @@ func answerRefusal(live, obj *unstructured.Unstructured, refusal error) (move *f
 		return nil, nil
 	}
 	for _, f := range found.Fields {
-		if !fieldowner.Kubectl(f.Manager) && !slices.Contains(fieldManagers(), f.Manager) {
+		if !from(f.Manager) && !slices.Contains(fieldManagers(), f.Manager) {
 			heldBy = append(heldBy, f)
 		}
 	}
@@ -105,7 +111,7 @@ func heldByNote(heldBy []fieldowner.TakenField) string {
 	}
 	held := make([]string, len(heldBy))
 	for i, f := range heldBy {
-		held[i] = f.Manager + " holds " + f.Field
+		held[i] = f.Manager + " holds " + fieldName(f.Field)
 	}
 	return " (" + strings.Join(held, ", ") + ", which the module does not have)"
 }
@@ -182,7 +188,7 @@ func (p *Plan) takeBackOne(ctx context.Context, reader client.Reader, c client.C
 		case err == nil:
 			for _, f := range move.Fields {
 				logf.FromContext(ctx).Info("Took a list entry back", "kind", obj.GetKind(),
-					"namespace", obj.GetNamespace(), "name", obj.GetName(), "field", f.Field, "manager", f.Manager)
+					"namespace", obj.GetNamespace(), "name", obj.GetName(), "field", fieldName(f.Field), "manager", f.Manager)
 				if !slices.Contains(fields, f) {
 					fields = append(fields, f)
 				}

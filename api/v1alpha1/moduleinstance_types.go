@@ -122,6 +122,14 @@ type ModuleInstanceSpec struct {
 	// +optional
 	ServiceAccountName string `json:"serviceAccountName,omitempty"`
 
+	// Interval is how often the controller looks at the whole app, also when
+	// nothing changed. An absent value means the interval that the controller
+	// has for all instances, 10 minutes unless it is set. Zero or less is
+	// refused.
+	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="interval must be longer than zero"
+	// +optional
+	Interval *metav1.Duration `json:"interval,omitempty"`
+
 	// +optional
 	Rollout *RolloutSpec `json:"rollout,omitempty"`
 }
@@ -242,7 +250,8 @@ type ModuleInstanceStatus struct {
 	// While the digest matches the current inputs and renderedAt is younger
 	// than the manager's --drift-render-interval, a reconcile of a Ready
 	// object that has observed its generation does not render, so drift is
-	// re-evaluated at most once per interval while nothing changes.
+	// re-evaluated at most once per interval while nothing changes, unless
+	// spec.rollout.driftCorrection is Report or Undo.
 	// +optional
 	LastAppliedInputs *RenderInputs `json:"lastAppliedInputs,omitempty"`
 

@@ -137,7 +137,7 @@ The identity in `status.instanceUUID` that matches the `module-instance.opmodel.
 _Avoid_: owner reference, release id
 
 **Drift**:
-A managed resource that exists and differs from desired state. The controller detects it and does not correct it in v1alpha1; a missing resource is not drift, and the controller creates it again.
+A managed resource that exists and differs from desired state. The controller detects it, and puts it back only where `spec.rollout.driftCorrection` is `Undo`; a missing resource is not drift, and the controller creates it again.
 _Avoid_: out of sync, divergence
 
 ### Failure

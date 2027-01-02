@@ -95,10 +95,11 @@ func checkTakenIn(ctx context.Context, c client.Client, resources []*unstructure
 		if _, ok := taken[obj]; !ok {
 			continue
 		}
-		err := c.Apply(ctx, client.ApplyConfigurationFromUnstructured(resource.DeepCopy()),
+		asked := keepFresh(ctx, c, resource)
+		err := c.Apply(ctx, client.ApplyConfigurationFromUnstructured(asked.DeepCopy()),
 			client.DryRunAll, client.ForceOwnership, client.FieldOwner(FieldManager))
 		if err != nil && ssaerrors.IsImmutableError(err) {
-			return &TakenInConflictError{Object: obj, Fields: refusedFields(err), Cause: err}
+			return &TakenInConflictError{Object: obj, Fields: RefusedFields(err), Cause: err}
 		}
 	}
 	return nil

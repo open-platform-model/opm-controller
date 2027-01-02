@@ -269,7 +269,7 @@ func TestRefusedFields(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := refusedFields(tt.err)
+			got := RefusedFields(tt.err)
 			if len(got) != len(tt.want) {
 				t.Fatalf("refusedFields = %v, want %v", got, tt.want)
 			}

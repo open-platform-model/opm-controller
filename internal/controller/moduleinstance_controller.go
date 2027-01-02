@@ -46,6 +46,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	releasesv1alpha1 "github.com/open-platform-model/opm-controller/api/v1alpha1"
+	"github.com/open-platform-model/opm-controller/internal/livewatch"
 	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
 	"github.com/open-platform-model/opm-controller/internal/providerclaim"
 	opmreconcile "github.com/open-platform-model/opm-controller/internal/reconcile"
@@ -117,9 +118,16 @@ type ModuleInstanceReconciler struct {
 	// periodic requeue.
 	ReconcileInterval time.Duration
 
+	// DriftLimits are the manager's --drift-max-tries and --drift-max-pause:
+	// when putting the same edit back again ends. Zero values mean the defaults.
+	DriftLimits opmreconcile.UndoLimits
+
 	// warnings remembers each instance's last render warnings so RenderWarning
 	// events are emitted on transition only (enhancement 0019).
 	warnings opmreconcile.WarningTracker
+
+	// undo puts edited objects back. SetupWithManager builds it.
+	undo *opmreconcile.Undo
 
 	// waiters are the objects that wait for the platform to be built.
 	waiters platformWaiters
@@ -158,12 +166,15 @@ func (r *ModuleInstanceReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		LibraryVersion:        r.LibraryVersion,
 		DriftRenderInterval:   r.DriftRenderInterval,
 		ReconcileInterval:     r.ReconcileInterval,
+		Undo:                  r.undo,
 	}, req)
 }
 
 // SetupWithManager sets up the controller with the Manager.
 //
-// Nothing watches the objects an instance applied: a healthy instance is
+// The objects an instance applied are watched only where edits are undone
+// (spec.rollout.driftCorrection, ADR-023). The reconcile opens those watches,
+// and an edit enqueues the instance (editedObjects). Every healthy instance is
 // reconciled again on ReconcileInterval, which the reconcile returns as its
 // requeue (ADR-019).
 //
@@ -210,7 +221,13 @@ func (r *ModuleInstanceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		&releasesv1alpha1.ModuleInstance{}, moduleInstancePlatformIndex, moduleInstancePlatform); err != nil {
 		return fmt.Errorf("indexing ModuleInstances by the Platform they render against: %w", err)
 	}
+	watcher := livewatch.New(mgr.GetRESTMapper())
+	if err := mgr.Add(watcher); err != nil {
+		return fmt.Errorf("adding the watches of applied objects: %w", err)
+	}
+	r.undo = opmreconcile.NewUndo(watcher, r.DriftLimits)
 	b := ctrl.NewControllerManagedBy(mgr).
+		WatchesRawSource(editedObjects(watcher)).
 		WatchesRawSource(platformBuilt(r.ClaimSources.Store.Subscribe(), &r.waiters, r.waitingForPlatform))
 	return b.
 		For(&releasesv1alpha1.ModuleInstance{}, builder.WithPredicates(

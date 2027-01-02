@@ -278,7 +278,7 @@ var _ = Describe("ModulePackage in a namespace with the suspend annotation", fun
 		It("reports the suspension before it asks for a source or a dependency that is missing", func(ctx SpecContext) {
 			ns := createMarkedNamespace(ctx, suspendMark("true"))
 			nn := createPackage(ctx, ns, func(pkg *releasesv1alpha1.ModulePackage) {
-				pkg.Spec.DependsOn = []fluxmeta.NamespacedObjectReference{{Name: "missing"}}
+				pkg.Spec.DependsOn = []releasesv1alpha1.DependencyReference{{Name: "missing"}}
 			})
 			settle(ctx, newReconciler(), nn)
 			Expect(expectPackageSuspended(readPackage(ctx, nn))).To(Equal(namespaceSuspendMessage(ns)))

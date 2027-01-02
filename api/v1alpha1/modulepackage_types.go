@@ -17,10 +17,43 @@ limitations under the License.
 package v1alpha1
 
 import (
-	fluxmeta "github.com/fluxcd/pkg/apis/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 )
+
+// DependencyCondition is what a ModulePackage waits for in another one.
+// +kubebuilder:validation:Enum=Ready;Healthy
+type DependencyCondition string
+
+const (
+	// DependencyReady waits until the other ModulePackage is applied.
+	DependencyReady DependencyCondition = "Ready"
+	// DependencyHealthy waits until the other ModulePackage works.
+	DependencyHealthy DependencyCondition = "Healthy"
+)
+
+// DependencyReference names a ModulePackage that another one waits for.
+type DependencyReference struct {
+	// Name of the ModulePackage.
+	// +required
+	Name string `json:"name"`
+
+	// Namespace of the ModulePackage. Only the own namespace is allowed, which
+	// is also the default.
+	// +optional
+	Namespace string `json:"namespace,omitempty"`
+
+	// WaitFor is what has to be true of the other ModulePackage: Ready, its
+	// objects are applied, or Healthy, they also work, as its condition Healthy
+	// says. With Ready this ModulePackage is not reconciled at all while the
+	// other one is not ready. With Healthy it is not installed before the other
+	// one is ready and healthy. Once it is installed only a new version of it
+	// waits, with the condition Reconciling and the reason DependencyNotHealthy:
+	// Ready keeps its value, and edits by hand are still put back where
+	// spec.rollout.driftCorrection asks for it. Defaults to Ready.
+	// +optional
+	WaitFor DependencyCondition `json:"waitFor,omitempty"`
+}
 
 // ModulePackageSpec defines the desired state of ModulePackage.
 // A ModulePackage points to a Flux source artifact containing a CUE package.
@@ -42,21 +75,22 @@ type ModulePackageSpec struct {
 	// inventory digests with the last applied ones. When they all match it
 	// creates the applied objects that no longer exist and writes nothing
 	// else, so a change made directly to an applied object is not detected or
-	// reverted until the rendered output changes. A package is reconciled
+	// reverted until the rendered output changes, unless
+	// spec.rollout.driftCorrection asks for it. A package is reconciled
 	// sooner when its source turns ready or changes, and when a package it
-	// depends on turns ready. A source that is not ready and a download that
+	// depends on turns ready or healthy. A source that is not ready and a download that
 	// failed are retried after a delay that starts at a few seconds and doubles,
 	// and is never longer than this interval. Defaults to 5 minutes.
 	// +optional
 	Interval metav1.Duration `json:"interval,omitempty"`
 
-	// DependsOn references other ModulePackage CRs that must be Ready=True before
-	// this ModulePackage is reconciled. References are same-namespace only: an
-	// entry whose namespace is set to anything other than this ModulePackage's
-	// own is refused: the ModulePackage reports Ready=False with reason
-	// DependenciesNotReady and does not reconcile.
+	// DependsOn references other ModulePackage CRs that this ModulePackage waits
+	// for, each until it is ready or until it is healthy (waitFor). References
+	// are same-namespace only: an entry whose namespace is set to anything other
+	// than this ModulePackage's own is refused: the ModulePackage reports
+	// Ready=False with reason DependenciesNotReady and does not reconcile.
 	// +optional
-	DependsOn []fluxmeta.NamespacedObjectReference `json:"dependsOn,omitempty"`
+	DependsOn []DependencyReference `json:"dependsOn,omitempty"`
 
 	// Prune controls deletion of stale resources on reconcile and of all owned
 	// resources on ModulePackage deletion. When true, the controller deletes
@@ -235,7 +269,8 @@ type ModulePackageStatus struct {
 	// While the digest matches the current inputs and renderedAt is younger
 	// than the manager's --drift-render-interval, a reconcile of a Ready
 	// object that has observed its generation does not render, so drift is
-	// re-evaluated at most once per interval while nothing changes.
+	// re-evaluated at most once per interval while nothing changes, unless
+	// spec.rollout.driftCorrection is Report or Undo.
 	// +optional
 	LastAppliedInputs *RenderInputs `json:"lastAppliedInputs,omitempty"`
 

@@ -68,6 +68,10 @@ type PreflightInput struct {
 	// UnchangedTask reports whether the record says that the rendered Job is
 	// the one that was applied. known is false without a record.
 	UnchangedTask func(obj *unstructured.Unstructured) (unchanged, known bool)
+
+	// From reports whether entries of a program may be taken over. Nil means
+	// kubectl.
+	From func(manager string) bool
 }
 
 // Plan is the outcome of a preflight that refused nothing.
@@ -352,13 +356,14 @@ func judgeBeforeApply(
 	rendered := obj
 	obj = withoutLostMark(result.live, obj, unread)
 	result.send = obj
-	result.annotations = expectedAnnotations(result.live, obj)
-	applied, err := dryRun(ctx, c, obj)
+	asked, _ := keepUnmanaged(result.live, obj)
+	result.annotations = expectedAnnotations(result.live, asked)
+	applied, err := dryRun(ctx, c, asked)
 	if err == nil {
 		result.annotations = applied.GetAnnotations()
 		return result
 	}
-	move, heldBy := answerRefusal(result.live, obj, err)
+	move, heldBy := answerRefusal(result.live, asked, err, in.From)
 	if move != nil {
 		result.open, result.err = move, err
 		return result
@@ -385,6 +390,10 @@ func judgeBeforeApply(
 		return result
 	}
 	result.message = describeObject(obj) + ": " + err.Error() + heldByNote(heldBy)
+	if asked != obj && apierrors.IsInvalid(err) {
+		result.message += " (the object keeps fields that it names in " + labels.AnnotationUnmanagedFields +
+			": look there first)"
+	}
 	result.err = err
 	return result
 }
@@ -399,15 +408,6 @@ func expectedAnnotations(live, obj *unstructured.Unstructured) map[string]string
 	}
 	maps.Copy(annotations, obj.GetAnnotations())
 	return annotations
-}
-
-// dryRun sends obj as the server-side apply the real one would be, and returns
-// the object as that apply would leave it.
-func dryRun(ctx context.Context, c client.Client, obj *unstructured.Unstructured) (*unstructured.Unstructured, error) {
-	applied := obj.DeepCopy()
-	err := c.Patch(ctx, applied, client.Apply, //nolint:staticcheck // the apply Flux sends
-		client.FieldOwner(controllerFieldManager), client.ForceOwnership, client.DryRunAll)
-	return applied, err
 }
 
 // judgeNewJob asks, before the old Job is deleted, whether the cluster would
@@ -637,6 +637,12 @@ func (p *Plan) Run(
 	if len(p.Settled()) < len(p.Apply) {
 		return done, nil, errStillTaken
 	}
+	opts.named = map[ownership.Object]bool{}
+	for i, live := range p.live {
+		if namesFields(live) {
+			opts.named[objectOf(p.Apply[i])] = true
+		}
+	}
 	ctx = keepRenderedMarks(ctx, p.rendered)
 	if !p.inTurns {
 		for i := range p.Apply {
@@ -645,6 +651,9 @@ func (p *Plan) Run(
 			}
 		}
 		result, err := Apply(ctx, rm, p.Apply, opts)
+		if result != nil {
+			result.Unmanaged = withoutComponentLines(result.Unmanaged)
+		}
 		return done, result, err
 	}
 
@@ -667,17 +676,20 @@ func (p *Plan) Run(
 		total.Created += result.Created
 		total.Updated += result.Updated
 		total.Unchanged += result.Unchanged
+		total.Unmanaged = append(total.Unmanaged, result.Unmanaged...)
 	}
 	if len(failed) > 0 {
 		return done, nil, errors.Join(failed...)
 	}
+	total.Unmanaged = withoutComponentLines(total.Unmanaged)
 	return done, total, nil
 }
 
 // prepare does what has to happen before the apply of the object at i.
 func (p *Plan) prepare(ctx context.Context, reader client.Reader, c client.Client, i int, done *Executed) error {
 	obj := p.Apply[i]
-	input := fieldowner.Input{Live: p.live[i], Rendered: obj, Managers: fieldManagers()}
+	kept, _ := keepUnmanaged(p.live[i], obj)
+	input := fieldowner.Input{Live: p.live[i], Rendered: kept, Managers: fieldManagers()}
 	if keys := fieldowner.RemovedSecretKeys(input); len(keys) > 0 {
 		if err := removeKeys(ctx, c, p.live[i], keys); err != nil {
 			return fmt.Errorf("removing key(s) %s of %s: %w", strings.Join(keys, ", "), describeObject(obj), err)

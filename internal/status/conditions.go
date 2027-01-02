@@ -79,6 +79,14 @@ const (
 	// or renames a component.
 	DuplicateIdentitiesReason = "DuplicateIdentities"
 
+	// NotTakenOverReason: Ready=False, not stalled, on a ModuleInstance that
+	// moved from the cli to the controller. The API server refuses the changes
+	// of the controller for good (a right, a policy, an object that is not
+	// valid), so the cli's objects stay as they are and the controller does not
+	// run the app. It retries on the backoff, because nothing reports a new
+	// right. Also the reason of the Warning event.
+	NotTakenOverReason = "NotTakenOver"
+
 	ApplyFailedReason = "ApplyFailed"
 	// ClaimConflictReason: Ready=False, not stalled, spec.rollout.forceConflicts
 	// is set and the API server refuses the update of a PersistentVolumeClaim.
@@ -103,7 +111,22 @@ const (
 	// dry-run of drift detection for the identity that applies the instance,
 	// so whether an object drifted is not known. Ready is not moved.
 	DriftCheckForbiddenReason = "DriftCheckForbidden"
-	ManagedExternallyReason   = "ManagedExternally"
+	// DriftUndoneReason is the event for an object whose changed values were
+	// put back.
+	DriftUndoneReason = "DriftUndone"
+	// DriftUndoGivenUpReason: Drifted=True, an object was changed again after
+	// each undo and is not put back any more. Ready is not moved. Also the
+	// reason of the Warning event.
+	DriftUndoGivenUpReason = "DriftUndoGivenUp"
+	// InSyncReason: Drifted=False, the last comparison found no difference.
+	InSyncReason = "InSync"
+	// WatchForbiddenReason: Drifted=False, the identity of the instance may
+	// not list or watch its objects, so edits are found on the interval only.
+	WatchForbiddenReason = "WatchForbidden"
+	// UnmanagedFieldNotFoundReason is the Warning event for a line of the
+	// annotation opmodel.dev/unmanaged-fields that names no field.
+	UnmanagedFieldNotFoundReason = "UnmanagedFieldNotFound"
+	ManagedExternallyReason      = "ManagedExternally"
 	// SelfManagementRefusedReason: Ready=False, Stalled=True, the instance
 	// deploys the controller itself and its owner is absent or controller. The
 	// controller never applies, prunes or finalizes the instance that deploys
@@ -204,6 +227,9 @@ const (
 	InstanceFileNotFoundReason = "InstanceFileNotFound"
 	UnsupportedKindReason      = "UnsupportedKind"
 	DependenciesNotReadyReason = "DependenciesNotReady"
+	// DependencyNotHealthyReason: Reconciling=True, a package or a new version
+	// of it waits for another package to be healthy.
+	DependencyNotHealthyReason = "DependencyNotHealthy"
 	PlatformNotReadyReason     = "PlatformNotReady"
 
 	// TransformerRegistration-specific reasons (enhancement 0015: a claim
@@ -305,6 +331,8 @@ const (
 	// NotRolledOutReason: Healthy=False, an inventory object is not healthy
 	// yet or does not exist.
 	NotRolledOutReason = "NotRolledOut"
+	// JobFailedReason: Healthy=False, a Job ended in failure.
+	JobFailedReason = "JobFailed"
 	// ProgressDeadlineExceededReason: Healthy=False, a Deployment reports
 	// its rollout stalled past its progress deadline.
 	ProgressDeadlineExceededReason = "ProgressDeadlineExceeded"
@@ -347,6 +375,7 @@ func MarkStalled(obj conditions.Setter, reason, messageFormat string, messageArg
 	message := bounded(messageFormat, messageArgs...)
 	conditions.MarkStalled(obj, reason, "%s", message)
 	conditions.MarkFalse(obj, ReadyCondition, reason, "%s", message)
+	DoubtInSync(obj, reason)
 }
 
 // MarkReady sets Ready=True and removes Reconciling and Stalled conditions.
@@ -365,18 +394,20 @@ func MarkReadyWithReason(obj conditions.Setter, reason, messageFormat string, me
 }
 
 // MarkSuspended sets Ready=False with reason Suspended and message, which names
-// what suspends, and removes Reconciling and Stalled conditions.
+// what suspends, and removes Reconciling and Stalled conditions, and a Drifted
+// that says that nothing differs.
 func MarkSuspended(obj conditions.Setter, message string) {
 	conditions.Delete(obj, ReconcilingCondition)
 	conditions.Delete(obj, StalledCondition)
+	forgetInSync(obj)
 	conditions.MarkFalse(obj, ReadyCondition, SuspendedReason, "%s", message)
 }
 
 // MarkManagedExternally sets Ready=Unknown with reason ManagedExternally and
-// removes Reconciling, Stalled and Healthy conditions. Used by the owner-skip
-// gate for CLI-owned instances the controller deliberately does not reconcile;
-// it judges no health there, so a Healthy left from a controller-owned past
-// would describe objects it no longer follows. The static message keeps the
+// removes Reconciling, Stalled, Healthy and Drifted conditions. Used by the
+// owner-skip gate for CLI-owned instances the controller deliberately does not
+// reconcile; it judges no health and compares nothing there, so what is left
+// from a controller-owned past would describe objects it no longer follows. The static message keeps the
 // write idempotent: re-acknowledging an already-marked instance produces an
 // empty patch diff.
 func MarkManagedExternally(obj conditions.Setter) {
@@ -384,6 +415,7 @@ func MarkManagedExternally(obj conditions.Setter) {
 	conditions.Delete(obj, ReconcilingCondition)
 	conditions.Delete(obj, StalledCondition)
 	conditions.Delete(obj, HealthyCondition)
+	conditions.Delete(obj, DriftedCondition)
 	conditions.MarkUnknown(obj, ReadyCondition, ManagedExternallyReason, "ModuleInstance is managed externally by the CLI")
 }
 
@@ -415,10 +447,12 @@ func MarkHealthy(obj conditions.Setter, s metav1.ConditionStatus, reason, messag
 	}
 }
 
-// MarkNotReady sets Ready=False with the given reason and message.
+// MarkNotReady sets Ready=False with the given reason and message. Like every
+// failure it ends a Drifted that says that nothing differs (DoubtInSync).
 func MarkNotReady(obj conditions.Setter, reason, messageFormat string, messageArgs ...any) {
 	message := bounded(messageFormat, messageArgs...)
 	conditions.MarkFalse(obj, ReadyCondition, reason, "%s", message)
+	DoubtInSync(obj, reason)
 }
 
 // MarkReconcilePanic records a reconcile that panicked: Reconciling=True,
@@ -429,6 +463,7 @@ func MarkReconcilePanic(obj conditions.Setter, messageFormat string, messageArgs
 	message := bounded(messageFormat, messageArgs...)
 	conditions.MarkReconciling(obj, ReconcilePanicReason, "%s", message)
 	conditions.MarkFalse(obj, ReadyCondition, ReconcilePanicReason, "%s", message)
+	DoubtInSync(obj, ReconcilePanicReason)
 }
 
 // MarkRenderTimedOut records a render that did not finish within its
@@ -439,6 +474,7 @@ func MarkRenderTimedOut(obj conditions.Setter, messageFormat string, messageArgs
 	message := bounded(messageFormat, messageArgs...)
 	conditions.MarkReconciling(obj, RenderTimedOutReason, "%s", message)
 	conditions.MarkFalse(obj, ReadyCondition, RenderTimedOutReason, "%s", message)
+	DoubtInSync(obj, RenderTimedOutReason)
 }
 
 // driftMaxNames is the most drifted objects a message names.
@@ -447,19 +483,70 @@ const driftMaxNames = 5
 // MarkDrifted sets Drifted=True with a message that names the drifted objects,
 // the first driftMaxNames of them, and counts the rest.
 // Drift is informational only — does not affect Ready condition.
-func MarkDrifted(obj conditions.Setter, names []string) {
+//
+// notes are further sentences about the instance, for the end of the message,
+// as in the functions below.
+func MarkDrifted(obj conditions.Setter, names []string, notes ...string) {
+	conditions.MarkTrue(obj, DriftedCondition, DriftDetectedReason, "%s", bounded("%s",
+		withNotes(fmt.Sprintf("%d resource(s) drifted from desired state: %s", len(names), listedNames(names)), notes)))
+}
+
+func withNotes(message string, notes []string) string {
+	return strings.Join(append([]string{message}, notes...), "; ")
+}
+
+// MarkDriftGivenUp sets Drifted=True with the reason DriftUndoGivenUp: the
+// objects of over are not put back any more. others differ too.
+func MarkDriftGivenUp(obj conditions.Setter, over, others []string, notes ...string) {
+	message := fmt.Sprintf("gave up putting %d object(s) back: %s", len(over), listedNames(over))
+	if len(others) > 0 {
+		message += fmt.Sprintf("; %d more differ(s): %s", len(others), listedNames(others))
+	}
+	conditions.MarkTrue(obj, DriftedCondition, DriftUndoGivenUpReason, "%s", bounded("%s", withNotes(message, notes)))
+}
+
+// MarkInSync sets Drifted=False: the last comparison found no difference.
+func MarkInSync(obj conditions.Setter, notes ...string) {
+	conditions.MarkFalse(obj, DriftedCondition, InSyncReason, "%s",
+		bounded("%s", withNotes("every object is as the module describes it", notes)))
+}
+
+// MarkWatchForbidden is MarkInSync for an instance whose edits are not
+// watched. message says what it may not watch.
+func MarkWatchForbidden(obj conditions.Setter, message string, notes ...string) {
+	conditions.MarkFalse(obj, DriftedCondition, WatchForbiddenReason, "%s", bounded("%s", withNotes(message, notes)))
+}
+
+// forgetInSync removes a Drifted=False, because nobody compares any more.
+func forgetInSync(obj conditions.Setter) {
+	if conditions.IsFalse(obj, DriftedCondition) {
+		conditions.Delete(obj, DriftedCondition)
+	}
+}
+
+// DoubtInSync turns a Drifted=False into Unknown with the reason of Ready: an
+// app that is not Ready is not compared, so an edit would not be seen. What was
+// found to differ stays named.
+func DoubtInSync(obj conditions.Setter, reason string) {
+	if conditions.IsFalse(obj, DriftedCondition) {
+		MarkDriftUnknown(obj, reason, "edits are not looked for while the app cannot be reconciled")
+	}
+}
+
+// listedNames joins the first driftMaxNames of names and counts the rest.
+func listedNames(names []string) string {
 	listed := strings.Join(names[:min(len(names), driftMaxNames)], ", ")
 	if more := len(names) - driftMaxNames; more > 0 {
 		listed += fmt.Sprintf(" and %d more", more)
 	}
-	conditions.MarkTrue(obj, DriftedCondition, DriftDetectedReason,
-		"%s", bounded("%d resource(s) drifted from desired state: %s", len(names), listed))
+	return listed
 }
 
 // MarkDriftUnknown sets Drifted=Unknown: drift detection could not give a
 // verdict. The reason is DriftCheckForbiddenReason when the dry-run was
 // refused, ImpersonationFailedReason when the identity that applies could not
-// be impersonated and no dry-run was sent. Informational, like MarkDrifted:
+// be impersonated and no dry-run was sent, and the reason of a failure while
+// nothing is compared because of it. Informational, like MarkDrifted:
 // no other condition is touched.
 func MarkDriftUnknown(obj conditions.Setter, reason, messageFormat string, messageArgs ...any) {
 	message := bounded(messageFormat, messageArgs...)

@@ -98,7 +98,32 @@ type RolloutSpec struct {
 	// applies.
 	// +optional
 	ForceConflicts bool `json:"forceConflicts,omitempty"`
+
+	// DriftCorrection says what the controller does when a value that the
+	// module sets was changed on an object of the app, by hand or by another
+	// program. None reports the change in the Drifted condition and leaves
+	// it. Report names within seconds what Undo would put back, and writes
+	// nothing. Undo puts the value back within seconds and removes what was
+	// added with kubectl, such as a label or a variable, with a DriftUndone
+	// event that names the object, the field and the program. An absent value
+	// means None. An object of a ModulePackage is compared only with Report or
+	// Undo.
+	// +optional
+	DriftCorrection DriftCorrection `json:"driftCorrection,omitempty"`
 }
+
+// DriftCorrection says whether changed values are put back.
+// +kubebuilder:validation:Enum=None;Report;Undo
+type DriftCorrection string
+
+const (
+	// DriftCorrectionNone leaves changed values as they are.
+	DriftCorrectionNone DriftCorrection = "None"
+	// DriftCorrectionReport names what Undo would put back, and writes nothing.
+	DriftCorrectionReport DriftCorrection = "Report"
+	// DriftCorrectionUndo puts changed values back.
+	DriftCorrectionUndo DriftCorrection = "Undo"
+)
 
 // SourceStatus describes the resolved source artifact used by a reconcile.
 type SourceStatus struct {

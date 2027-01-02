@@ -261,6 +261,24 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
 
+### Controller 1.9.0
+
+**An app that the controller could never change is not `Ready` any more.** After you gave an app from the CLI to the controller with `spec.owner`, it was `Ready` even when its ServiceAccount, or a policy, did not allow any change. Now `Ready` is `False` with the reason `NotTakenOver`, which names what is refused. Before you upgrade, look for apps whose objects still carry the label of the CLI:
+
+```bash
+kubectl get deployments,statefulsets,services,configmaps -A -l app.kubernetes.io/managed-by=opm-cli
+```
+
+An object in this list whose instance belongs to the controller shows such an app. Give its ServiceAccount the rights, and the controller takes the app over by itself.
+
+**A failed Job is named.** `Healthy` is `False` with the reason `JobFailed`, where it said `NotRolledOut` before. An alert that looks for the reason needs a check.
+
+**A custom resource counts as healthy later.** It counts only when its own controller has seen the last change. Before, its earlier answer counted. The same holds for a route and a gateway. A resource of another API group that shares its name with one of Kubernetes, such as the `Service` of Knative, is now judged by its own `Ready` condition.
+
+**Two things are new, and off unless you turn them on.** The controller can [undo hand edits](/docs/operating/undo-hand-edits/), and a package can [wait until another one works](/docs/operating/wait-until-an-app-works/). Undoing needs `list` and `watch` for the ServiceAccount of the app. Before you turn it on, set it to `Report` and read what would go. A volume of a Deployment that you moved to another claim by hand would go back to the claim of the module.
+
+`opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too: without them the API server drops the new fields.
+
 ### Controller 1.8.0
 
 **Upgrade `opm` before you let the namespace or the controller decide about deletes.** Two new settings can make the controller delete the objects of an app that does not set `spec.prune`: the annotation `opmodel.dev/prune: "true"` on a namespace, and the controller parameter `--default-prune`. `opm` 1.7.0 and older do not know them: `opm instance delete` then says that the objects stay, and the controller deletes them. So use `opm` 1.8.0 everywhere before you set one of the two. Without them, a delete does what it did before. See [Suspend or protect a namespace](/docs/operating/suspend-or-protect-a-namespace/).
