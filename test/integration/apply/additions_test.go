@@ -405,13 +405,14 @@ var _ = Describe("The comparison of several objects", func() {
 
 var _ = Describe("PutBack of an addition", func() {
 	putBack := func(c client.Client, obj *unstructured.Unstructured) error {
-		return apply.PutBack(ctx, apply.NewResourceManager(c, "opm-controller"), apply.PreflightInput{
+		_, err := apply.PutBack(ctx, apply.NewResourceManager(c, "opm-controller"), apply.PreflightInput{
 			Resources:     []*unstructured.Unstructured{obj.DeepCopy()},
 			Render:        []*unstructured.Unstructured{obj.DeepCopy()},
 			Own:           func(*unstructured.Unstructured) bool { return true },
 			UnchangedTask: func(*unstructured.Unstructured) (bool, bool) { return true, true },
 			From:          func(string) bool { return true },
 		})
+		return err
 	}
 
 	It("removes a label, a variable and a container, and keeps the object", func() {

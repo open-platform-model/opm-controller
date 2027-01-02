@@ -89,6 +89,38 @@ func TestAValueThatHeldForAnHourBeginsAnew(t *testing.T) {
 	}
 }
 
+// An object that was given up is tried again at each look at the whole app. A
+// refusal that goes on is no second end.
+func TestARefusalThatGoesOnIsGivenUpOnce(t *testing.T) {
+	f, obj, now := newFights(UndoLimits{MaxTries: 3}, false), aDeployment(), time.Now()
+	id, fields, ends := livewatch.ObjectOf(obj), []string{".spec.replicas"}, 0
+	refused := func(looks int) {
+		for range looks {
+			now = now.Add(2 * time.Hour)
+			if got := f.differs(obj, "web", "", fields, now); got != undoNow {
+				t.Fatalf("differs() = %v, want another try", got)
+			}
+			if f.setFailed(notUndone{object: obj, name: "web (not put back)", compared: true}, now) {
+				ends++
+			}
+		}
+	}
+
+	refused(6)
+	if ends != 1 {
+		t.Errorf("given up %d times, want once", ends)
+	}
+	if _, over := f.left([]*unstructured.Unstructured{obj}); len(over) != 1 {
+		t.Errorf("given up are %v, want the object", over)
+	}
+
+	f.setUndone(id, fields, now)
+	refused(3)
+	if ends != 2 {
+		t.Errorf("given up %d times, want once more after an undo that was accepted", ends)
+	}
+}
+
 // A named field ends a fight, so the value of the module comes back at once
 // when the name is taken away again.
 func TestFightEndsWhenTheFieldIsNamed(t *testing.T) {

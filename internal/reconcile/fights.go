@@ -240,10 +240,11 @@ func (f *fights) differs(obj *unstructured.Unstructured, name, changes string, f
 		}
 		return giveUp
 	}
-	one.over, one.next = false, time.Time{}
+	// An object that was given up after refusals stays so until a try succeeds.
+	one.next = time.Time{}
 	if tries > 0 {
 		if next := one.last.Add(f.limits.pause(tries)); now.Before(next) {
-			one.next = next
+			one.over, one.next = false, next
 			one.left.name = fmt.Sprintf("%s (%s, put back %s, next at %s)", name, changes, times(tries),
 				next.UTC().Format("15:04:05 MST"))
 			return undoLater
