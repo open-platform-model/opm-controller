@@ -550,8 +550,9 @@ cluster. The reconcile does not create it, and removes it from
 left and the instance stays on its reconcile interval. `inventory.digest`
 stays the digest of the rendered set (after the removal it is not the digest
 of the entries listed), and `inventory.revision` does not move. An apply
-after a spec, values or Platform change creates the Job again, runs it, and
-lists it in the inventory again.
+after a spec, values or Platform change leaves the Job out too while its record
+in `status.tasks` is the rendered one. When the Job itself changed, or has no
+record, that apply creates it, runs it, and lists it in the inventory again.
 
 The skipped render cannot do this: an inventory entry does not say whether
 the Job sets a TTL. So a reconcile that could skip its render, and reads an
@@ -568,12 +569,12 @@ follow. A Job with a TTL that failed makes the instance `Healthy=False` only
 while the Job exists: when the cluster removes it, the instance no longer
 reports the failure, and the Job is not run again. Read the Job's events and
 logs before its TTL passes, or raise the TTL. A Job with a TTL that someone
-deletes before it ran also counts as finished and is not run. Change the instance's values, or delete and create
-the instance, to run it. A Job without a TTL that is missing is created
+deletes before it ran also counts as finished and is not run. Change the Job through the instance's values, or
+delete and create the instance, to run it. A Job without a TTL that is missing is created
 again, and so runs again. An instance that renders nothing but Jobs with a
 TTL has an empty inventory after they expired and reads `Healthy=Unknown`
-with reason `HealthUnknown` ("the inventory is empty"). A ModulePackage does
-not have this rule.
+with reason `HealthUnknown` ("the inventory is empty"). A ModulePackage has
+the same rule.
 
 ### Load with one render slot
 
