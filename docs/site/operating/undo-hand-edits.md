@@ -79,7 +79,7 @@ The controller can put back a value that somebody changed with `kubectl`, within
 
 ### A task that must never run twice
 
-Set `ttlSecondsAfterFinished` on the Job in the module. Kubernetes then removes the finished Job, and the controller does not create the same Job again, whoever deletes it. Without that setting, a finished Job that somebody deletes runs again:
+Set `ttlSecondsAfterFinished` on the Job in the module. Kubernetes then removes the finished Job, and the controller does not create the same Job again, whoever deletes it. That also holds for a Job that is deleted before it finished. Without that setting, a finished Job that somebody deletes runs again:
 
 - with the next version of the app, also when the version changes nothing in the Job,
 - when it was deleted while the app was suspended or the controller was not running, and the app was not healthy for another reason,
