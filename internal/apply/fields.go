@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -57,6 +58,17 @@ func (r DriftedResource) Changes() string {
 		text += fmt.Sprintf(" and %d more field(s)", more)
 	}
 	return text
+}
+
+// With returns r with the fields that it does not name yet.
+func (r DriftedResource) With(fields []ChangedField) DriftedResource {
+	r.Fields = slices.Clone(r.Fields)
+	for _, f := range fields {
+		if !slices.ContainsFunc(r.Fields, func(had ChangedField) bool { return had.Field == f.Field }) {
+			r.Fields = append(r.Fields, f)
+		}
+	}
+	return r
 }
 
 // readLive reads the object that obj renders.

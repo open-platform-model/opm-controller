@@ -169,6 +169,7 @@ func (i undoInstance) judgeSkipped(
 	}
 	applyHealth(i.mi, v)
 	i.params.Undo.sawCompleted(client.ObjectKeyFromObject(i.mi), v.completed)
+	rememberVersion(ctx, i.params, i.mi)
 	patchSkipped(ctx, patcher, i.mi)
 	return ctrl.Result{RequeueAfter: instanceRequeue(
 		healthRequeue(v, i.params.Undo.followedSince(client.ObjectKeyFromObject(i.mi), i.mi.Status.LastAppliedAt), time.Now()), intervalOf(i.params, i.mi))}, true

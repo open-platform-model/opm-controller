@@ -73,6 +73,7 @@ type wireTap struct {
 	open     map[string]int // the watches that are open, by path
 	refuse   func(wireRequest) bool
 	conflict func(wireRequest) bool
+	before   func(wireRequest)
 }
 
 func (t *wireTap) config() *rest.Config {
@@ -90,7 +91,11 @@ func (t *wireTap) config() *rest.Config {
 			t.requests = append(t.requests, seen)
 			refused := t.refuse != nil && t.refuse(seen)
 			stale := t.conflict != nil && t.conflict(seen)
+			before := t.before
 			t.mu.Unlock()
+			if before != nil {
+				before(seen)
+			}
 			if refused {
 				return refusal(req, http.StatusUnprocessableEntity, metav1.StatusReasonInvalid, "the policy says no")
 			}
@@ -130,6 +135,22 @@ func (t *wireTap) conflictWhen(match func(wireRequest) bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.conflict = match
+}
+
+// beforeFirst calls do once, before the first request that matches reaches the
+// API server.
+func (t *wireTap) beforeFirst(match func(wireRequest) bool, do func()) {
+	var once sync.Once
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.before = func(r wireRequest) {
+		if match(r) {
+			once.Do(func() {
+				defer GinkgoRecover()
+				do()
+			})
+		}
+	}
 }
 
 // matching returns the requests so far that match.

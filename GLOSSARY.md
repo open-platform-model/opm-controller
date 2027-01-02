@@ -104,6 +104,10 @@ _Avoid_: managed-by (that is a label), manager
 The list in `status.inventory` of the resources an instance owns. It alone decides what prune may delete, and it is replaced only after a fully successful reconcile.
 _Avoid_: manifest, resource list, label selector
 
+**Revision**:
+One version of an instance that was applied: its module, module version and values, with a number that counts up. `status.revisions` of a ModuleInstance holds a list of them.
+_Avoid_: Snapshot, backup, release, history entry
+
 **Prune**:
 Deleting inventory entries that the new render no longer produces, when the prune decision is yes. It runs only after apply succeeds.
 _Avoid_: garbage collection, cleanup (cleanup is the finalizer path)
