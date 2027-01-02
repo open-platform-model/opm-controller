@@ -25,7 +25,7 @@ The controller can put back a value that somebody changed with `kubectl`, within
      -o jsonpath='{.status.conditions[?(@.type=="Drifted")].message}'
    ```
 
-   The message names each object, up to five of its fields with the program that changed them, and the number of the others. It never shows a value, because a value can be a password. Where the entries of a list have no name, it says `[an entry]`.
+   The message names each object, up to five of its fields with the program that changed them, and the number of the others. It names fields and no values, because a value can be a password. Where the entries of a list have no name, it says `[an entry]`. One exception: when Kubernetes or a policy refuses to put something back, its reason stands there word for word, and can quote a value.
 
 2. Keep what you need.
 

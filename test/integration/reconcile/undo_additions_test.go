@@ -453,6 +453,18 @@ var _ = Describe("Undoing an addition (manager-driven)", func() {
 			Consistently(func() bool { return jobExists(name) }, undoNever, undoPoll).Should(BeFalse())
 		})
 
+		It("does not run a Job again that is deleted as soon as it finished, in an app that does not work", func() {
+			const name = "undo-job-at-once"
+			s := undoInstance(name, undo, "", always(migration(name), threePods(name)), jobOf(name), deploymentOf(name))
+
+			completed(name)
+			deleteNow(jobOf(name))
+
+			Consistently(func() bool { return jobExists(name) }, undoNever, undoPoll).Should(BeFalse())
+			s.reconcileNow("compare")
+			Consistently(func() bool { return jobExists(name) }, undoNever, undoPoll).Should(BeFalse())
+		})
+
 		It("creates a Job again that had not finished", func() {
 			const name = "undo-job-running"
 			s := undoInstance(name, undo, "", always(migration(name)), jobOf(name))

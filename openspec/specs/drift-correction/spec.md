@@ -236,6 +236,11 @@ A Job without `ttlSecondsAfterFinished` that had finished MUST NOT be created ag
 - **WHEN** the Job is deleted
 - **THEN** it is not created again
 
+#### Scenario: A Job that is deleted as soon as it finished
+- **GIVEN** an instance with a Deployment that is not ready and a Job that runs
+- **WHEN** the Job completes and is deleted before `Healthy` was judged again
+- **THEN** it is not created again
+
 #### Scenario: A deleted Job that had not finished
 - **GIVEN** an instance that is not `Healthy` because its Job has not completed
 - **WHEN** the Job is deleted
