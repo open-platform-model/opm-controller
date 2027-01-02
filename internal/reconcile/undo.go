@@ -604,7 +604,12 @@ func (c comparison) undo(
 		// The object can have been edited again after it was compared.
 		all := drifted.With(putBack)
 		named = cmp.Or(all.Changes(), named)
-		before.setUndone(livewatch.ObjectOf(drifted.object), fieldsIn(all), time.Now())
+		// The names that differs asked about count in any case, also the empty one
+		// of an object whose fields the comparison could not tell.
+		for _, f := range all.Fields[len(drifted.Fields):] {
+			fields = append(fields, f.Field)
+		}
+		before.setUndone(livewatch.ObjectOf(drifted.object), fields, time.Now())
 		// Kubernetes merges events that say the same about the same object. The
 		// version of the edited object keeps two undos apart.
 		recorder.Eventf(app, &corev1.ObjectReference{
