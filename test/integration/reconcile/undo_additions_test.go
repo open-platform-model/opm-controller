@@ -221,6 +221,29 @@ var _ = Describe("Undoing an addition (manager-driven)", func() {
 			ContainSubstring(`.spec.template.spec.containers[name="web"].env[name="DEBUG"] added by `+kubectlSet)))
 	})
 
+	It("names also what was edited after it had compared the object", func() {
+		const name, variable = "undo-add-meanwhile", `.spec.template.spec.containers[name="web"].env[name="DEBUG"]`
+		s := undoShop(name)
+		stores := writesTo("deployments", name)
+		s.tap.beforeFirst(func(r wireRequest) bool { return stores(r) && !r.dryRun }, func() {
+			editAs(kubectlSet, deploymentOf(name),
+				`[{"op":"add","path":"/spec/template/spec/containers/0/env/-","value":{"name":"DEBUG","value":"1"}},
+				  {"op":"replace","path":"/spec/template/spec/containers/0/image","value":"nginx:2"}]`)
+		})
+
+		labelAs(kubectlLabel, deploymentOf(name), "mine")
+
+		Eventually(s.undoneNotes, undoSettles, undoPoll).Should(And(
+			ContainSubstring(mineField+" added by "+kubectlLabel),
+			ContainSubstring(variable+" added by "+kubectlSet),
+			ContainSubstring(`.spec.template.spec.containers[name="web"].image changed by `+kubectlSet)))
+		Expect(s.undone(Default)).To(HaveLen(1))
+		live := deploymentNamed(name)
+		Expect(live.Labels).NotTo(HaveKey("mine"))
+		Expect(live.Spec.Template.Spec.Containers[0].Image).To(Equal("nginx:1"))
+		Expect(live.Spec.Template.Spec.Containers[0].Env).To(HaveLen(1))
+	})
+
 	It("removes a container and names it once", func() {
 		const name, entry = "undo-add-container", `.spec.template.spec.containers[name="debug"]`
 		s := undoShop(name)
