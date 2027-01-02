@@ -37,3 +37,16 @@ func TestTextsOfTheLibraryHideTheValueOfAnEntry(t *testing.T) {
 		assert.NotContains(t, text, "s3cret")
 	}
 }
+
+// The undo counts its tries by what With adds behind the fields that were there.
+func TestWithAddsOnlyWhatIsNotNamedYet(t *testing.T) {
+	replicas := ChangedField{Field: ".spec.replicas", Manager: "kubectl"}
+	mine := ChangedField{Field: ".metadata.labels.mine", Manager: "kubectl-label", Added: true}
+	before := DriftedResource{Fields: []ChangedField{replicas}}
+
+	after := before.With([]ChangedField{mine, {Field: ".spec.replicas", Manager: "kubectl-edit"}, mine})
+
+	assert.Equal(t, []ChangedField{replicas, mine}, after.Fields)
+	assert.Equal(t, []ChangedField{replicas}, before.Fields)
+	assert.Equal(t, []ChangedField{mine}, DriftedResource{}.With([]ChangedField{mine}).Fields)
+}

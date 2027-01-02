@@ -67,12 +67,13 @@ var _ = Describe("An entry of a list whose entries have no name", Ordered, func(
 		var logged bytes.Buffer
 		logging := logf.IntoContext(ctx, zap.New(zap.WriteTo(&logged), zap.UseDevMode(true)))
 		undo := func(c client.Client) error {
-			return apply.PutBack(logging, apply.NewResourceManager(c, "opm-controller"), apply.PreflightInput{
+			_, err := apply.PutBack(logging, apply.NewResourceManager(c, "opm-controller"), apply.PreflightInput{
 				Resources:     []*unstructured.Unstructured{app.DeepCopy()},
 				Render:        []*unstructured.Unstructured{app.DeepCopy()},
 				Own:           func(*unstructured.Unstructured) bool { return true },
 				UnchangedTask: func(*unstructured.Unstructured) (bool, bool) { return true, true },
 			})
+			return err
 		}
 		requests := newApplyRequests()
 		requests.answer = func(client.Object) error {
