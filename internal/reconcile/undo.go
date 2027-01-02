@@ -585,7 +585,8 @@ func (c comparison) undo(
 			continue
 		case undoNow:
 		}
-		if err := judged.putBack(ctx, rm, drifted.object); err != nil {
+		putBack, err := judged.putBack(ctx, rm, drifted.object)
+		if err != nil {
 			logf.FromContext(ctx).Error(err, "Failed to put an edited object back",
 				"kind", drifted.Kind, "namespace", drifted.Namespace, "name", drifted.Name)
 			name := drifted.String() + " (not put back" + becauseOf(err)
@@ -600,7 +601,10 @@ func (c comparison) undo(
 			failed(left, drifted.String(), named+" (not put back"+becauseOf(err)+")")
 			continue
 		}
-		before.setUndone(livewatch.ObjectOf(drifted.object), fields, time.Now())
+		// The object can have been edited again after it was compared.
+		all := drifted.With(putBack)
+		named = cmp.Or(all.Changes(), named)
+		before.setUndone(livewatch.ObjectOf(drifted.object), fieldsIn(all), time.Now())
 		// Kubernetes merges events that say the same about the same object. The
 		// version of the edited object keeps two undos apart.
 		recorder.Eventf(app, &corev1.ObjectReference{
@@ -671,11 +675,14 @@ func nameOf(obj *unstructured.Unstructured) string {
 	return apply.DriftedResource{Kind: obj.GetKind(), Namespace: obj.GetNamespace(), Name: obj.GetName()}.String()
 }
 
-// putBack applies obj again, behind the checks of a normal apply.
-func (a *applyContext) putBack(ctx context.Context, rm *fluxssa.ResourceManager, obj *unstructured.Unstructured) error {
+// putBack applies obj again, behind the checks of a normal apply, and returns
+// the fields that it put back.
+func (a *applyContext) putBack(
+	ctx context.Context, rm *fluxssa.ResourceManager, obj *unstructured.Unstructured,
+) ([]apply.ChangedField, error) {
 	objects := []*unstructured.Unstructured{obj}
 	if err := apply.CheckDisks(ctx, a.reader, objects, a.render, a.sameRender); err != nil {
-		return err
+		return nil, err
 	}
 	return apply.PutBack(ctx, rm, apply.PreflightInput{
 		Resources: objects, Render: a.render,
