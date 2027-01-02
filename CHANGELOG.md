@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.0](https://github.com/open-platform-model/opm-controller/compare/v1.8.0...v1.9.0) (2027-01-02)
+
+
+### Features
+
+* wait until an app works, and put back what was changed by hand (v1) ([#544](https://github.com/open-platform-model/opm-controller/issues/544)) ([f35244a](https://github.com/open-platform-model/opm-controller/commit/f35244a1726fcbe64be869426819ae3ab56e37bc))
+
 ## [1.8.0](https://github.com/open-platform-model/opm-controller/compare/v1.7.0...v1.8.0) (2027-01-01)
 
 
