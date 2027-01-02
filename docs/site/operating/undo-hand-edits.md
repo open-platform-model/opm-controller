@@ -10,7 +10,7 @@ The controller can put back a value that somebody changed with `kubectl`, within
 ## Before you begin
 
 - The instance belongs to the controller. In an instance with `spec.owner: cli` nothing is put back.
-- The ServiceAccount of the instance may `get`, `list`, `watch`, `create`, `patch` and `delete` each kind that the module renders. Without `list` and `watch` an edit is found only when the controller looks at the whole app, every 10 minutes unless set.
+- The ServiceAccount of the instance may `get`, `list`, `watch`, `create`, `patch` and `delete` each kind that the module renders. Without `list` and `watch` an edit is found only when the controller looks at the whole app, every 10 minutes unless set, and every 5 minutes for a ModulePackage.
 
 ## Steps
 
@@ -25,7 +25,7 @@ The controller can put back a value that somebody changed with `kubectl`, within
      -o jsonpath='{.status.conditions[?(@.type=="Drifted")].message}'
    ```
 
-   The message names each object, up to five of its fields with the program that changed them, and the number of the others. It names fields and no values, because a value can be a password. Where the entries of a list have no name, it says `[an entry]`. One exception: when Kubernetes or a policy refuses to put something back, its reason stands there word for word, and can quote a value.
+   The message names up to five objects, each with up to five of its fields and the program that changed them, and the number of the others. It names fields and no values, because a value can be a password. Where the entries of a list have no name, it says `[an entry]`. One exception: when Kubernetes or a policy refuses the comparison itself, the reason is `DriftCheckForbidden`. Its message is their answer word for word, and can quote a value.
 
 2. Keep what you need.
 
@@ -85,7 +85,7 @@ Set `ttlSecondsAfterFinished` on the Job in the module. Kubernetes then removes 
 - After a ModulePackage [took over from a ModuleInstance](/docs/operating/ownership-on-apply/), the Job runs once more.
 - A Job that is deleted before it finished does not run again either. To run it, change the Job.
 
-Without that setting, a finished Job that somebody deletes runs again:
+Without that setting, a failed Job that somebody deletes runs again, and a finished one in these cases:
 
 - with the next version of the app, also when the version changes nothing in the Job,
 - when it was deleted while the app was suspended or the controller was not running, and the app was not healthy for another reason,
