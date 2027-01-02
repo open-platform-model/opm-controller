@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"regexp"
 	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -18,6 +19,17 @@ import (
 
 // maxNamedFields is the most fields that a message names of one object.
 const maxNamedFields = 5
+
+// entryValue is the part of a path that names an entry of a list without keys by
+// its value, such as [="a"]. Of a line that is not written rightly it is the rest.
+var entryValue = regexp.MustCompile(`\[=(?:"(?:[^"\\]|\\.)*"\]|[^"\]][^\]]*\]|.*$)`)
+
+// fieldName is a path as a message, an event or the log may show it. An entry of
+// a list without keys is its own name there, and can be a password, so the name
+// says only that it is an entry. Each path of a field goes through it.
+func fieldName(path string) string {
+	return entryValue.ReplaceAllLiteralString(path, "[an entry]")
+}
 
 // statusSubresource is the subresource of what writes only a status.
 const statusSubresource = "status"
@@ -121,7 +133,7 @@ func differingFields(live, applied *unstructured.Unstructured) ([]ChangedField, 
 				break
 			}
 		}
-		if text := at.String(); !seen[text] {
+		if text := fieldName(at.String()); !seen[text] {
 			seen[text] = true
 			fields = append(fields, ChangedField{Field: text, Manager: holders.of(path)})
 		}
@@ -142,7 +154,7 @@ func differingFields(live, applied *unstructured.Unstructured) ([]ChangedField, 
 		if path[kept].FieldName == nil {
 			at = path[:kept+1]
 		}
-		if text := at.String(); !seen[text] {
+		if text := fieldName(at.String()); !seen[text] {
 			seen[text] = true
 			fields = append(fields, ChangedField{Field: text, Added: true})
 		}
@@ -296,7 +308,7 @@ func isEntry(item any, element fieldpath.PathElement) bool {
 func changedOf(taken []fieldowner.TakenField) []ChangedField {
 	fields := make([]ChangedField, len(taken))
 	for i, f := range taken {
-		fields[i] = ChangedField{Field: f.Field, Manager: f.Manager}
+		fields[i] = ChangedField{Field: fieldName(f.Field), Manager: f.Manager}
 	}
 	return fields
 }

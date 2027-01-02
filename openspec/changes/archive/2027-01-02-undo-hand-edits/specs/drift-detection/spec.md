@@ -50,7 +50,7 @@ The drift render interval (`--drift-render-interval`) bounds how long such skips
 ## ADDED Requirements
 
 ### Requirement: The drift message names field and program
-The message of `Drifted=True` SHALL name, beside each object, the fields whose value differs from the render, in the form in which Kubernetes prints a field in a conflict, and for each the program that changed it where Kubernetes records one. It MUST NOT contain a value. An object whose differing field cannot be told SHALL be named alone.
+The message of `Drifted=True` SHALL name, beside each object, the fields whose value differs from the render, in the form in which Kubernetes prints a field in a conflict, and for each the program that changed it where Kubernetes records one. It MUST NOT contain a value: an entry of a list without keys is named `[an entry]`. An object whose differing field cannot be told SHALL be named alone.
 
 #### Scenario: A scaled Deployment
 - **GIVEN** a ModuleInstance whose Deployment was scaled with `kubectl scale`
@@ -64,3 +64,8 @@ The message of `Drifted=True` SHALL name, beside each object, the fields whose v
 #### Scenario: A Secret
 - **WHEN** the value of a key of a Secret was changed
 - **THEN** the message names the key and no value
+
+#### Scenario: An entry of a list without keys
+- **WHEN** an entry was added with `kubectl edit` to the list `.spec.tokens` with `x-kubernetes-list-type: set`
+- **THEN** the message names `.spec.tokens[an entry]` and `kubectl-edit`, and not the entry itself
+- **AND** no event, error or log line of the controller shows the entry

@@ -424,7 +424,7 @@ Drift detection MUST compare an object with what an apply would send. An `opmode
 - **THEN** `Drifted` is `True` and names the ConfigMap
 
 ### Requirement: The drift message names field and program
-The message of `Drifted=True` SHALL name, beside each object, the fields whose value differs from the render, in the form in which Kubernetes prints a field in a conflict, and for each the program that changed it where Kubernetes records one. It MUST NOT contain a value. An object whose differing field cannot be told SHALL be named alone.
+The message of `Drifted=True` SHALL name, beside each object, the fields whose value differs from the render, in the form in which Kubernetes prints a field in a conflict, and for each the program that changed it where Kubernetes records one. It MUST NOT contain a value: an entry of a list without keys is named `[an entry]`. An object whose differing field cannot be told SHALL be named alone.
 
 #### Scenario: A scaled Deployment
 - **GIVEN** a ModuleInstance whose Deployment was scaled with `kubectl scale`
@@ -438,6 +438,11 @@ The message of `Drifted=True` SHALL name, beside each object, the fields whose v
 #### Scenario: A Secret
 - **WHEN** the value of a key of a Secret was changed
 - **THEN** the message names the key and no value
+
+#### Scenario: An entry of a list without keys
+- **WHEN** an entry was added with `kubectl edit` to the list `.spec.tokens` with `x-kubernetes-list-type: set`
+- **THEN** the message names `.spec.tokens[an entry]` and `kubectl-edit`, and not the entry itself
+- **AND** no event, error or log line of the controller shows the entry
 
 ### Requirement: A claim that was made larger is no drift
 When the live size request of a PersistentVolumeClaim is larger than the rendered one, the comparison SHALL take the live one as rendered, with every setting of `driftCorrection`. The controller MUST NOT ask for a smaller size when it puts other values of the claim back. With `Undo`, what was added to a claim by hand is neither removed nor reported.

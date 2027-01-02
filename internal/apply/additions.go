@@ -105,7 +105,7 @@ func additionsTo(live *unstructured.Unstructured, rendered *fieldpath.Set) (addi
 			continue
 		}
 		added.Leaves().Iterate(func(path fieldpath.Path) {
-			if at := entryOf(path, added).String(); !named[at] {
+			if at := fieldName(entryOf(path, added).String()); !named[at] {
 				named[at] = true
 				out.fields = append(out.fields, ChangedField{Field: at, Manager: m.Manager, Added: true})
 			}
