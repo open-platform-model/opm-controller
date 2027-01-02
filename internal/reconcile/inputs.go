@@ -48,6 +48,14 @@ func recordInputs(field **releasesv1alpha1.RenderInputs, key *status.RenderInput
 	*field = &releasesv1alpha1.RenderInputs{Digest: key.Digest(), RenderedAt: now}
 }
 
+// keyDigest is the digest of key, empty for one that is not complete.
+func keyDigest(key *status.RenderInputKey) string {
+	if key == nil || !key.Complete() {
+		return ""
+	}
+	return key.Digest()
+}
+
 // noOpInputs is the key a NoOp records: the render's key while the skip is
 // enabled, nil (record nothing) when interval is zero. With the skip disabled
 // nothing reads lastAppliedInputs, and moving renderedAt would turn every

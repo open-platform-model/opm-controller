@@ -19,6 +19,7 @@ package reconcile_test
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -196,6 +197,10 @@ func demandContracts(name string, contracts ...string) types.NamespacedName {
 	return types.NamespacedName{Name: name, Namespace: namespace}
 }
 
+// claimNotRead is the requeue of an instance whose claim waits for its
+// controller to read the last change. No such controller runs in this suite.
+const claimNotRead = 5 * time.Second
+
 var _ = Describe("Reconcile Provides Shrink Refusal", func() {
 	// The refusal must not cost the instance its ownership of the claim. The
 	// reconciler reads its inventory entries from the full converted set, not
@@ -224,7 +229,7 @@ var _ = Describe("Reconcile Provides Shrink Refusal", func() {
 		ensureFinalizer(params, nn)
 		result, err := opmreconcile.ReconcileModuleInstance(ctx, params, ctrl.Request{NamespacedName: nn})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(result.RequeueAfter).To(BeZero())
+		Expect(result.RequeueAfter).To(Or(BeZero(), Equal(claimNotRead)))
 
 		var mi releasesv1alpha1.ModuleInstance
 		Expect(k8sClient.Get(ctx, nn, &mi)).To(Succeed())
@@ -355,7 +360,7 @@ var _ = Describe("Reconcile Provides Shrink Refusal", func() {
 		By("the next reconcile applies the upgrade and the instance converges")
 		result, err = opmreconcile.ReconcileModuleInstance(ctx, params, ctrl.Request{NamespacedName: nn})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(result.RequeueAfter).To(BeZero())
+		Expect(result.RequeueAfter).To(Or(BeZero(), Equal(claimNotRead)))
 
 		var after releasesv1alpha1.TransformerRegistration
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: claimName}, &after)).To(Succeed())
@@ -396,7 +401,7 @@ var _ = Describe("Reconcile Provides Shrink Refusal", func() {
 
 		result, err := opmreconcile.ReconcileModuleInstance(ctx, params, ctrl.Request{NamespacedName: nn})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(result.RequeueAfter).To(BeZero())
+		Expect(result.RequeueAfter).To(Or(BeZero(), Equal(claimNotRead)))
 
 		var after releasesv1alpha1.TransformerRegistration
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: claimName}, &after)).To(Succeed())

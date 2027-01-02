@@ -304,19 +304,25 @@ func TestWriteCallSitesAreClosed(t *testing.T) {
 	allowed := map[string]int{
 		// The staged apply of an apply list.
 		"internal/apply/apply.go": 1,
+		// The dry run before the first write, which also tells the fields of
+		// a drifted object: it changes nothing.
+		"internal/apply/fields.go": 1,
 		// The dry run of the claim check: it changes nothing.
 		"internal/apply/claims.go": 1,
+		// The client that the staged apply writes through: it passes each
+		// write on and sends none of its own.
+		"internal/apply/unmanaged.go": 1,
 		// The dry run of the taken-in check: it changes nothing.
 		"internal/apply/takein.go": 1,
-		// The dry run before the first write, and the two writes an apply
-		// cannot do: removing Secret keys and keeping a replica count.
-		"internal/apply/transitions.go": 3,
+		// The two writes an apply cannot do: removing Secret keys and keeping a replica count.
+		"internal/apply/transitions.go": 2,
 		// The takeover of a list entry in the way: it changes who owns the
 		// entry and no value, behind the apply verdict.
 		"internal/apply/takeback.go": 1,
 		// Status and finalizer patches of the controller's own kinds.
-		"internal/reconcile/moduleinstance.go":                      11,
-		"internal/reconcile/modulepackage.go":                       6,
+		"internal/reconcile/moduleinstance.go":                      10,
+		"internal/reconcile/modulepackage.go":                       5,
+		"internal/reconcile/undo_apps.go":                           1,
 		"internal/controller/platform_controller.go":                1,
 		"internal/controller/transformerregistration_controller.go": 1,
 		// The status patch that reports a refused claim on its instance.

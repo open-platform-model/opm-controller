@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"sync/atomic"
 
@@ -322,7 +323,7 @@ var _ = Describe("A module that writes opmodel.dev/keep false", func() {
 
 	Describe("in the drift check", func() {
 		DescribeTable("goes by what an apply would send",
-			func(name, first string, change func(name string), drifted bool) {
+			func(name, first string, change func(name string), field string) {
 				cleanup(newUnstructuredConfigMap(name, nil))
 				applied(moduleConfigMap(name, "same", first))
 				change(name)
@@ -334,37 +335,38 @@ var _ = Describe("A module that writes opmodel.dev/keep false", func() {
 				Expect(err).NotTo(HaveOccurred())
 				Expect(resource).To(Equal(rendered), "the render is not changed")
 				Expect(result.Missing).To(BeEmpty())
-				Expect(result.Drifted).To(Equal(drifted))
-				if drifted {
-					Expect(result.Names()).To(Equal([]string{"ConfigMap default/" + name}))
-				} else {
+				Expect(result.Drifted).To(Equal(field != ""))
+				if field == "" {
 					Expect(result.Names()).To(BeEmpty())
+					return
 				}
+				Expect(result.Names()).To(ConsistOf(MatchRegexp(
+					`^ConfigMap default/%s \(%s( changed by [a-z.-]+)?\)$`, name, regexp.QuoteMeta(field))), "only this field")
 			},
-			Entry("as applied", "md-same", "false", func(string) {}, false),
+			Entry("as applied", "md-same", "false", func(string) {}, ""),
 			Entry("marked by hand", "md-hand", "false",
-				func(name string) { markByHand(newUnstructuredConfigMap(name, nil), "true") }, false),
+				func(name string) { markByHand(newUnstructuredConfigMap(name, nil), "true") }, ""),
 			Entry("a typing error by hand", "md-typo", "false",
-				func(name string) { markByHand(newUnstructuredConfigMap(name, nil), "ture") }, false),
-			Entry("no annotation in the cluster", "md-lacks", noMark, func(string) {}, false),
+				func(name string) { markByHand(newUnstructuredConfigMap(name, nil), "ture") }, ""),
+			Entry("no annotation in the cluster", "md-lacks", noMark, func(string) {}, ""),
 			Entry("no annotation in the cluster, and a changed key", "md-lacks-data", noMark, func(name string) {
 				cm := liveConfigMap(name)
 				cm.Data["key"] = editedByHand
 				Expect(k8sClient.Update(ctx, cm)).To(Succeed())
-			}, true),
+			}, ".data.key"),
 			Entry("marked by hand, and a changed key", "md-hand-data", "false", func(name string) {
 				cm := liveConfigMap(name)
 				cm.Annotations[keepMark] = "true"
 				cm.Data["key"] = editedByHand
 				Expect(k8sClient.Update(ctx, cm, client.FieldOwner("kubectl-edit"))).To(Succeed())
-			}, true),
+			}, ".data.key"),
 			Entry("marked by hand, and another changed annotation", "md-hand-note", "false", func(name string) {
 				cm := liveConfigMap(name)
 				cm.Annotations[keepMark] = "true"
 				cm.Annotations[noteKey] = editedByHand
 				Expect(k8sClient.Update(ctx, cm, client.FieldOwner("kubectl-edit"))).To(Succeed())
-			}, true),
-			Entry("marked by an earlier version only", "md-module", "true", func(string) {}, true),
+			}, ".metadata.annotations."+noteKey),
+			Entry("marked by an earlier version only", "md-module", "true", func(string) {}, ".metadata.annotations."+keepMark),
 		)
 
 		It("still names an object that is missing, with the value to create it with", func() {

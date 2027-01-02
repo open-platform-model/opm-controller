@@ -181,7 +181,8 @@ var _ = Describe("A marked object with a list entry in the way", func() {
 
 		result, err := apply.DetectDrift(ctx, rm, []*unstructured.Unstructured{render})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(result.Names()).To(ConsistOf("Deployment default/" + name))
+		Expect(result.Names()).To(ConsistOf(And(HavePrefix("Deployment default/"+name+" ("),
+			ContainSubstring("ontainerPort"), Not(ContainSubstring(keepMark)))))
 
 		_, err = applying{client: k8sClient}.run(render)
 		Expect(err).NotTo(HaveOccurred())

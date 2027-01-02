@@ -129,6 +129,19 @@ package opm_controller
 									]
 									type: "string"
 								}
+								interval: {
+									description: """
+	Interval is how often the controller looks at the whole app, also when
+	nothing changed. An absent value means the interval that the controller
+	has for all instances, 10 minutes unless it is set. Zero or less is
+	refused.
+	"""
+									type: "string"
+									"x-kubernetes-validations": [{
+										message: "interval must be longer than zero"
+										rule:    "duration(self) > duration('0s')"
+									}]
+								}
 								module: {
 									description: "Module identifies the CUE module to evaluate from the OCI registry."
 									properties: {
@@ -217,6 +230,25 @@ package opm_controller
 								rollout: {
 									description: "RolloutSpec configures apply behavior for a release."
 									properties: {
+										driftCorrection: {
+											description: """
+	DriftCorrection says what the controller does when a value that the
+	module sets was changed on an object of the app, by hand or by another
+	program. None reports the change in the Drifted condition and leaves
+	it. Report names within seconds what Undo would put back, and writes
+	nothing. Undo puts the value back within seconds and removes what was
+	added with kubectl, such as a label or a variable, with a DriftUndone
+	event that names the object, the field and the program. An absent value
+	means None. An object of a ModulePackage is compared only with Report or
+	Undo.
+	"""
+											enum: [
+												"None",
+												"Report",
+												"Undo",
+											]
+											type: "string"
+										}
 										forceConflicts: {
 											description: """
 	ForceConflicts lets the controller delete and create again an object
@@ -460,7 +492,8 @@ package opm_controller
 	While the digest matches the current inputs and renderedAt is younger
 	than the manager's --drift-render-interval, a reconcile of a Ready
 	object that has observed its generation does not render, so drift is
-	re-evaluated at most once per interval while nothing changes.
+	re-evaluated at most once per interval while nothing changes, unless
+	spec.rollout.driftCorrection is Report or Undo.
 	"""
 									properties: {
 										digest: {
@@ -932,25 +965,42 @@ package opm_controller
 								}
 								dependsOn: {
 									description: """
-	DependsOn references other ModulePackage CRs that must be Ready=True before
-	this ModulePackage is reconciled. References are same-namespace only: an
-	entry whose namespace is set to anything other than this ModulePackage's
-	own is refused: the ModulePackage reports Ready=False with reason
-	DependenciesNotReady and does not reconcile.
+	DependsOn references other ModulePackage CRs that this ModulePackage waits
+	for, each until it is ready or until it is healthy (waitFor). References
+	are same-namespace only: an entry whose namespace is set to anything other
+	than this ModulePackage's own is refused: the ModulePackage reports
+	Ready=False with reason DependenciesNotReady and does not reconcile.
 	"""
 									items: {
-										description: """
-	NamespacedObjectReference contains enough information to locate the referenced Kubernetes resource object in any
-	namespace.
-	"""
+										description: "DependencyReference names a ModulePackage that another one waits for."
 										properties: {
 											name: {
-												description: "Name of the referent."
+												description: "Name of the ModulePackage."
 												type:        "string"
 											}
 											namespace: {
-												description: "Namespace of the referent, when not specified it acts as LocalObjectReference."
-												type:        "string"
+												description: """
+	Namespace of the ModulePackage. Only the own namespace is allowed, which
+	is also the default.
+	"""
+												type: "string"
+											}
+											waitFor: {
+												description: """
+	WaitFor is what has to be true of the other ModulePackage: Ready, its
+	objects are applied, or Healthy, they also work, as its condition Healthy
+	says. With Ready this ModulePackage is not reconciled at all while the
+	other one is not ready. With Healthy it is not installed before the other
+	one is ready and healthy. Once it is installed only a new version of it
+	waits, with the condition Reconciling and the reason DependencyNotHealthy:
+	Ready keeps its value, and edits by hand are still put back where
+	spec.rollout.driftCorrection asks for it. Defaults to Ready.
+	"""
+												enum: [
+													"Ready",
+													"Healthy",
+												]
+												type: "string"
 											}
 										}
 										required: ["name"]
@@ -965,9 +1015,10 @@ package opm_controller
 	inventory digests with the last applied ones. When they all match it
 	creates the applied objects that no longer exist and writes nothing
 	else, so a change made directly to an applied object is not detected or
-	reverted until the rendered output changes. A package is reconciled
+	reverted until the rendered output changes, unless
+	spec.rollout.driftCorrection asks for it. A package is reconciled
 	sooner when its source turns ready or changes, and when a package it
-	depends on turns ready. A source that is not ready and a download that
+	depends on turns ready or healthy. A source that is not ready and a download that
 	failed are retried after a delay that starts at a few seconds and doubles,
 	and is never longer than this interval. Defaults to 5 minutes.
 	"""
@@ -1005,6 +1056,25 @@ package opm_controller
 								rollout: {
 									description: "Rollout configures apply behavior."
 									properties: {
+										driftCorrection: {
+											description: """
+	DriftCorrection says what the controller does when a value that the
+	module sets was changed on an object of the app, by hand or by another
+	program. None reports the change in the Drifted condition and leaves
+	it. Report names within seconds what Undo would put back, and writes
+	nothing. Undo puts the value back within seconds and removes what was
+	added with kubectl, such as a label or a variable, with a DriftUndone
+	event that names the object, the field and the program. An absent value
+	means None. An object of a ModulePackage is compared only with Report or
+	Undo.
+	"""
+											enum: [
+												"None",
+												"Report",
+												"Undo",
+											]
+											type: "string"
+										}
 										forceConflicts: {
 											description: """
 	ForceConflicts lets the controller delete and create again an object
@@ -1284,7 +1354,8 @@ package opm_controller
 	While the digest matches the current inputs and renderedAt is younger
 	than the manager's --drift-render-interval, a reconcile of a Ready
 	object that has observed its generation does not render, so drift is
-	re-evaluated at most once per interval while nothing changes.
+	re-evaluated at most once per interval while nothing changes, unless
+	spec.rollout.driftCorrection is Report or Undo.
 	"""
 									properties: {
 										digest: {

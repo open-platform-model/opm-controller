@@ -116,6 +116,10 @@ type ModuleInstanceParams struct {
 	// objects. The zero value is the production setting; tests set its clock.
 	DeletionWait DeletionWait
 
+	// Undo holds what putting edits back needs between reconciles. Nil puts
+	// nothing back.
+	Undo *Undo
+
 	// convert exports a render result for apply. Nil, as in production,
 	// means convertRender; tests in this package set it to observe the
 	// conversion, for example that it runs while the render slot is held.
@@ -241,10 +245,12 @@ func commitPanicStatus(
 	}
 }
 
-// forgetGone drops the metrics of an instance that a read shows is gone, and
-// returns the error of the read unless it says just that.
-func forgetGone(req ctrl.Request, err error) error {
+// forgetGone drops the metrics, the watches and the render of an instance that
+// a read shows is gone, and returns the error of the read unless it says just
+// that.
+func forgetGone(undo *Undo, req ctrl.Request, err error) error {
 	if apierrors.IsNotFound(err) {
+		undo.Forget(req.NamespacedName)
 		opmmetrics.Forget(req.Name, req.Namespace)
 		return nil
 	}
@@ -264,8 +270,9 @@ func ReconcileModuleInstance(
 	// Phase 0: Load ModuleInstance, check deletion, check suspend, create patch helper.
 	var mi releasesv1alpha1.ModuleInstance
 	if err := params.Client.Get(ctx, req.NamespacedName, &mi); err != nil {
-		return ctrl.Result{}, forgetGone(req, err)
+		return ctrl.Result{}, forgetGone(params.Undo, req, err)
 	}
+	undo := startUndo(ctx, undoInstance{params, &mi})
 
 	// Instances the controller does not reconcile: CLI-owned ones and the
 	// controller's own. Both are decided before finalizer registration.
@@ -314,7 +321,9 @@ func ReconcileModuleInstance(
 	//
 	// One judgement cannot be finished without a render: an inventory Job
 	// that is absent. Then the reconcile renders after all.
-	if res, skipped := skipInstanceRender(ctx, params, patcher, &mi); skipped {
+	//
+	// With Undo it also compares the edited objects with the last render.
+	if res, done := undo.withoutRender(ctx, patcher); done {
 		return res, nil
 	}
 
@@ -501,23 +510,9 @@ func ReconcileModuleInstance(
 		return end.result, end.err
 	}
 	if err != nil && !errors.As(err, &convErr) {
-		err = explainRender(ctx, params.Client, err)
-		outcome, errMsg = classifyRenderError(&mi, params.EventRecorder, err)
-		// PlatformNotReady is a transient blocked-on-dependency state (the
-		// platform store holds no generated platform module yet), so it must
-		// retry on the fast exponential backoff like other transient failures
-		// — not the 30-minute stalled recheck. The Platform watch normally
-		// re-enqueues promptly when the platform is generated, but that edge
-		// is missed when the controller restarts into an already-Ready
-		// Platform (the regeneration emits no status event), leaving the
-		// bounded backoff as the real recovery path. A registry fetch failure
-		// the library typed, in any phase of the render, joins it on the
-		// bounded backoff: nothing else re-triggers the instance, and the
-		// registry may answer a minute later. Stalled render/resolution
-		// errors, an acquisition failure the library did not classify among
-		// them, keep the long recheck.
-		retryAfter = renderRetry(outcome, &mi, err, params.AwaitPlatform)
-		return ctrl.Result{RequeueAfter: retryAfter}, nil
+		end := instanceRenderFailed(ctx, params, patcher, &mi, undo, conditionsAtStart, err)
+		outcome, errMsg, retryAfter, skipCommit = end.outcome, end.errMsg, end.retryAfter, end.nothingAttempted
+		return end.result, nil
 	}
 
 	status.MarkModuleResolved(&mi, status.ModuleRef(mi.Spec.Module.Path, mi.Spec.Module.Version))
@@ -626,6 +621,9 @@ func ReconcileModuleInstance(
 	applyRM, applyClient, impErr := buildApplyClient(ctx, params, &mi)
 	effectiveSA, _ := resolveEffectiveSA(mi.Spec.ServiceAccountName, params.DefaultServiceAccount)
 
+	// The watches open before the objects are read, so no edit falls between.
+	undo.watch(ctx, impErr, identities.InstanceUUID, resources)
+
 	// Phase 4b: the apply guard (enhancement 0012). Every object of the apply list
 	// is read once, live and as the identity that applies, and judged by the
 	// library's apply verdict with the instance's identity: the render's, or
@@ -640,6 +638,7 @@ func ReconcileModuleInstance(
 		resources, inventoryEntries(mi.Status.Inventory), identities.InstanceUUID, adoptedAtStart,
 		lastApplyOfInstance(&mi.Status).unfinished(),
 		recordedIdentities(mi.Status.InstanceUUID, mi.Status.PreviousInstanceUUID))
+	undo.saw(guard.unmanaged)
 	// A reconcile whose guard failed writes nothing. With changed digests,
 	// or with no identity to ask with, it fails as a failed apply. With
 	// unchanged digests the failed read is reported as a failed drift check
@@ -662,8 +661,13 @@ func ReconcileModuleInstance(
 	phases.driftRan = true
 	var missing []*unstructured.Unstructured
 	var unchangeable []*unstructured.Unstructured
-	missing, unchangeable, phases.driftFailed = detectDrift(ctx, applyRM, impErr, guard.err, &mi,
+	// An app that is not taken over yet is compared as a whole, also with Undo:
+	// what follows is an apply of the whole render, or none.
+	var driftErr error
+	undo.notTakenOver = guard.notTakenOver
+	missing, unchangeable, driftErr = undo.detectDrift(ctx, guard.comparesEach(isNoOp), applyRM, impErr, guard.err,
 		withoutObjects(applyList, guard.takenIn))
+	phases.driftFailed = driftErr != nil
 	// A Job that cannot take the render is left as it is, so its managed-by
 	// label asks for no apply.
 	guard.otherRuntime = withoutObjects(guard.otherRuntime, unchangeable)
@@ -682,19 +686,20 @@ func ReconcileModuleInstance(
 	// whose managed-by label still names another OPM runtime. Then the whole
 	// list is applied, once, because the apply makes the label right.
 	// A NoOp says the cluster holds the render. A reader that is refused
-	// cannot say it: Ready turns False once the refusal is confirmed.
-	if refused := refusedNoOp(isNoOp, guard.err); refused != nil {
+	// cannot say it: Ready turns False once the refusal is confirmed. Nor can
+	// an app be Ready that the controller was given and may not change.
+	if end, refused := endRefusedCheck(params.EventRecorder, &mi, isNoOp, guard, driftErr, identities, conditionsAtStart, effectiveSA); refused {
 		// Health says at once what cannot be read.
 		applyHealth(&mi, judgeHealthAs(ctx, params, &mi, applyClient, impErr, inventoryEntries(mi.Status.Inventory)))
-		end := endRefusedNoOp(params.EventRecorder, &mi, identities, conditionsAtStart, effectiveSA, refused)
 		outcome, errMsg, retryAfter = end.outcome, end.errMsg, end.retryAfter
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
+	renderedInputs = guard.provenInputs(renderedInputs, driftErr)
 
 	digestsUnchanged := isNoOp
 	// With unchanged digests every missing Job with a TTL has finished. An
 	// apply asks the record of each one (spentTasks).
-	expired := finishedJobs(isNoOp, missing, guard.missing, converted, &mi)
+	expired := append(finishedJobs(isNoOp, missing, guard.missing, converted, &mi), undo.finished...)
 	applyList, isNoOp, restoring := planRestore(ctx, isNoOp, guard.updatesManagedBy(phases.driftFailed), missing, guard.takenIn, applyList)
 
 	// A refusal of the verdict refuses the whole reconcile, before the
@@ -724,8 +729,20 @@ func ReconcileModuleInstance(
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
 
+	// The render may have waited for its slot for minutes. When the namespace
+	// was suspended meanwhile, or cannot be read, no edit is put back, nothing
+	// is written and nothing of this attempt is recorded.
+	if ends, err := suspendedMeanwhile(ctx, params, &mi, reconcileStart); ends {
+		skipCommit = true
+		return ctrl.Result{}, err
+	}
+
+	// An apply of the whole render puts everything back itself.
+	undo.putBack(ctx, isNoOp, restoring, applyRM, applyClient, converted)
+
 	if isNoOp {
 		log.Info("No changes detected, skipping apply")
+		reportUnknownFields(params.EventRecorder, &mi, guard.unmanaged)
 		params.EventRecorder.Eventf(&mi, nil, corev1.EventTypeNormal, status.NoOpReason, "Reconcile", "No changes detected")
 		outcome = NoOp
 		identities.fillEmpty(&mi.Status.InstanceUUID)
@@ -736,15 +753,10 @@ func ReconcileModuleInstance(
 		// Judged before the deferred NoOp commit, which patches it.
 		v := judgeHealthAs(ctx, params, &mi, applyClient, impErr, inventoryEntries(mi.Status.Inventory))
 		applyHealth(&mi, v)
-		return ctrl.Result{RequeueAfter: instanceRequeue(healthRequeue(v, mi.Status.LastAppliedAt, time.Now()), params.ReconcileInterval)}, nil
-	}
-
-	// The render may have waited for its slot for minutes. When the namespace
-	// was suspended meanwhile, or cannot be read, nothing is written and
-	// nothing of this attempt is recorded.
-	if ends, err := suspendedMeanwhile(ctx, params, &mi, reconcileStart); ends {
-		skipCommit = true
-		return ctrl.Result{}, err
+		params.Undo.sawCompleted(client.ObjectKeyFromObject(&mi), v.completed)
+		undo.keep(keyDigest(renderedInputs), converted)
+		return ctrl.Result{RequeueAfter: undo.requeue(
+			instanceRequeue(healthRequeue(v, undo.followedSince(mi.Status.LastAppliedAt), time.Now()), intervalOf(params, &mi)))}, nil
 	}
 
 	previousEntries := inventoryEntries(mi.Status.Inventory)
@@ -790,10 +802,8 @@ func ReconcileModuleInstance(
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
 
-	total := applyResult.Created + applyResult.Updated + applyResult.Unchanged
-	params.EventRecorder.Eventf(&mi, nil, corev1.EventTypeNormal, status.AppliedReason, "Apply",
-		"Applied %d resources (%d created, %d updated, %d unchanged)",
-		total, applyResult.Created, applyResult.Updated, applyResult.Unchanged)
+	params.EventRecorder.Eventf(&mi, nil, corev1.EventTypeNormal, status.AppliedReason, "Apply", "%s", appliedNote(applyResult))
+	undo.applied(applyResult)
 
 	log.Info("Applied resources",
 		"created", applyResult.Created, "updated", applyResult.Updated, "unchanged", applyResult.Unchanged)
@@ -840,8 +850,39 @@ func ReconcileModuleInstance(
 	// now, so the health requeue counts from now: it is the floor.
 	v := judgeHealth(ctx, reader, newEntries)
 	applyHealth(&mi, v)
+	undo.keep(keyDigest(renderedInputs), converted)
 	now := metav1.Now()
-	return ctrl.Result{RequeueAfter: instanceRequeue(healthRequeue(v, &now, now.Time), params.ReconcileInterval)}, nil
+	return ctrl.Result{RequeueAfter: undo.requeue(
+		instanceRequeue(healthRequeue(v, &now, now.Time), intervalOf(params, &mi)))}, nil
+}
+
+// endRefusedCheck ends a reconcile that would write nothing and was refused by
+// the API server, and reports whether it was.
+func endRefusedCheck(
+	recorder events.EventRecorder, mi *releasesv1alpha1.ModuleInstance, isNoOp bool, guard guardedApply, driftErr error,
+	identities identityPlan, conditionsAtStart []metav1.Condition, effectiveSA string,
+) (phaseFail, bool) {
+	if refused := refusedNoOp(isNoOp, guard.err); refused != nil {
+		return endRefusedNoOp(recorder, mi, identities, conditionsAtStart, effectiveSA, refused), true
+	}
+	if !isNoOp || driftErr == nil {
+		return phaseFail{}, false
+	}
+	before := apimeta.FindStatusCondition(conditionsAtStart, status.ReadyCondition)
+	reported := before != nil && before.Reason == status.NotTakenOverReason
+	switch {
+	case guard.notTakenOver && apply.RefusedForGood(driftErr):
+		msg := notTakenOverNote(driftErr)
+		if !reported {
+			recorder.Eventf(mi, nil, corev1.EventTypeWarning, status.NotTakenOverReason, "Reconcile", "%s", msg)
+		}
+		return endNotTakenOver(mi, msg, msg), true
+	case reported && (guard.notTakenOver || guard.err != nil):
+		// A failure that can pass took nothing over, so what was reported stays.
+		return endNotTakenOver(mi, before.Message, driftErr.Error()), true
+	default:
+		return phaseFail{}, false
+	}
 }
 
 // refusedNoOp returns the guard's error when a reconcile that writes nothing
@@ -866,7 +907,7 @@ func endRefusedNoOp(
 ) phaseFail {
 	if !forbiddenConfirmed(conditionsAtStart, time.Now()) {
 		identities.fillEmpty(&mi.Status.InstanceUUID)
-		return phaseFail{NoOp, "", forbiddenConfirmAfter}
+		return phaseFail{outcome: NoOp, retryAfter: forbiddenConfirmAfter}
 	}
 	reason := status.ApplyFailedReason
 	if effectiveSA != "" {
@@ -876,7 +917,16 @@ func endRefusedNoOp(
 	recorder.Eventf(mi, nil, corev1.EventTypeWarning, reason, "Reconcile", "%s", msg)
 	status.MarkNotReady(mi, reason, "%s", msg)
 	retry := retryIntervalFor(FailedTransient, reconcileFailureCount(mi.Status.FailureCounters))
-	return phaseFail{FailedTransient, msg, retry}
+	return phaseFail{outcome: FailedTransient, errMsg: msg, retryAfter: retry}
+}
+
+// endNotTakenOver ends the reconcile of an app that the cli gave to the
+// controller and that the controller could not take over. It is not stalled:
+// nothing reports a right that is given later.
+func endNotTakenOver(mi *releasesv1alpha1.ModuleInstance, msg, errMsg string) phaseFail {
+	status.MarkNotReady(mi, status.NotTakenOverReason, "%s", msg)
+	retry := retryIntervalFor(FailedTransient, reconcileFailureCount(mi.Status.FailureCounters))
+	return phaseFail{outcome: FailedTransient, errMsg: errMsg, retryAfter: retry}
 }
 
 // waitEnd is how a reconcile ends when the render slots gave it no render.
@@ -914,7 +964,42 @@ func instanceWaitFailed(
 	status.MarkModuleUnresolved(mi, status.RenderTimedOutReason,
 		status.ModuleRef(mi.Spec.Module.Path, mi.Spec.Module.Version))
 	retry := retryIntervalFor(FailedTransient, reconcileFailureCount(mi.Status.FailureCounters))
-	return waitEnd{phaseFail: phaseFail{FailedTransient, msg, retry}, result: ctrl.Result{RequeueAfter: retry}}
+	return waitEnd{phaseFail: phaseFail{outcome: FailedTransient, errMsg: msg, retryAfter: retry}, result: ctrl.Result{RequeueAfter: retry}}
+}
+
+// instanceRenderFailed records a render that returned an error. A render that
+// only an undo needs leaves the status as it is (undoRun.renderFailed).
+//
+// PlatformNotReady is a transient blocked-on-dependency state (the platform
+// store holds no generated platform module yet), so it must retry on the fast
+// exponential backoff like other transient failures, not the 30-minute stalled
+// recheck. The Platform watch normally re-enqueues promptly when the platform
+// is generated, but that edge is missed when the controller restarts into an
+// already-Ready Platform (the regeneration emits no status event), leaving the
+// bounded backoff as the real recovery path. A registry fetch failure the
+// library typed, in any phase of the render, joins it on the bounded backoff:
+// nothing else re-triggers the instance, and the registry may answer a minute
+// later. Stalled render/resolution errors, an acquisition failure the library
+// did not classify among them, keep the long recheck.
+func instanceRenderFailed(
+	ctx context.Context,
+	params *ModuleInstanceParams,
+	patcher *patch.SerialPatcher,
+	mi *releasesv1alpha1.ModuleInstance,
+	undo *undoRun,
+	conditionsAtStart []metav1.Condition,
+	err error,
+) waitEnd {
+	failed := err
+	err = explainRender(ctx, params.Client, err)
+	later := &heldEvents{to: params.EventRecorder}
+	outcome, errMsg := classifyRenderError(mi, later, err)
+	if res, done := undo.renderFailed(ctx, patcher, slices.Clone(conditionsAtStart), failed); done {
+		return waitEnd{nothingAttempted: true, result: res}
+	}
+	later.release()
+	retry := renderRetry(outcome, mi, err, params.AwaitPlatform)
+	return waitEnd{phaseFail: phaseFail{outcome: outcome, errMsg: errMsg, retryAfter: retry}, result: ctrl.Result{RequeueAfter: retry}}
 }
 
 // finishedJobs returns the missing Jobs this reconcile must not create again:
@@ -986,82 +1071,32 @@ func judgeHealthAs(
 	return judgeHealth(ctx, appliedReader(effectiveSA, applyClient, params.APIReader, params.Client), entries)
 }
 
-// skipInstanceRender skips the render of mi when its inputs are unchanged
-// (instanceRenderSkippable) and the health judgement can be finished without
-// one (judgeSkippedInstance). It reports whether the reconcile is done.
-func skipInstanceRender(
-	ctx context.Context,
-	params *ModuleInstanceParams,
-	patcher *patch.SerialPatcher,
-	mi *releasesv1alpha1.ModuleInstance,
-) (ctrl.Result, bool) {
-	if !instanceRenderSkippable(ctx, params, mi) {
-		return ctrl.Result{}, false
-	}
-	return judgeSkippedInstance(ctx, params, patcher, mi)
-}
-
-// judgeSkippedInstance judges the health of a ModuleInstance whose render was
-// skipped and patches the Healthy condition alone; the patch is empty when
-// the judgement did not change it. Nothing else is written: no
-// observedGeneration, no lastAttempted*, no history, no event. A failed
-// patch is logged, and the health requeue is returned either way.
-//
-// It returns false, with nothing written, when the judgement read an
-// inventory Job as absent: the inventory does not say whether the Job sets a
-// TTL, so the caller renders, and the render removes an expired Job from the
-// inventory or restores a deleted one. After either, the next skip finds no
-// absent Job, so this costs one render per Job. While the last drift
-// detection failed a render cannot classify the Job (the missing set is
-// unknown), so the skip stands and the Job is reported Missing; without that
-// bound a failing dry-run would render on every health requeue.
-func judgeSkippedInstance(
-	ctx context.Context,
-	params *ModuleInstanceParams,
-	patcher *patch.SerialPatcher,
-	mi *releasesv1alpha1.ModuleInstance,
-) (ctrl.Result, bool) {
-	_, applyClient, buildErr := buildApplyClient(ctx, params, mi)
-	// A ServiceAccount that is gone ends the skip: the render's reconcile
-	// reports it.
-	if sa, _ := resolveEffectiveSA(mi.Spec.ServiceAccountName, params.DefaultServiceAccount); apply.IsServiceAccountGone(buildErr, sa) {
-		return ctrl.Result{}, false
-	}
-	v := judgeHealthAs(ctx, params, mi, applyClient, buildErr, inventoryEntries(mi.Status.Inventory))
-	// Only a render can say whether the object is still Ready when its own
-	// objects may not be read any more.
-	if v.forbidden {
-		return ctrl.Result{}, false
-	}
-	if v.absentJob && driftFailureCount(mi.Status.FailureCounters) == 0 {
-		logf.FromContext(ctx).Info("An inventory Job is absent, rendering to classify it")
-		return ctrl.Result{}, false
-	}
-	applyHealth(mi, v)
-	if err := patcher.Patch(ctx, mi,
-		patch.WithOwnedConditions{Conditions: []string{status.HealthyCondition}},
-	); err != nil {
-		logf.FromContext(ctx).Error(err, "Failed to patch the Healthy condition of a skipped render")
-	}
-	return ctrl.Result{RequeueAfter: instanceRequeue(healthRequeue(v, mi.Status.LastAppliedAt, time.Now()), params.ReconcileInterval)}, true
-}
-
 // requeueJitter is the largest share of the instance reconcile interval that
 // is added to it at random, so instances that reconciled in one burst (a
 // controller start, a Platform change) do not come due together for ever.
 const requeueJitter = 0.1
 
 // instanceRequeue is a ModuleInstance's requeue after a reconcile that ended
-// well: the health requeue when health asks for one, otherwise the instance
-// reconcile interval with up to requeueJitter of it added. A zero or negative
-// interval disables the periodic requeue. Nothing watches the objects an
-// instance applied, so this requeue is what keeps Healthy and Drifted current
-// and lets a deleted object be found (ADR-019).
+// well: the sooner one of the health requeue, when health asks for one, and of
+// interval with up to requeueJitter of it added. A zero or negative interval
+// disables the periodic requeue. Nothing watches the objects an instance
+// applied, unless it reports or undoes edits (ADR-023), so this requeue is what
+// keeps Healthy and Drifted current and lets a deleted object be found
+// (ADR-019).
 func instanceRequeue(healthAfter, interval time.Duration) time.Duration {
-	if healthAfter > 0 || interval <= 0 {
+	if interval <= 0 {
 		return healthAfter
 	}
-	return wait.Jitter(interval, requeueJitter)
+	return sooner(healthAfter, wait.Jitter(interval, requeueJitter))
+}
+
+// intervalOf is how often the whole of mi is looked at: spec.interval, or else
+// the interval of the controller, of which zero means never.
+func intervalOf(params *ModuleInstanceParams, mi *releasesv1alpha1.ModuleInstance) time.Duration {
+	if own := mi.Spec.Interval; own != nil && own.Duration > 0 {
+		return own.Duration
+	}
+	return params.ReconcileInterval
 }
 
 // markApplyFailure records a failed apply on the instance and returns the
@@ -1226,47 +1261,57 @@ func updateFailureCounters(
 // dry-run the API server refuses as Forbidden sets Drifted to Unknown with
 // DriftCheckForbidden. All count as a failure. resources are the objects the
 // guard allowed, without the ones this reconcile takes in.
-// It returns the resources that do not exist on the cluster, and true if
-// drift detection failed (API error); a failure leaves the missing set
+// It returns the resources that do not exist on the cluster, and why drift
+// detection failed, nil when it did not; a failure leaves the missing set
 // unknown, so it returns none.
 // On drift: sets Drifted=True. On no drift: clears Drifted condition.
-// Counter updates are deferred to Phase 7 based on the returned bool.
+// With notTakenOver the label of the cli is no drift, and a refusal that stays
+// clears what Drifted said before, when nothing else differs.
+// Counter updates are deferred to Phase 7 based on the returned error.
 // Drift detection failure is non-blocking.
 func detectDrift(
 	ctx context.Context,
 	rm *fluxssa.ResourceManager,
 	identityErr, guardErr error,
-	mi *releasesv1alpha1.ModuleInstance,
+	obj conditions.Setter,
 	resources []*unstructured.Unstructured,
-) (missing, unchangeable []*unstructured.Unstructured, failed bool) {
+	notTakenOver bool,
+) (missing, unchangeable []*unstructured.Unstructured, failed error) {
 	log := logf.FromContext(ctx)
 	if identityErr != nil {
 		log.Error(identityErr, "Drift detection did not run, the identity that applies could not be built")
-		status.MarkDriftUnknown(mi, status.ImpersonationFailedReason, "drift detection did not run: %s", identityErr)
-		return nil, nil, true
+		status.MarkDriftUnknown(obj, status.ImpersonationFailedReason, "drift detection did not run: %s", identityErr)
+		return nil, nil, identityErr
 	}
 	if guardErr != nil {
 		log.Error(guardErr, "Drift detection did not run, an object could not be read")
 		if isForbidden(guardErr) {
-			status.MarkDriftUnknown(mi, status.DriftCheckForbiddenReason, "%s", guardErr)
+			status.MarkDriftUnknown(obj, status.DriftCheckForbiddenReason, "%s", guardErr)
 		}
-		return nil, nil, true
+		return nil, nil, guardErr
 	}
 	driftResult, err := apply.DetectDrift(ctx, rm, resources)
+	if driftResult != nil && notTakenOver {
+		driftResult.LeaveOutHandover()
+	}
 	if err != nil {
 		log.Error(err, "Drift detection failed, continuing reconcile")
-		if isForbidden(err) {
-			status.MarkDriftUnknown(mi, status.DriftCheckForbiddenReason, "%s", err)
+		if driftResult != nil && driftResult.Drifted {
+			status.MarkDrifted(obj, driftResult.Names())
+		} else if isForbidden(err) {
+			status.MarkDriftUnknown(obj, status.DriftCheckForbiddenReason, "%s", err)
+		} else if notTakenOver && apply.RefusedForGood(err) {
+			status.ClearDrifted(obj)
 		}
-		return nil, nil, true
+		return nil, nil, err
 	}
 	if driftResult.Drifted {
 		log.Info("Drift detected", "driftedResources", len(driftResult.Resources))
-		status.MarkDrifted(mi, driftResult.Names())
+		status.MarkDrifted(obj, driftResult.Names())
 	} else {
-		status.ClearDrifted(mi)
+		status.ClearDrifted(obj)
 	}
-	return driftResult.Missing, driftResult.Unchangeable, false
+	return driftResult.Missing, driftResult.Unchangeable, nil
 }
 
 // planRestore turns a reconcile with unchanged digests into a restore when
@@ -2223,11 +2268,22 @@ func reportResume(ctx context.Context, recorder events.EventRecorder, mi *releas
 // the conditions of renderSkip.maySkip. It logs the skip.
 func instanceRenderSkippable(ctx context.Context, params *ModuleInstanceParams, mi *releasesv1alpha1.ModuleInstance) bool {
 	if params.DriftRenderInterval <= 0 || mi.Status.LastAppliedInputs == nil ||
-		mi.Annotations[releasesv1alpha1.AnnotationReconcileRequestedAt] != mi.Status.LastHandledReconcileAt ||
 		lastApplyOfInstance(&mi.Status).unfinished() {
 		return false
 	}
-	key := func() status.RenderInputKey {
+	skip := renderSkip{interval: params.DriftRenderInterval, now: time.Now()}
+	if !skip.maySkip(mi.Status.Conditions, mi.Generation, mi.Status.ObservedGeneration, mi.Status.LastAppliedInputs,
+		instanceKey(ctx, params, mi)) {
+		return false
+	}
+	logRenderSkip(ctx, mi.Status.LastAppliedInputs, params.DriftRenderInterval)
+	return true
+}
+
+// instanceKey returns what computes the render input key of mi before a
+// render, from the spec, the cluster Platform and the running versions.
+func instanceKey(ctx context.Context, params *ModuleInstanceParams, mi *releasesv1alpha1.ModuleInstance) func() status.RenderInputKey {
+	return func() status.RenderInputKey {
 		identity, skew := platformKeyParts(ctx, params.Client)
 		return status.RenderInputKey{
 			Source:            status.ModuleSourceDigest(mi.Spec.Module.Path, mi.Spec.Module.Version),
@@ -2238,12 +2294,6 @@ func instanceRenderSkippable(ctx context.Context, params *ModuleInstanceParams, 
 			LibraryVersion:    params.LibraryVersion,
 		}
 	}
-	skip := renderSkip{interval: params.DriftRenderInterval, now: time.Now()}
-	if !skip.maySkip(mi.Status.Conditions, mi.Generation, mi.Status.ObservedGeneration, mi.Status.LastAppliedInputs, key) {
-		return false
-	}
-	logRenderSkip(ctx, mi.Status.LastAppliedInputs, params.DriftRenderInterval)
-	return true
 }
 
 // waitingObject is a ModuleInstance or ModulePackage that waits for a render.

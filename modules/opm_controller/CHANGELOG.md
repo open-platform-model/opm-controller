@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.9.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v1.8.0...opm_controller-v1.9.0) (2027-01-02)
+
+
+### Features
+
+* wait until an app works, and put back what was changed by hand (v1) ([#544](https://github.com/open-platform-model/opm-controller/issues/544)) ([f35244a](https://github.com/open-platform-model/opm-controller/commit/f35244a1726fcbe64be869426819ae3ab56e37bc))
+
+
+### Bug Fixes
+
+* **deps:** deploy controller v1.9.0 from the controller module ([#555](https://github.com/open-platform-model/opm-controller/issues/555)) ([90ee222](https://github.com/open-platform-model/opm-controller/commit/90ee22297709db9a431025650bb25ad40761bee2))
+
 ## [1.8.0](https://github.com/open-platform-model/opm-controller/compare/opm_controller-v1.7.0...opm_controller-v1.8.0) (2027-01-01)
 
 
