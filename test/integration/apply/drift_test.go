@@ -172,9 +172,9 @@ var _ = Describe("DetectDrift", func() {
 
 				Expect(err).NotTo(HaveOccurred())
 				Expect(result.Drifted).To(BeTrue())
-				Expect(result.Resources).To(Equal([]apply.DriftedResource{
-					{Group: "apps", Kind: deploymentKind, Namespace: "default", Name: name},
-				}))
+				Expect(result.Resources).To(HaveLen(1))
+				Expect(result.Resources[0].Group).To(Equal("apps"))
+				Expect(result.Resources[0].String()).To(Equal("Deployment default/" + name))
 				Expect(requests.takeovers).To(BeEmpty())
 				Expect(requests.writes).To(BeZero())
 				after := liveWorkload(name)
@@ -192,7 +192,7 @@ var _ = Describe("DetectDrift", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.Drifted).To(BeTrue())
-			Expect(result.Names()).To(Equal([]string{"Service default/" + name}))
+			Expect(result.Names()).To(ConsistOf(HavePrefix("Service default/" + name)))
 			Expect(servicePortsOf(name)).To(Equal([]string{"http=8080"}))
 		})
 

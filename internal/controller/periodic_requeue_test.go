@@ -129,6 +129,33 @@ var _ = Describe("Periodic reconcile of a healthy ModuleInstance", func() {
 		Expect(writes.Load()).To(BeZero(), "the periodic reconcile of an unchanged instance sends no write")
 	})
 
+	DescribeTable("requeues on the interval of the instance instead of the one of the controller",
+		func(name string, ofController time.Duration) {
+			const own, upper = 5 * time.Minute, 5*time.Minute + 30*time.Second
+			beTheOwn := And(BeNumerically(">=", own), BeNumerically("<=", upper))
+			ctx := context.Background()
+			createSkipPlatform(ctx)
+			nn := createPeriodicInstance(ctx, name)
+			var mi releasesv1alpha1.ModuleInstance
+			Expect(k8sClient.Get(ctx, nn, &mi)).To(Succeed())
+			mi.Spec.Interval = &metav1.Duration{Duration: own}
+			Expect(k8sClient.Update(ctx, &mi)).To(Succeed())
+			renderer := &callCountingRenderer{}
+			rendering, skipping := periodicReconciler(renderer, 0), periodicReconciler(renderer, 30*time.Minute)
+			rendering.ReconcileInterval, skipping.ReconcileInterval = ofController, ofController
+
+			reconcileOnce(ctx, rendering, nn) // finalizer
+			Expect(reconcileOnce(ctx, rendering, nn).RequeueAfter).To(beTheOwn, "after the apply")
+			Expect(reconcileOnce(ctx, rendering, nn).RequeueAfter).To(beTheOwn, "after the NoOp")
+			Expect(reconcileOnce(ctx, skipping, nn).RequeueAfter).To(beTheOwn, "after the skipped render")
+			Expect(renderer.calls.Load()).To(Equal(int32(2)), "the last one did not render")
+			Expect(k8sClient.Get(ctx, nn, &mi)).To(Succeed())
+			Expect(mi.Status.NextRetryAt).To(BeNil(), "a periodic requeue is not a retry")
+		},
+		Entry("of 10 minutes", "periodic-own-mi", periodicInterval),
+		Entry("that is off", "periodic-own-off-mi", time.Duration(0)),
+	)
+
 	It("does not requeue when the interval is zero", func() {
 		ctx := context.Background()
 		nn := createPeriodicInstance(ctx, "periodic-disabled-mi")

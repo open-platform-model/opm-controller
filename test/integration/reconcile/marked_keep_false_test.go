@@ -15,8 +15,6 @@ import (
 	"github.com/open-platform-model/opm-controller/internal/status"
 )
 
-const kubectlAnnotate = "kubectl-annotate"
-
 // appliedRecord returns what the status keeps of the last apply: the digest of
 // the render and the inventory.
 func appliedRecord(s *waitSubject) (string, *releasesv1alpha1.Inventory) {

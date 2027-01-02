@@ -90,7 +90,7 @@ var _ = Describe("What wakes a waiting ModulePackage", func() {
 			},
 		}
 		for _, dep := range dependsOn {
-			pkg.Spec.DependsOn = append(pkg.Spec.DependsOn, fluxmeta.NamespacedObjectReference{Name: dep})
+			pkg.Spec.DependsOn = append(pkg.Spec.DependsOn, releasesv1alpha1.DependencyReference{Name: dep})
 		}
 		Expect(k8sClient.Create(context.Background(), pkg)).To(Succeed())
 		DeferCleanup(func() {

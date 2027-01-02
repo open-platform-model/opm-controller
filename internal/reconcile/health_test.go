@@ -21,6 +21,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -65,8 +66,11 @@ func deepCopyMap(m map[string]any) map[string]any {
 
 func entry(kind, name string) releasesv1alpha1.InventoryEntry {
 	e := releasesv1alpha1.InventoryEntry{Kind: kind, Namespace: "apps", Name: name, Version: "v1"}
-	if kind == "Deployment" {
+	switch kind {
+	case "Deployment":
 		e.Group = "apps"
+	case "Job":
+		e.Group = "batch"
 	}
 	return e
 }
@@ -96,6 +100,19 @@ func deployment(rolledOut, stalled bool) map[string]any {
 		"metadata": map[string]any{"name": "web", "namespace": "apps", "generation": int64(2)},
 		"spec":     map[string]any{"replicas": int64(1)},
 		"status":   st}
+}
+
+// job builds the Job apps/migrate after a pod of it failed. failed gives it the
+// condition that Kubernetes sets when it starts no other pod.
+func job(failed bool) map[string]any {
+	st := map[string]any{"failed": int64(1)}
+	if failed {
+		st["conditions"] = []any{map[string]any{"type": "Failed", "status": "True", "reason": "BackoffLimitExceeded"}}
+	} else {
+		st["active"] = int64(1)
+	}
+	return map[string]any{"apiVersion": "batch/v1", "kind": "Job",
+		"metadata": map[string]any{"name": "migrate", "namespace": "apps"}, "status": st}
 }
 
 func TestJudgeHealth_Rows(t *testing.T) {
@@ -163,6 +180,32 @@ func TestJudgeHealth_Rows(t *testing.T) {
 			wantStatus: metav1.ConditionFalse, wantReason: status.ProgressDeadlineExceededReason,
 			wantMessage: "0/2 objects ready: Deployment apps/web (NotReady), ConfigMap apps/gone (Missing)",
 			wantRequeue: healthStalled,
+		},
+		{
+			name: "a failed Job outranks a stalled Deployment, and is named before it",
+			entries: []releasesv1alpha1.InventoryEntry{
+				entry("ConfigMap", "gone"), entry("Deployment", "web"), entry("Job", "migrate")},
+			objs: map[string]map[string]any{
+				"Deployment apps/web": deployment(false, true), "Job apps/migrate": job(true)},
+			wantStatus: metav1.ConditionFalse, wantReason: status.JobFailedReason,
+			wantMessage: "0/3 objects ready: Job apps/migrate (NotReady), Deployment apps/web (NotReady), " +
+				"ConfigMap apps/gone (Missing)",
+			wantRequeue: healthStalled,
+		},
+		{
+			name:       "a failed Job outranks an unreadable object",
+			entries:    []releasesv1alpha1.InventoryEntry{entry("ConfigMap", "bad"), entry("Job", "migrate")},
+			objs:       map[string]map[string]any{"Job apps/migrate": job(true)},
+			errs:       map[string]error{"ConfigMap apps/bad": readErr},
+			wantStatus: metav1.ConditionFalse, wantReason: status.JobFailedReason,
+			wantMessage: "0/2 objects ready: Job apps/migrate (NotReady)", wantRequeue: healthStalled,
+		},
+		{
+			name:       "a Job that tries again has not failed",
+			entries:    []releasesv1alpha1.InventoryEntry{entry("Job", "migrate")},
+			objs:       map[string]map[string]any{"Job apps/migrate": job(false)},
+			wantStatus: metav1.ConditionFalse, wantReason: status.NotRolledOutReason,
+			wantMessage: "0/1 objects ready: Job apps/migrate (NotReady)", wantRequeue: healthBackoff,
 		},
 		{
 			name:       "a not-ready object outranks an unreadable one",
@@ -282,26 +325,34 @@ func TestUnreadableVerdict(t *testing.T) {
 func TestHealthRequeue(t *testing.T) {
 	now := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
 	at := func(ago time.Duration) *metav1.Time { t := metav1.NewTime(now.Add(-ago)); return &t }
-	backoff := healthVerdict{requeue: healthBackoff}
+	backoff, stalled := healthVerdict{requeue: healthBackoff}, healthVerdict{requeue: healthStalled}
+	// closely is a pause that leaves the reads 5 of the 15 seconds that
+	// Healthy may be late.
+	const least, closely = 5 * time.Second, 10 * time.Second
 	tests := []struct {
-		name string
-		v    healthVerdict
-		at   *metav1.Time
-		want time.Duration
+		name     string
+		v        healthVerdict
+		at       *metav1.Time
+		min, max time.Duration
 	}{
-		{"just applied", backoff, at(0), healthRequeueFloor},
-		{"4s ago", backoff, at(4 * time.Second), healthRequeueFloor},
-		{"10s ago", backoff, at(10 * time.Second), healthRequeueFloor},
-		{"1m ago", backoff, at(time.Minute), 30 * time.Second},
-		{"10m ago", backoff, at(10 * time.Minute), healthRequeueCeiling},
-		{"future", backoff, at(-time.Minute), healthRequeueFloor},
-		{"nil", backoff, nil, healthRequeueFloor},
-		{"stalled", healthVerdict{requeue: healthStalled}, at(time.Minute), StalledRecheckInterval},
-		{"rolled out", healthVerdict{requeue: healthNoRequeue}, at(time.Minute), 0},
+		{"just applied", backoff, at(0), least, closely},
+		{"4s ago", backoff, at(4 * time.Second), least, least},
+		{"1m ago", backoff, at(time.Minute), least, closely},
+		{"4m ago", backoff, at(4 * time.Minute), least, closely},
+		{"almost 10m ago", backoff, at(10*time.Minute - time.Second), least, closely},
+		{"10m ago", backoff, at(10 * time.Minute), 2 * time.Minute, 2 * time.Minute},
+		{"1h ago", backoff, at(time.Hour), 2 * time.Minute, 2 * time.Minute},
+		{"future", backoff, at(-time.Minute), least, least},
+		{"nil", backoff, nil, least, least},
+		{"stalled 4m ago", stalled, at(4 * time.Minute), least, closely},
+		{"stalled 11m ago", stalled, at(11 * time.Minute), StalledRecheckInterval, StalledRecheckInterval},
+		{"rolled out", healthVerdict{requeue: healthNoRequeue}, at(time.Minute), 0, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, healthRequeue(tt.v, tt.at, now))
+			got := healthRequeue(tt.v, tt.at, now)
+			assert.GreaterOrEqual(t, got, tt.min)
+			assert.LessOrEqual(t, got, tt.max)
 		})
 	}
 }
@@ -397,4 +448,36 @@ func TestJudgeInstanceAndPackageHealth_ReaderIdentity(t *testing.T) {
 		assert.Equal(t, status.HealthUnknownReason, v.reason)
 		assert.Equal(t, wantUnknown+`: serviceaccounts "deployer" not found`, v.message)
 	})
+}
+
+func TestFollowedSince(t *testing.T) {
+	now := time.Now()
+	at := func(ago time.Duration) *metav1.Time { return &metav1.Time{Time: now.Add(-ago)} }
+	app := types.NamespacedName{Namespace: "default", Name: "app"}
+
+	var none *Undo
+	if got := none.followedSince(app, at(time.Hour)); !got.Equal(at(time.Hour)) {
+		t.Errorf("without Undo: got %v, want the last apply", got)
+	}
+
+	u := &Undo{requests: map[types.NamespacedName]time.Time{}}
+	if got := u.followedSince(app, nil); got != nil {
+		t.Errorf("nothing happened yet: got %v, want nil", got)
+	}
+	u.requested(app, now.Add(-9*time.Minute))
+	if got := u.followedSince(app, at(time.Hour)); !got.Equal(at(9 * time.Minute)) {
+		t.Errorf("a request after the apply: got %v", got)
+	}
+	if got := u.followedSince(app, at(time.Minute)); !got.Equal(at(time.Minute)) {
+		t.Errorf("an apply after the request: got %v", got)
+	}
+
+	stuck := healthVerdict{requeue: healthStalled}
+	if got := healthRequeue(stuck, u.followedSince(app, at(time.Hour)), now); got != healthFollowedCeiling {
+		t.Errorf("9 minutes after the request: requeue %v, want %v", got, healthFollowedCeiling)
+	}
+	later := now.Add(time.Minute)
+	if got := healthRequeue(stuck, u.followedSince(app, at(time.Hour)), later); got != StalledRecheckInterval {
+		t.Errorf("10 minutes after the request: requeue %v, want %v", got, StalledRecheckInterval)
+	}
 }

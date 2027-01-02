@@ -78,9 +78,20 @@ type GuardResult struct {
 	// instance's UUID label, are drift and not listed here.
 	OtherRuntime []*unstructured.Unstructured
 
+	// NotTakenOver says that the instance moved from the cli to the
+	// controller and the controller never applied it: an allowed object of the
+	// inventory carries the managed-by value of the cli, and none carries the
+	// one of the controller. Jobs count for neither, because a finished Job
+	// can keep its label for good.
+	NotTakenOver bool
+
 	// LetGo are the objects whose adopt annotation names another instance.
 	// They are not applied and the reconcile goes on.
 	LetGo []Judged
+
+	// Unmanaged are the allowed objects that exist and name fields to leave
+	// alone.
+	Unmanaged []Unmanaged
 
 	// Refused are the objects that are being deleted, are not managed by
 	// OPM, or belong to another instance. A refused object exists.
@@ -141,6 +152,7 @@ func Guard(ctx context.Context, c client.Reader, in GuardInput) (*GuardResult, e
 	}
 
 	result := &GuardResult{}
+	managedBy := map[string]bool{}
 	for _, resource := range in.Resources {
 		gvk := resource.GroupVersionKind()
 		obj := ownership.Object{
@@ -181,12 +193,19 @@ func Guard(ctx context.Context, c client.Reader, in GuardInput) (*GuardResult, e
 			if live != nil && inInventory && namesOtherRuntime(live, resource) && !namesOtherInstance(live, in.Identity) {
 				result.OtherRuntime = append(result.OtherRuntime, resource)
 			}
+			if live != nil && inInventory && !isJob(resource) && !namesOtherInstance(live, in.Identity) {
+				managedBy[live.GetLabels()[labels.ManagedBy]] = true
+			}
+			_, note := keepUnmanaged(live, resource)
+			result.Unmanaged = append(result.Unmanaged, note)
 		case verdict.Refuse == ownership.RefuseAdoptedElsewhere:
 			result.LetGo = append(result.LetGo, judged(resource, verdict, inInventory))
 		default:
 			result.Refused = append(result.Refused, judged(resource, verdict, inInventory))
 		}
 	}
+	result.Unmanaged = withoutComponentLines(result.Unmanaged)
+	result.NotTakenOver = managedBy[labels.ManagedByCLI] && !managedBy[labels.ManagedByController]
 	return result, nil
 }
 
