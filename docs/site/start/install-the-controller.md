@@ -36,7 +36,7 @@ The controller is the OPM module `opmodel.dev/modules/opm_controller`; each modu
 
    `--version` takes a module version (`X.Y.Z` pins, `vN` floats to the newest of major N), not a controller tag. A refused install changes nothing: it refuses a controller with a higher major or minor than the CLI, an invalid value, and an existing object OPM does not manage. `--timeout` bounds all waits. `--crds-only` needs no registry and creates no instance or Platform.
 
-   To upgrade, run it again with a newer opm release or `--version`. It deletes objects the new version no longer renders, except resource definitions and the namespace. Read the [upgrade notes](/docs/start/install-the-controller/#upgrade-notes) first.
+   To upgrade, run it again with a newer opm release or `--version`. It deletes objects the new version no longer renders, except resource definitions and the namespace. Read the [upgrade notes](/docs/start/install-the-controller/#upgrade-notes) first. Upgrade every `opm` that applies to the cluster, also on other hosts and in pipelines, before the controller: an `opm` with a lower major or minor version than the controller refuses to apply, with the error `your CLI (...) is older than the cluster controller (...)`.
 
    A cluster whose controller was built on core 2, which is every release before `v1.0.0-beta.11`, moves in this order: upgrade the controller, then set the Platform to a build of the opm catalog at `4.9.0` or later (step 3), then move each instance to a release of its module that is built on core 1. No pair of controller and catalog renders both generations. After the controller upgrade, the Platform reports `READY` `False` with reason `CoreMajorMismatch`. Each controller-managed instance reports `PlatformNotReady`. Both stay so until you set the Platform to a build on core 1. An instance whose module is still on core 2 then fails its render until its own move, with the reason of the step that fails, for example `RenderFailed` or `ResolutionFailed`. A refusal or a failed render applies nothing and deletes nothing, and the workloads keep running. The [controller release notes](https://github.com/open-platform-model/opm-controller/releases) name the breaking changes of each release.
 
@@ -260,6 +260,24 @@ kubectl -n opm-system rollout restart deployment/opm-controller-manager
 ## Upgrade notes
 
 These versions need a look before you upgrade. Every version that is not listed needs nothing.
+
+### Controller 1.9.0
+
+**An app that the controller could never change is not `Ready` any more.** After you gave an app from the CLI to the controller with `spec.owner`, it was `Ready` even when its ServiceAccount, or a policy, did not allow any change. Now `Ready` is `False` with the reason `NotTakenOver`, which names what is refused. Before you upgrade, look for apps whose objects still carry the label of the CLI:
+
+```bash
+kubectl get deployments,statefulsets,services,configmaps -A -l app.kubernetes.io/managed-by=opm-cli
+```
+
+An object in this list whose instance belongs to the controller shows such an app. Give its ServiceAccount the rights, and the controller takes the app over by itself.
+
+**A failed Job is named.** `Healthy` is `False` with the reason `JobFailed`, where it said `NotRolledOut` before. An alert that looks for the reason needs a check.
+
+**A custom resource counts as healthy later.** It counts only when its own controller has seen the last change. Before, its earlier answer counted. The same holds for a route and a gateway. A resource of another API group that shares its name with one of Kubernetes, such as the `Service` of Knative, is now judged by its own `Ready` condition.
+
+**Two things are new, and off unless you turn them on.** The controller can [undo hand edits](/docs/operating/undo-hand-edits/), and a package can [wait until another one works](/docs/operating/wait-until-an-app-works/). Undoing needs `list` and `watch` for the ServiceAccount of the app. Before you turn it on, set it to `Report` and read what would go. A volume of a Deployment that you moved to another claim by hand would go back to the claim of the module.
+
+`opm controller install` of the new version updates the custom resource definitions. If you apply your own manifests, update them too: without them the API server drops the new fields.
 
 ### Controller 1.8.0
 

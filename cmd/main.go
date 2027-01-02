@@ -47,6 +47,7 @@ import (
 	_ "github.com/open-platform-model/opm-controller/internal/metrics"
 	platformstore "github.com/open-platform-model/opm-controller/internal/platform"
 	"github.com/open-platform-model/opm-controller/internal/providerclaim"
+	"github.com/open-platform-model/opm-controller/internal/reconcile"
 	"github.com/open-platform-model/opm-controller/internal/render"
 	"github.com/open-platform-model/opm-controller/internal/source"
 	"github.com/open-platform-model/opm-controller/internal/status"
@@ -88,6 +89,7 @@ func main() {
 	var driftRenderInterval time.Duration
 	var instanceReconcileInterval time.Duration
 	var renderTimeout time.Duration
+	var driftLimits reconcile.UndoLimits
 	var metricsAddr string
 	var metricsCertPath, metricsCertName, metricsCertKey string
 	var webhookCertPath, webhookCertName, webhookCertKey string
@@ -142,12 +144,14 @@ func main() {
 		"Longest a ModuleInstance or ModulePackage reconcile skips its render after the last render that "+
 			"left the cluster holding its output, while the render's inputs are unchanged (module source, "+
 			"values, platform package identity, catalog skew policy, controller and library versions) and the "+
-			"object is Ready and has observed its generation. A skipped reconcile renders nothing, runs no "+
-			"drift detection and patches no status, so drift is re-evaluated at most once per interval per "+
-			"unchanged object. The interval schedules no reconcile of its own (--instance-reconcile-interval "+
-			"does, for a healthy ModuleInstance). 0 disables the skip: every reconcile renders.")
+			"object is Ready and has observed its generation. A skipped reconcile renders nothing and runs no "+
+			"drift detection, so drift is re-evaluated at most once per interval per unchanged object, "+
+			"unless spec.rollout.driftCorrection is Report or Undo. The interval schedules no "+
+			"reconcile of its own (--instance-reconcile-interval does, for a healthy ModuleInstance). "+
+			"0 disables the skip: every reconcile renders.")
 	registerInstanceReconcileIntervalFlag(flag.CommandLine, &instanceReconcileInterval)
 	registerRenderTimeoutFlag(flag.CommandLine, &renderTimeout)
+	registerDriftLimitFlags(flag.CommandLine, &driftLimits)
 	registerDefaultPruneFlag(flag.CommandLine, &defaultPrune)
 	flag.BoolVar(&enableHTTP2, "enable-http2", false,
 		"If set, HTTP/2 will be enabled for the metrics and webhook servers")
@@ -169,6 +173,10 @@ func main() {
 	}
 	if err := validateInstanceReconcileInterval(instanceReconcileInterval); err != nil {
 		setupLog.Error(err, "Invalid flag value", "value", instanceReconcileInterval.String())
+		os.Exit(1)
+	}
+	if err := validateDriftLimits(driftLimits); err != nil {
+		setupLog.Error(err, "Invalid flag value")
 		os.Exit(1)
 	}
 	if err := validateRenderTimeout(renderTimeout); err != nil {
@@ -364,6 +372,7 @@ func main() {
 		LibraryVersion:        libraryVersion,
 		DriftRenderInterval:   driftRenderInterval,
 		ReconcileInterval:     instanceReconcileInterval,
+		DriftLimits:           driftLimits,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "ModuleInstance")
 		os.Exit(1)
@@ -391,6 +400,7 @@ func main() {
 		ControllerVersion:     controllerVersion,
 		LibraryVersion:        libraryVersion,
 		DriftRenderInterval:   driftRenderInterval,
+		DriftLimits:           driftLimits,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "ModulePackage")
 		os.Exit(1)
@@ -487,7 +497,8 @@ func registerInstanceReconcileIntervalFlag(fs *flag.FlagSet, p *time.Duration) {
 	fs.DurationVar(p, "instance-reconcile-interval", defaultInstanceReconcileInterval,
 		"How long after a ModuleInstance reconcile that ended well (applied, no change, or a skipped "+
 			"render) with nothing still rolling out the instance is reconciled again, with up to 10 "+
-			"percent added at random. Nothing watches the objects an instance applied, so this is what "+
+			"percent added at random. spec.interval of an instance takes its place. Without "+
+			"spec.rollout.driftCorrection nothing watches the objects an instance applied, so this is what "+
 			"keeps its Healthy and Drifted conditions current and creates an object deleted by hand "+
 			"again. While the render inputs are unchanged the periodic reconcile only judges health; it "+
 			"renders, detects drift and restores missing objects once per --drift-render-interval. "+
@@ -552,3 +563,25 @@ func renderSeats(renders int) int { return renders + 3 }
 // enough for every render and every seat, and five more for the work that
 // needs no render.
 func reconcileWorkers(renders int) int { return renders + renderSeats(renders) + 5 }
+
+// registerDriftLimitFlags registers --drift-max-tries and --drift-max-pause on
+// fs.
+func registerDriftLimitFlags(fs *flag.FlagSet, limits *reconcile.UndoLimits) {
+	fs.IntVar(&limits.MaxTries, "drift-max-tries", 20,
+		"How often the controller puts the same edit of an object back when another program sets its value again "+
+			"(spec.rollout.driftCorrection: Undo). After that it gives in for the object and reports it.")
+	fs.DurationVar(&limits.MaxPause, "drift-max-pause", time.Hour,
+		"The longest pause between two of these tries. The pauses begin at 10 seconds and double up to this.")
+}
+
+// validateDriftLimits refuses a number of tries below 1 and a pause of zero or
+// less.
+func validateDriftLimits(limits reconcile.UndoLimits) error {
+	if limits.MaxTries < 1 {
+		return fmt.Errorf("--drift-max-tries must be 1 or more, got %d", limits.MaxTries)
+	}
+	if limits.MaxPause <= 0 {
+		return fmt.Errorf("--drift-max-pause must be more than 0, got %s", limits.MaxPause)
+	}
+	return nil
+}

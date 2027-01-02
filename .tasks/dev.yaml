@@ -1,5 +1,10 @@
 version: '3'
 
+vars:
+  # The specs of this suite mostly wait, and one process would need more than
+  # the 10 minutes of `go test`. Each Ginkgo process starts its own API server.
+  TEST_RECONCILE: go run github.com/onsi/ginkgo/v2/ginkgo -procs=4 --timeout=30m ./test/integration/reconcile
+
 tasks:
   fmt:
     desc: Format Go code
@@ -83,8 +88,11 @@ tasks:
       OPM_TEST_REGISTRY_FORCE: '{{.SEEDED_REGISTRY_FORCE | default (env "OPM_TEST_REGISTRY_FORCE")}}'
     cmds:
       - |
-        KUBEBUILDER_ASSETS="$("{{.ENVTEST}}" use {{.ENVTEST_K8S_VERSION}} --bin-dir "{{.LOCALBIN}}" -p path)" \
-        go test $(go list ./... | grep -v /e2e) -coverprofile cover.out
+        export KUBEBUILDER_ASSETS="$("{{.ENVTEST}}" use {{.ENVTEST_K8S_VERSION}} --bin-dir "{{.LOCALBIN}}" -p path)"
+        failed=0
+        go test $(go list ./... | grep -v -e /e2e -e /test/integration/reconcile) -coverprofile cover.out || failed=1
+        {{.TEST_RECONCILE}} || failed=1
+        exit $failed
 
   test:one:
     desc: 'Run one test package or one suite entrypoint. Vars: TEST_PKG (default ./internal/controller), RUN (go test -run regexp), FOCUS (Ginkgo focus). Example: task dev:test:one RUN=TestControllers FOCUS="ModuleInstance Controller"'
@@ -95,7 +103,7 @@ tasks:
     cmds:
       - |
         KUBEBUILDER_ASSETS="$("{{.ENVTEST}}" use {{.ENVTEST_K8S_VERSION}} --bin-dir "{{.LOCALBIN}}" -p path)" \
-        go test {{.TEST_PKG | default "./internal/controller"}}{{if .RUN}} -run '{{.RUN}}'{{end}}{{if .FOCUS}} -ginkgo.focus='{{.FOCUS}}'{{end}}
+        go test -timeout 45m {{.TEST_PKG | default "./internal/controller"}}{{if .RUN}} -run '{{.RUN}}'{{end}}{{if .FOCUS}} -ginkgo.focus='{{.FOCUS}}'{{end}}
 
   test:seeded:
     desc: 'Run unit and integration tests against the tree''s fixtures: seed the local registry from test/fixtures/modules (registry from `task registry:start` at the workspace root), then test with the MIXED mapping and OPM_TEST_REGISTRY_FORCE=1. This is what PR CI runs.'
@@ -120,8 +128,11 @@ tasks:
       KUSTOMIZE: '{{.KUSTOMIZE}}'
     cmds:
       - |
-        KUBEBUILDER_ASSETS="$("{{.ENVTEST}}" use {{.ENVTEST_K8S_VERSION}} --bin-dir "{{.LOCALBIN}}" -p path)" \
-        go test $(go list ./... | grep -v /e2e) -coverprofile cover.out
+        export KUBEBUILDER_ASSETS="$("{{.ENVTEST}}" use {{.ENVTEST_K8S_VERSION}} --bin-dir "{{.LOCALBIN}}" -p path)"
+        failed=0
+        go test $(go list ./... | grep -v -e /e2e -e /test/integration/reconcile) -coverprofile cover.out || failed=1
+        {{.TEST_RECONCILE}} || failed=1
+        exit $failed
 
   e2e:
     desc: Run e2e tests against a Kind cluster (controller pulls catalog from ghcr default)

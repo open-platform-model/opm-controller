@@ -30,7 +30,7 @@ An app is a `ModuleInstance` or a `ModulePackage`, and it belongs to the namespa
    kubectl annotate namespace shop --overwrite opmodel.dev/suspend=true
    ```
 
-   The controller begins no new apply for the apps in `shop`. An apply that runs already is finished. That includes the clean-up after it: objects that the new version no longer has are deleted, when the app deletes such objects.
+   The controller begins no new apply for the apps in `shop`, and [puts no hand edit back](/docs/operating/undo-hand-edits/) until you take the annotation off. An apply that runs already is finished. That includes the clean-up after it: objects that the new version no longer has are deleted, when the app deletes such objects.
 
 2. Check that each app says so.
 

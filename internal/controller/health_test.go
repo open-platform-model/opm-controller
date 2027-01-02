@@ -265,6 +265,13 @@ var _ = Describe("ModuleInstance Healthy condition", func() {
 		reconcileOnce(ctx, r, nn)
 
 		setDeploymentStatus(ctx, false, true)
+		By("the first 10 minutes after the apply are followed closely")
+		Expect(reconcileOnce(ctx, r, nn).RequeueAfter).To(BeNumerically("<=", 10*time.Second))
+
+		applied := metav1.NewTime(time.Now().Add(-11 * time.Minute))
+		instance := get(ctx, nn)
+		instance.Status.LastAppliedAt = &applied
+		Expect(k8sClient.Status().Update(ctx, instance)).To(Succeed())
 		res := reconcileOnce(ctx, r, nn)
 
 		Expect(res.RequeueAfter).To(Equal(opmreconcile.StalledRecheckInterval))
@@ -272,6 +279,12 @@ var _ = Describe("ModuleInstance Healthy condition", func() {
 		Expect(h.Status).To(Equal(metav1.ConditionFalse))
 		Expect(h.Reason).To(Equal(status.ProgressDeadlineExceededReason))
 		Expect(h.Message).To(ContainSubstring("Deployment " + namespace + "/" + healthDeploymentName))
+
+		By("an interval that is longer, and one that is sooner")
+		r.ReconcileInterval = time.Hour
+		Expect(reconcileOnce(ctx, r, nn).RequeueAfter).To(Equal(opmreconcile.StalledRecheckInterval))
+		r.ReconcileInterval = periodicInterval
+		Expect(reconcileOnce(ctx, r, nn).RequeueAfter).To(beThePeriodicRequeue())
 	})
 
 	It("re-judges on a NoOp", func() {

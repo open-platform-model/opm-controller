@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	fluxmeta "github.com/fluxcd/pkg/apis/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -50,7 +49,7 @@ func TestCheckDependsOn(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		dependsOn   []fluxmeta.NamespacedObjectReference
+		dependsOn   []releasesv1alpha1.DependencyReference
 		objects     []runtime.Object
 		wantBlocker string // substring to look for
 		wantErr     string
@@ -61,25 +60,25 @@ func TestCheckDependsOn(t *testing.T) {
 		},
 		{
 			name:      "empty dependencies slice",
-			dependsOn: []fluxmeta.NamespacedObjectReference{},
+			dependsOn: []releasesv1alpha1.DependencyReference{},
 		},
 		{
 			name:      "all dependencies ready",
-			dependsOn: []fluxmeta.NamespacedObjectReference{{Name: "dep-a"}, {Name: "dep-b"}},
+			dependsOn: []releasesv1alpha1.DependencyReference{{Name: "dep-a"}, {Name: "dep-b"}},
 			objects: []runtime.Object{
 				readyModulePackageFixture("dep-a", true),
 				readyModulePackageFixture("dep-b", true),
 			},
 		},
 		{
-			// spec.dependsOn waits on Ready, never on Healthy.
+			// An entry without waitFor waits on Ready, never on Healthy.
 			name:      "ready dependency that has not rolled out",
-			dependsOn: []fluxmeta.NamespacedObjectReference{{Name: "dep-rolling"}},
+			dependsOn: []releasesv1alpha1.DependencyReference{{Name: "dep-rolling"}},
 			objects:   []runtime.Object{notRolledOutModulePackageFixture("dep-rolling")},
 		},
 		{
 			name:      "one dependency not ready",
-			dependsOn: []fluxmeta.NamespacedObjectReference{{Name: "dep-a"}, {Name: "dep-b"}},
+			dependsOn: []releasesv1alpha1.DependencyReference{{Name: "dep-a"}, {Name: "dep-b"}},
 			objects: []runtime.Object{
 				readyModulePackageFixture("dep-a", true),
 				readyModulePackageFixture("dep-b", false),
@@ -88,7 +87,7 @@ func TestCheckDependsOn(t *testing.T) {
 		},
 		{
 			name:      "dependency missing Ready condition",
-			dependsOn: []fluxmeta.NamespacedObjectReference{{Name: "dep-pending"}},
+			dependsOn: []releasesv1alpha1.DependencyReference{{Name: "dep-pending"}},
 			objects: []runtime.Object{&releasesv1alpha1.ModulePackage{
 				ObjectMeta: metav1.ObjectMeta{Name: "dep-pending", Namespace: ns},
 			}},
@@ -96,18 +95,36 @@ func TestCheckDependsOn(t *testing.T) {
 		},
 		{
 			name:        "dependency does not exist",
-			dependsOn:   []fluxmeta.NamespacedObjectReference{{Name: "missing-dep"}},
+			dependsOn:   []releasesv1alpha1.DependencyReference{{Name: "missing-dep"}},
 			objects:     []runtime.Object{},
 			wantBlocker: "missing-dep",
 		},
 		{
 			name:      "cross-namespace dependency rejected",
-			dependsOn: []fluxmeta.NamespacedObjectReference{{Name: "dep-a", Namespace: "other-ns"}},
+			dependsOn: []releasesv1alpha1.DependencyReference{{Name: "dep-a", Namespace: "other-ns"}},
 			wantErr:   "cross-namespace",
 		},
 		{
+			name: "cross-namespace dependency rejected, also to wait for Healthy",
+			dependsOn: []releasesv1alpha1.DependencyReference{
+				{Name: "dep-a", Namespace: "other-ns", WaitFor: releasesv1alpha1.DependencyHealthy},
+			},
+			wantErr: "cross-namespace",
+		},
+		{
+			name: "neither a Ready nor a Healthy entry is met",
+			dependsOn: []releasesv1alpha1.DependencyReference{
+				{Name: "dep-a", WaitFor: releasesv1alpha1.DependencyHealthy}, {Name: "dep-b"},
+			},
+			objects: []runtime.Object{
+				notRolledOutModulePackageFixture("dep-a"),
+				readyModulePackageFixture("dep-b", false),
+			},
+			wantBlocker: "dep-b",
+		},
+		{
 			name:      "same-namespace dependency with explicit namespace",
-			dependsOn: []fluxmeta.NamespacedObjectReference{{Name: "dep-a", Namespace: ns}},
+			dependsOn: []releasesv1alpha1.DependencyReference{{Name: "dep-a", Namespace: ns}},
 			objects:   []runtime.Object{readyModulePackageFixture("dep-a", true)},
 		},
 	}

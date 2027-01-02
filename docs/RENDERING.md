@@ -183,9 +183,10 @@ which the object renders again. Its only status write is the `Healthy`
 judgement: it reads the objects in `status.inventory` (and, under
 impersonation, the ServiceAccount) through the identity that applied them,
 and patches the `Healthy` condition alone, only when the judgement changed it. A skipped ModuleInstance requeues when health asks
-for it (half the time since `lastAppliedAt`, 5 seconds to 2 minutes, while it
-has not rolled out; 30 minutes after a Deployment's progress deadline), and
-otherwise on `--instance-reconcile-interval` (see "What reconciles a healthy
+for it (every 5 to 10 seconds while it is not healthy, in the 10 minutes after
+an apply, an undo of an edit or a requested reconcile, and then every 2 minutes,
+or every 30 when a Job failed or a Deployment is past its progress deadline, but
+never later than the interval below), and otherwise on `--instance-reconcile-interval` (see "What reconciles a healthy
 ModuleInstance"); a skipped ModulePackage requeues on its `spec.interval`, or
 sooner when health asks for it.
 
@@ -193,9 +194,8 @@ Every health requeue of an object that has not rolled out renders when the
 skip cannot apply: with `--drift-render-interval=0`, and while
 `status.lastAppliedInputs` is unset because the key is incomplete (a Platform
 without `status.packageIdentity`, for example). A `NoOp` does not move
-`lastAppliedAt`, so such an object renders from every 5 seconds just after the
-apply, settling at every 2 minutes about four minutes later, until it rolls
-out.
+`lastAppliedAt`, so such an object renders every 5 to 10 seconds for 10 minutes
+after the apply, and then every 2 minutes, until it rolls out.
 
 `status.lastAppliedInputs` is written on a successful apply and on a `NoOp`
 that rendered, from the platform identity and skew policy the render itself
@@ -257,15 +257,16 @@ Rules for later changes:
 ## What reconciles a healthy ModuleInstance
 
 The ModuleInstance controller watches the ModuleInstance (spec changes only)
-and the Platform. It does not watch the objects an instance applied. A
+and the Platform. It does not watch the objects an instance applied, unless
+the instance undoes or reports edits (see "An edit is undone" below). A
 reconcile that ended well (an apply, a `NoOp` or a skipped render) with
 nothing still rolling out therefore requeues itself after
 `--instance-reconcile-interval` (default `10m`, with up to 10 percent added at
 random so instances that reconciled in one burst spread out). `0` disables
 the periodic reconcile: the instance is then reconciled only by a spec
 change, a Platform change or a controller start. A negative value stops the
-controller at start. The interval is one value for the controller; a
-ModuleInstance has no `spec.interval` (ADR-019). Suspended instances,
+controller at start. `spec.interval` of a ModuleInstance takes the place of the
+flag for that instance. Suspended instances,
 CLI-owned instances and the controller's own instance are not requeued, and a
 failed, stalled or still rolling out instance keeps the requeue of that
 state.
@@ -277,10 +278,14 @@ What the periodic reconcile does depends on the render skip above:
 | Less than `--drift-render-interval` | Skips the render and judges health | One uncached read per inventory object; no render slot; a status write only when `Healthy` changed |
 | More | Renders, runs drift detection, restores missing objects, judges health | One render slot for one render, one dry-run per rendered object, one status write (`renderedAt`), one `Normal` event |
 
+The times of an undo and of a request are kept in memory, so after a start of the
+controller only the last apply counts.
+
 So `Healthy` of an unchanged instance is at most one reconcile interval old.
 `Drifted` is at most the drift render interval plus one reconcile interval
 old, because the render happens on the first periodic reconcile after the
-drift render interval: about 41 minutes at the defaults.
+drift render interval: about 41 minutes at the defaults. With `Report` or
+`Undo` it follows an edit within seconds.
 
 ### Which identity runs drift detection
 
@@ -310,8 +315,161 @@ The controller does not send the dry-run as itself when the ServiceAccount
 fails. A dry-run that fails for another reason (a timeout, a server error)
 adds one to the counter and leaves `Drifted` as it was. A refusal for a list
 entry that another program holds, such as a port changed with `kubectl`, is no
-failure: the object counts as drifted. The first drift
+failure: the object counts as drifted. The other objects are compared all the
+same, and when one of them differs, `Drifted` names it. A
+PersistentVolumeClaim that was made larger than the render asks for is compared
+with its own size, because Kubernetes makes no claim smaller. The first drift
 detection that succeeds replaces `Unknown` with its verdict.
+
+### An edit is undone
+
+With `spec.rollout.driftCorrection: Undo` the controller puts a changed value of
+a ModuleInstance or a ModulePackage back within seconds (ADR-023). The controller watches the metadata of the
+objects, as the identity that applies them, and needs `list` and `watch` for
+it. Without these rights the edit goes back with the periodic comparison.
+
+An edited object is compared with the last render, which the controller keeps
+in memory. No render runs, and `status.history`, `lastAttempted*` and
+`lastApplied*` stay as they are. Each object that is put back gets one
+`DriftUndone` event with its fields and the programs that changed them.
+
+| Situation | What happens |
+| --- | --- |
+| An object was edited | That object is compared and put back |
+| The interval of the app passed ("How often the whole app is looked at") | Every object is compared, without a render |
+| `--drift-render-interval` passed too | The reconcile renders, and compares every object |
+| `kubectl` added a label, a variable, a container or another field | It is removed, and the event says "added by" |
+| Another program added something | It stays |
+| `kubectl rollout restart` ran | Its mark stays, also when something else on the object goes back |
+| An annotation beginning with `opmodel.dev/` was added | It stays, and nothing reports it. Where the module sets it, the value of the module counts, except over a mark `opmodel.dev/keep` that was set by hand |
+| The module sets no `spec.replicas` and `kubectl` scaled the object | The count stays |
+| Something was added to a PersistentVolumeClaim, or a finalizer or an owner to any object | It stays, and nothing reports it |
+| A volume of a Deployment was moved to another claim | It goes back, and the pods start again with the claim of the render |
+| A volume of a StatefulSet was moved to another claim | It stays, because the data is there now. `Drifted` is `True` and says so |
+| An object was deleted | The instance renders at once and creates it again. When that render fails, `Ready` stays, the controller tries again every minute, and edits of other objects still go back |
+| A Job without `ttlSecondsAfterFinished` was deleted | It is not created again when the instance was `Healthy` before, because then the Job had finished, or when the controller saw it completed: the watch sees that at once, and a judgement of health at its next look. Without the right to watch Jobs, only the look counts, so one that is deleted before it runs again. It leaves `status.inventory`. What was seen is kept in memory: a suspend, a start of the controller and the next apply forget it, and an apply of another version creates the Job again |
+| The controller started | Each such instance renders once. When that render fails, the instance stays as it is, `Drifted` is no longer `InSync`, and the controller tries again |
+| An object cannot be compared or put back | `Drifted` is `True` and names it, `Ready` stays, and the controller tries again after the pauses below |
+| The instance is suspended, is being deleted or belongs to the CLI | Nothing is watched and nothing goes back |
+| A new version does not render or apply | Nothing goes back until the instance is `Ready` again |
+
+An addition cannot be removed by an apply of the render, because another
+manager holds it. The controller first asks the API server about the render as
+a dry run, then writes the addition to its own name in `managedFields`, and then
+applies. A refused dry run leaves everything as it is. When the controller stops
+in between, the next comparison finds the field and removes it.
+
+Undoing never deletes an object to make it anew.
+
+#### When the same is changed again
+
+The first undo of a field comes at once. When the field differs again, the next
+undo waits 10 seconds, and each further one twice as long, at most
+`--drift-max-pause` (default one hour). Edits during a pause wake nobody and go
+back with its end. Meanwhile `Drifted` is `True` and names the number of undos
+and the time of the next one.
+
+After `--drift-max-tries` undos (default 20, about 11 hours) the controller gives
+in for that object and writes it no more. `Drifted` has the reason
+`DriftUndoGivenUp`, and a Warning event names the object, the field and the
+program. The other objects go on being put back. An object that is deleted again
+and again is counted in the same way, and an undo that the API server refuses
+counts as a try. So does a comparison that it refuses: the message then says
+`not compared`, and nobody need have changed the object. An object that was
+given up is still compared with each look at the whole app, so a refusal ends
+by itself when its cause, such as a missing right, is gone.
+
+The count is kept in memory for each field of an object. It begins anew with the
+apply of a new version, with `opmodel.dev/reconcile-requested-at`, when the
+rendered values held for one hour, and when the controller starts. A render that
+only `--drift-render-interval` asked for changes nothing.
+
+#### What is different for a package
+
+- Without `Report` or `Undo` a ModulePackage is not compared, and has no
+  condition `Drifted`.
+- The source is resolved before an edit is looked at. When it serves another
+  artifact than the last render came from, that one is rendered and applied, and
+  no old value is written. An edit fetches nothing.
+- While the source, or a package in `spec.dependsOn` without `waitFor: Healthy`,
+  is not `Ready`, no edit goes back. That happens when the wait ends.
+- A reconcile that renders still fails when an object cannot be read.
+
+#### Edits that are only reported
+
+With `driftCorrection: Report` the controller watches and compares in the same
+way and writes nothing. `Drifted` becomes `True` with `DriftDetected` within
+seconds and names what `Undo` would put back. It goes on naming each object until
+that one is as rendered. An object that differs is compared again at the earliest
+after 10 seconds. No event is written, and the controller never gives in. A
+deleted object is named as deleted, and the next render creates it again, as
+without the setting. Only a finished Job is not run again, as with `Undo`.
+
+With `Report` and `Undo`, `Drifted` always gives an answer:
+
+| `Drifted` | Meaning |
+| --- | --- |
+| `False`, `InSync` | The last comparison found no difference |
+| `False`, `WatchForbidden` | The same, but the identity may not `list` or `watch` a kind of the app. Its edits are found when the whole app is compared. The message names the right. It goes on by itself when the right is given. When a right is taken away, the open watch goes on for up to 10 minutes, and the reason comes after that |
+| `True` | Something differs. A missing right stands at the end of the message |
+| `Unknown`, the reason of `Ready` | Nothing is compared, because the last reconcile failed |
+
+While the app cannot be reconciled (`Ready` is `False`: a new version fails, or
+the source or a package in `spec.dependsOn` is not `Ready`), nothing is compared
+and no edit goes back. `Drifted` is then `Unknown`, unless it was `True`: what
+was found to differ stays named. The same holds when only the render for an undo
+fails, and `Ready` stays `True` then.
+
+#### How often the whole app is looked at
+
+`spec.interval` of a ModuleInstance takes the place of
+`--instance-reconcile-interval` for that instance, also when the flag is `0`. Up
+to 10 percent are added at random. A ModulePackage is looked at every
+`spec.interval`, 5 minutes unless set.
+
+#### While a new version waits
+
+A package in `spec.dependsOn` with `waitFor: Healthy` that is not healthy holds
+back only what is new. The reconcile goes on with the last applied render in the
+place of the new one: it compares, undoes and restores as always, and records
+nothing about the version that waits. A new artifact is not downloaded. An apply
+that began goes on.
+
+The last render is kept only with `Report` or `Undo`, and only in memory. Without
+it, as after a start of the controller during the wait, health is judged and
+nothing else happens until the wait ends. With the setting `Drifted` is `Unknown`
+then, with the reason `DependencyNotHealthy`.
+
+### A field that is left alone
+
+An object of an app can name fields that OPM leaves alone, one in each line, as
+Kubernetes prints them in a conflict:
+
+```yaml
+metadata:
+  annotations:
+    opmodel.dev/unmanaged-fields: |
+      .spec.replicas
+      .spec.template.spec.containers[name="shop"].image
+```
+
+A person, a program or the module can set it. Where the module sets it, its value
+counts. It holds for a ModuleInstance and a ModulePackage, for each apply, for
+drift and for `Undo`.
+
+| Situation | What happens |
+| --- | --- |
+| The object exists | The value in the cluster stays, and the rest is applied |
+| The object is made, or made anew | It gets every value of the render, once |
+| A program other than `kubectl` holds the field | OPM leaves the field out of its apply, so the next apply of that program meets no conflict |
+| The annotation goes away | The next apply sets the value of the render, with `Undo` within seconds |
+| A program writes the object during the apply | The controller reads and applies again, at most five times. Its value stays |
+| A line names no field, or a position such as `containers[0]` | It stops nothing. A Warning event `UnmanagedFieldNotFound` names it |
+| The module sets it on a component, which gives it to each of its objects | An object that lacks the field gives no warning while another object of the component has it |
+| The object lacks a named field that Kubernetes requires | The API server refuses the apply and names the field. Take the line away, or set the field |
+
+The `Applied` event, and `Drifted` with `Report` or `Undo`, name the fields that
+were left alone and differ from the render, without a value.
 
 ### A missing object is created again
 
@@ -322,7 +480,8 @@ the identity that applies the instance. It is recorded as an apply: outcome
 `Applied`, a history entry, a new `lastAppliedAt` and inventory revision,
 and health checked from that moment. An object that exists is not applied,
 so drift on it stays reported in `Drifted` and is not corrected (ADR-012). The
-one exception is the managed-by label after a takeover, below.
+exceptions are an instance that undoes edits, below, and the managed-by label
+after a takeover.
 
 An object deleted by hand therefore comes back on the first reconcile that
 renders: at the defaults at most about 30 minutes later (the missing object
@@ -336,14 +495,13 @@ with reason `ApplyFailed` and the instance retries on the backoff. Until then
 `Missing`. Lower `--drift-render-interval` for a faster restore, and set
 `spec.suspend` to stop the controller from acting on an instance.
 
-Three cases restore nothing:
+A ModulePackage does the same. Two cases restore nothing:
 
-- A Job that sets `ttlSecondsAfterFinished` (the opm catalog's Job
-  transformer sets 100 seconds by default). The cluster deletes it after it
+- A Job that sets `ttlSecondsAfterFinished`. The cluster deletes it after it
   finished, and to create it again would run it again. See "A Job with a
-  TTL is finished when it is gone" below.
+  TTL is finished when it is gone" below. In a ModulePackage also a Job that
+  `status.tasks` has no record of, because an earlier release applied it.
 - A reconcile whose dry-run failed: the missing set is unknown.
-- A ModulePackage. Its `NoOp` does not re-apply a missing object.
 
 With `--drift-render-interval=0` every reconcile renders, so an object that
 something else deletes again after each restore is applied on every health
@@ -368,6 +526,14 @@ clears `Drifted`. The next reconcile is a `NoOp` again.
 - An object that is being deleted, or that another instance adopted, does not
   count and is not written. An expired Job is not created again.
 - If drift detection fails, nothing is applied and the next render decides.
+  While no object names the controller yet, Jobs left aside, the app is not
+  taken over. Then a refusal for good (an answer 400, 403, 405, 413 or 422, so
+  a missing right, a policy or an object that is not valid) sets `Ready=False`
+  with `NotTakenOver` at once, and the reconcile tries again on its backoff.
+  After a failure that can pass by itself `Ready` is `True` as for any failed
+  check, and the next reconcile renders again. An app that already reports
+  `NotTakenOver` keeps that report until it is taken over. `Undo` and `Report` begin when
+  the app is taken over.
 - If something writes the other value back after each apply (a webhook), the
   controller applies once per render: at most once per
   `--drift-render-interval` while the inputs are unchanged. With
@@ -384,8 +550,9 @@ cluster. The reconcile does not create it, and removes it from
 left and the instance stays on its reconcile interval. `inventory.digest`
 stays the digest of the rendered set (after the removal it is not the digest
 of the entries listed), and `inventory.revision` does not move. An apply
-after a spec, values or Platform change creates the Job again, runs it, and
-lists it in the inventory again.
+after a spec, values or Platform change leaves the Job out too while its record
+in `status.tasks` is the rendered one. When the Job itself changed, or has no
+record, that apply creates it, runs it, and lists it in the inventory again.
 
 The skipped render cannot do this: an inventory entry does not say whether
 the Job sets a TTL. So a reconcile that could skip its render, and reads an
@@ -402,12 +569,12 @@ follow. A Job with a TTL that failed makes the instance `Healthy=False` only
 while the Job exists: when the cluster removes it, the instance no longer
 reports the failure, and the Job is not run again. Read the Job's events and
 logs before its TTL passes, or raise the TTL. A Job with a TTL that someone
-deletes before it ran also counts as finished and is not run. Change the instance's values, or delete and create
-the instance, to run it. A Job without a TTL that is missing is created
+deletes before it ran also counts as finished and is not run. Change the Job through the instance's values, or
+delete and create the instance, to run it. A Job without a TTL that is missing is created
 again, and so runs again. An instance that renders nothing but Jobs with a
 TTL has an empty inventory after they expired and reads `Healthy=Unknown`
-with reason `HealthUnknown` ("the inventory is empty"). A ModulePackage does
-not have this rule.
+with reason `HealthUnknown` ("the inventory is empty"). A ModulePackage has
+the same rule.
 
 ### Load with one render slot
 

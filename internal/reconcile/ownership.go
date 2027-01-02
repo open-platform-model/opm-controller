@@ -46,6 +46,13 @@ type guardedApply struct {
 	// (apply.GuardResult).
 	otherRuntime []*unstructured.Unstructured
 
+	// notTakenOver says that the controller never applied the app that the
+	// cli gave it (apply.GuardResult).
+	notTakenOver bool
+
+	// unmanaged are the allowed objects that name fields to leave alone.
+	unmanaged []apply.Unmanaged
+
 	// missing are the allowed objects that do not exist.
 	missing []*unstructured.Unstructured
 
@@ -106,6 +113,8 @@ func guardApply(
 		adopted: len(result.LetGo),
 
 		otherRuntime: result.OtherRuntime,
+		notTakenOver: result.NotTakenOver,
+		unmanaged:    result.Unmanaged,
 	}
 }
 
@@ -136,6 +145,36 @@ func unreadableNote(serviceAccount string, err error) string {
 	}
 	return fmt.Sprintf("ServiceAccount %q may not read the objects of this instance: give it the rights to "+
 		"manage them, or set spec.serviceAccountName to one that has them (%v)", serviceAccount, err)
+}
+
+// comparesEach reports whether Undo and Report compare each object for itself:
+// with unchanged digests, and not for an app that is not taken over yet. What
+// follows there is an apply of the whole render, or none.
+func (g guardedApply) comparesEach(digestsUnchanged bool) bool {
+	return digestsUnchanged && !g.notTakenOver
+}
+
+// provenInputs returns the render inputs to record. An app that is not taken
+// over, and could not be compared, was not proven to hold its render. The empty
+// key removes what is recorded, also from before the cli had the app, so that
+// the next reconcile renders again.
+func (g guardedApply) provenInputs(rendered *status.RenderInputKey, driftErr error) *status.RenderInputKey {
+	if g.notTakenOver && driftErr != nil {
+		return &status.RenderInputKey{}
+	}
+	return rendered
+}
+
+// notTakenOverNote says what the API server refused to an app that the cli
+// gave to the controller. Of an object that is not valid it names the fields
+// only, because the answer can quote a value.
+func notTakenOverNote(refused error) string {
+	what := refused.Error()
+	if compared, ok := errors.AsType[*apply.CompareError](refused); ok && len(apply.RefusedFields(refused)) > 0 {
+		what = compared.Object + becauseOf(refused)
+	}
+	return "the cli gave this instance to the controller, but the cluster refuses the changes of the controller, " +
+		"so the objects are as the cli left them. Remove what refuses, or set spec.owner back to cli (" + what + ")"
 }
 
 // failsApply reports whether the guard's failure fails the reconcile as a
