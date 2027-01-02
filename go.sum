@@ -55,8 +55,8 @@ github.com/fluxcd/pkg/runtime v0.124.0 h1:jJGqiWV4n/6RLJugqI247UPRgFIb8qAkiTY/Ak
 github.com/fluxcd/pkg/runtime v0.124.0/go.mod h1:N1IQRUq7z5qcbwlrQ2EwNx+cputmvQHEHz1SITeA9CY=
 github.com/fluxcd/pkg/ssa v0.86.0 h1:CdmH4c5osrUSE2+xbAzNn4t+YVdEL7xmZsrVqMGZluA=
 github.com/fluxcd/pkg/ssa v0.86.0/go.mod h1:Vt0T1O/pCaV5Vcf6xZ395FL7nb+u6dYEeUv0nkVOdzc=
-github.com/fluxcd/source-controller/api v1.9.4 h1:ZGV510DIWVh2QO1ppdME13J0bm/SMoshfJ+Fx/zScOY=
-github.com/fluxcd/source-controller/api v1.9.4/go.mod h1:qO98L20gw0MvLpSPapJKypyxHP7PejmJN5KxWXxDjCA=
+github.com/fluxcd/source-controller/api v1.10.3 h1:k92Mzip9LgNvKgtBp2VHlg6wSYA3NWlr64wYvgZowSw=
+github.com/fluxcd/source-controller/api v1.10.3/go.mod h1:ar4cOwOZ9aMei+7eChKuJFJmnN1Mm5LOTZ9q46Yp4c0=
 github.com/fsnotify/fsnotify v1.10.1 h1:b0/UzAf9yR5rhf3RPm9gf3ehBPpf0oZKIjtpKrx59Ho=
 github.com/fsnotify/fsnotify v1.10.1/go.mod h1:TLheqan6HD6GBK6PrDWyDPBaEV8LspOxvPSjC+bVfgo=
 github.com/fxamacker/cbor/v2 v2.9.3 h1:oQBnFATpNdY8gJHTndDDv5Xl4QqNaz51G5LLEPhng3Q=
