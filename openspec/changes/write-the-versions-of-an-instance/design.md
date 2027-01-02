@@ -14,7 +14,7 @@ The library has the rules of the list: what makes a new entry, what is dropped, 
 
 ### Which version is noted
 
-**Decision**: the one in `spec`, and only when the digests of the last apply that succeeded are those of `spec`. Then it is what runs. The same function is called after an apply, after a reconcile that changed nothing, and when a render is skipped. **Rationale**: one rule covers the first look after an update of the controller, a move, and a list whose write failed the last time. A version that was not applied as a whole is not noted.
+**Decision**: the one in `spec`, and only when the digests of the last apply that succeeded are those of `spec`. Then it is what runs. The same function is called at the end of every reconcile, also one that failed or that skipped the render. **Rationale**: one rule covers the first look after an update of the controller, a move, and a list whose write failed the last time. A version that was not applied as a whole is not noted. A list that is turned off goes at the next reconcile, whatever its outcome.
 
 ### How the list is written
 
