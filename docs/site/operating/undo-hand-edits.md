@@ -71,7 +71,7 @@ The controller can put back a value that somebody changed with `kubectl`, within
    | A volume of a Deployment that was moved to another claim | It goes back. The Pods start again with the claim of the module, and the other claim is kept |
    | An annotation that begins with `opmodel.dev/` and that the module does not set | It stays |
    | The [mark `opmodel.dev/keep`](/docs/operating/deletion-and-pruning/#mark-an-object-so-that-it-stays), set by hand | It stays, also when the module writes another value |
-   | A deleted object | It is created again. A finished Job is not run again. Where the controller never saw it finish, because it was not running then and the app was not healthy, the Job runs again |
+   | A deleted object | It is created again. A finished Job is not run again. One that is deleted while the controller is not running runs again after its start, when the app was not healthy before and the Job sets no `ttlSecondsAfterFinished` |
 
 6. Stop it in an emergency.
 
